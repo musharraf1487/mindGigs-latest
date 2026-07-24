@@ -262,6 +262,12 @@ export default function App() {
     if (page === 'affiliate-dashboard') setPage('client-dashboard');
   }, [page]);
 
+  // On every page change, jump back to the top so a new page always opens from
+  // its start instead of inheriting the previous page's scroll position.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [page]);
+
   const notify = (msg, type = 'success') => {
     const id = Date.now();
     setNotifs(p => [...p, { id, msg, type }]);

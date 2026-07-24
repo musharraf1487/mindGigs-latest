@@ -682,6 +682,21 @@ export function LandingBoard({ nav, onLogin, experts }) {
         nav('login');
     };
 
+    // Smooth-scroll to an in-page section, closing the mobile menu first and
+    // offsetting for the floating fixed navbar so the section heading isn't
+    // hidden underneath it. Replaces raw hash anchors, which landed each
+    // section at y=0 — tucked behind the navbar — especially on mobile.
+    const scrollToSection = (e, id) => {
+        if (e) e.preventDefault();
+        setIsMenuOpen(false);
+        setTimeout(() => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const y = el.getBoundingClientRect().top + window.scrollY - 96;
+            window.scrollTo({ top: y, behavior: 'smooth' });
+        }, 60);
+    };
+
     return (
         <div className="lb-root">
             {/* Navbar */}
@@ -696,12 +711,12 @@ export function LandingBoard({ nav, onLogin, experts }) {
                     </button>
 
                     <div className="lb-nav-links">
-                        <a href="#lb-services" className="lb-nav-link">Who</a>
-                        <a href="#lb-how" className="lb-nav-link">How</a>
-                        <a href="#lb-affiliate" className="lb-nav-link">Affiliates</a>
-                        <a href="#lb-experts" className="lb-nav-link">Experts</a>
-                        <a href="#lb-faqs" className="lb-nav-link">FAQs</a>
-                        {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" className="lb-nav-link">Pricing</a>}
+                        <a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')} className="lb-nav-link">Who</a>
+                        <a href="#lb-how" onClick={(e) => scrollToSection(e, 'lb-how')} className="lb-nav-link">How</a>
+                        <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-nav-link">Affiliates</a>
+                        <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-nav-link">Experts</a>
+                        <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-nav-link">FAQs</a>
+                        {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-nav-link">Pricing</a>}
                     </div>
 
                     <div className="lb-nav-actions">
@@ -750,12 +765,12 @@ export function LandingBoard({ nav, onLogin, experts }) {
                             className="lb-mobile-menu"
                         >
                             <div className="lb-mobile-menu-inner">
-                                <a href="#lb-services" onClick={() => setIsMenuOpen(false)} className="lb-mobile-link">Who</a>
-                                <a href="#lb-how" onClick={() => setIsMenuOpen(false)} className="lb-mobile-link">How</a>
-                                <a href="#lb-affiliate" onClick={() => setIsMenuOpen(false)} className="lb-mobile-link">Affiliates</a>
-                                <a href="#lb-experts" onClick={() => setIsMenuOpen(false)} className="lb-mobile-link">Experts</a>
-                                <a href="#lb-faqs" onClick={() => setIsMenuOpen(false)} className="lb-mobile-link">FAQs</a>
-                                {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={() => setIsMenuOpen(false)} className="lb-mobile-link">Pricing</a>}
+                                <a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')} className="lb-mobile-link">Who</a>
+                                <a href="#lb-how" onClick={(e) => scrollToSection(e, 'lb-how')} className="lb-mobile-link">How</a>
+                                <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-mobile-link">Affiliates</a>
+                                <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-mobile-link">Experts</a>
+                                <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-mobile-link">FAQs</a>
+                                {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-mobile-link">Pricing</a>}
                                 <hr className="lb-divider" />
                                 {isLoggedIn ? (
                                     <button className="lb-btn-join-full" onClick={() => { setIsMenuOpen(false); nav(dashboardRoute); }}>
@@ -1214,10 +1229,10 @@ export function LandingBoard({ nav, onLogin, experts }) {
                         <div>
                             <h4 className="lb-footer-heading">Platform</h4>
                             <ul className="lb-footer-links">
-                                <li><a href="#lb-how">How it Works</a></li>
-                                <li><a href="#lb-experts">Browse Experts</a></li>
-                                <li><a href="#lb-services">Services</a></li>
-                                {SHOW_SUBSCRIPTIONS && <li><a href="#lb-subscriptions">Pricing</a></li>}
+                                <li><a href="#lb-how" onClick={(e) => scrollToSection(e, 'lb-how')}>How it Works</a></li>
+                                <li><a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')}>Browse Experts</a></li>
+                                <li><a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')}>Services</a></li>
+                                {SHOW_SUBSCRIPTIONS && <li><a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')}>Pricing</a></li>}
                             </ul>
                         </div>
                         <div>
