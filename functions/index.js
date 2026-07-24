@@ -1153,6 +1153,51 @@ exports.confirmFreeSale = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY'] 
  *
  * Response: { success, deletedUid, name }
  */
+/**
+ * checkAccountExists — does an account exist for this email?
+ *
+ * Purely a login-UX helper. Firebase Auth ships with email enumeration
+ * protection on, which deliberately collapses "no such user" and "wrong
+ * password" into one `auth/invalid-credential` error. That's good for privacy
+ * but terrible here: a registered user who fat-fingers their password was
+ * being offered "create an account", which is the wrong advice entirely.
+ *
+ * The login page calls this ONLY after a sign-in attempt has already failed,
+ * to decide which message to show — never on the happy path, so a successful
+ * login costs no extra round trip.
+ *
+ * Tradeoff, stated plainly: this endpoint is an enumeration oracle. Anyone can
+ * POST an address and learn whether it has an account. That is the unavoidable
+ * cost of the requested behaviour — you cannot tell a user "no account found"
+ * without also telling an attacker the same thing. It returns a bare boolean
+ * and nothing else (no name, uid, role or provider), so that is the entire
+ * extent of what leaks.
+ *
+ * Request body: { email }
+ * Response:     { exists: boolean }
+ */
+exports.checkAccountExists = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const rawEmail = (req.body || {}).email;
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+  if (!email) return res.status(400).json({ error: 'email is required' });
+
+  try {
+    await getAuth().getUserByEmail(email);
+    return res.status(200).json({ exists: true });
+  } catch (err) {
+    if (err.code === 'auth/user-not-found') return res.status(200).json({ exists: false });
+    // Malformed address — treat as "no account" rather than 500ing, since the
+    // caller only needs to know whether to offer signup.
+    if (err.code === 'auth/invalid-email') return res.status(200).json({ exists: false });
+    console.error('[checkAccountExists] lookup failed:', err);
+    return res.status(500).json({ error: 'Lookup failed' });
+  }
+});
+
 exports.adminDeleteUser = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
   setCors(res, req);
   if (req.method === 'OPTIONS') return res.status(204).send('');

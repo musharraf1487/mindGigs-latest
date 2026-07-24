@@ -3,6 +3,7 @@ import { Users, ShoppingCart, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../config/firebase';
+import { checkAccountExists } from '../../services/authService';
 function AuthShell({ children, nav }) {
   return (
     <div
@@ -82,19 +83,35 @@ export function LoginPage({ nav, notify, emailHint }) {
       await login(email, pass);
     } catch (err) {
       console.error('Login Error:', err);
-      // 'auth/user-not-found' is definitive, but only surfaces on projects with
-      // email enumeration protection turned off. With it on (the default),
-      // Firebase returns 'auth/invalid-credential' for a missing account AND a
-      // wrong password alike — so offer account creation without asserting
-      // which one it was.
+
+      // 'auth/user-not-found' is definitive, but only appears on projects with
+      // email enumeration protection turned off.
       if (err.code === 'auth/user-not-found') {
         setNoAccount({ email, certain: true });
         return;
       }
+
+      // With protection on (the default), Firebase returns the same
+      // 'auth/invalid-credential' for a missing account AND a wrong password.
+      // Ask the backend which it actually was, so a registered user who
+      // mistyped their password gets "wrong password" and is NOT pushed toward
+      // creating a duplicate account.
       if (err.code === 'auth/invalid-credential') {
+        const exists = await checkAccountExists(email);
+        if (exists === true) {
+          notify('Incorrect password. Please try again, or reset it below.', 'error');
+          setPass('');
+          return;
+        }
+        if (exists === false) {
+          setNoAccount({ email, certain: true });
+          return;
+        }
+        // null — lookup unavailable. Don't assert either way.
         setNoAccount({ email, certain: false });
         return;
       }
+
       notify(err.message?.replace('Firebase: ', '') || 'Invalid credentials. Please try again.', 'error');
     } finally {
       setLoading(false);
