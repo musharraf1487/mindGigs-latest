@@ -1,9 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { db, storage } from '../../config/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { claimHandle, normalizeHandle } from '../../services/handleService';
+import { EXPERT_CATEGORIES, detectCategory } from '../../data/categories';
 import {
   Calendar,
   RefreshCw,
@@ -20,26 +21,6 @@ function countWords(text) {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
 }
 
-const CATEGORY_KEYWORDS = {
-  Tech: ['developer','software','engineering','coding','programmer','javascript','python','react','node','backend','frontend','fullstack','devops','cloud','aws','azure','gcp','mobile','app','web','data science','machine learning','ai','artificial intelligence','cybersecurity','blockchain','database','api','tech','it','infrastructure','saas','platform','algorithm','automation','robotics','iot'],
-  Health: ['health','wellness','fitness','nutrition','medical','doctor','therapist','therapy','yoga','meditation','dietitian','healthcare','physiotherapy','exercise','mental health','wellbeing','nurse','pharmacist','clinical','weight loss','mindfulness','holistic','rehabilitation','sports medicine','public health'],
-  Finance: ['finance','investment','accounting','tax','wealth','trading','stocks','crypto','banking','financial','money','budgeting','retirement','cfo','bookkeeping','auditing','insurance','portfolio','equity','hedge','venture capital','private equity','fintech','economics','forex','real estate investing'],
-  Law: ['law','legal','lawyer','attorney','contract','compliance','intellectual property','ip','litigation','corporate law','paralegal','barrister','solicitor','dispute','arbitration','regulatory','legislation','patent','trademark','copyright','immigration','criminal'],
-  Coaching: ['coach','coaching','life coach','executive coach','leadership','mindset','productivity','personal development','motivation','performance','career coach','mentor','mentoring','goal setting','accountability','transformation','self improvement','nlp','growth'],
-  Creative: ['design','ux','ui','graphic','photography','video','content','writing','art','creative','brand','illustration','animation','copywriting','filmmaker','cinematography','music','fashion','interior design','advertising','storytelling','podcast','media','pr','social media','influencer','blogger','author'],
-  Business: ['business','strategy','startup','product','sales','marketing','entrepreneur','management','operations','consulting','fundraising','pitch','b2b','b2c','ecommerce','growth','go to market','revenue','kpi','okr','ceo','coo','cmo','vp','director','leadership','market research','competitive analysis','business development','partnership'],
-};
-
-function detectCategory(tagsStr = '', bioStr = '') {
-  const text = `${tagsStr} ${bioStr}`.toLowerCase();
-  const scores = Object.entries(CATEGORY_KEYWORDS).map(([cat, keywords]) => ({
-    cat,
-    score: keywords.reduce((acc, kw) => acc + (text.includes(kw) ? 1 : 0), 0),
-  }));
-  scores.sort((a, b) => b.score - a.score);
-  return scores[0].score > 0 ? scores[0].cat : 'Business';
-}
-
 export function OnboardingPage({ nav, notify, addExpert }) {
   const [step, setStep] = useState(0);
   const [offerTab, setOfferTab] = useState(0);
@@ -49,6 +30,12 @@ export function OnboardingPage({ nav, notify, addExpert }) {
   const [headline, setHeadline] = useState('');
   const [handleEdit, setHandleEdit] = useState('');
   const [tags, setTags] = useState('');
+  // Category is suggested from what they've typed so far, but stays editable —
+  // keyword detection gets the broad strokes right and the edges wrong (a
+  // pathologist who mentions "quality control", a coach who writes like an
+  // author), and nobody knows which shelf they belong on better than they do.
+  // `null` means "still following the suggestion".
+  const [categoryChoice, setCategoryChoice] = useState(null);
   const [linkedin, setLinkedin] = useState('');
   const [twitter, setTwitter] = useState('');
   const [youtube, setYoutube] = useState('');
@@ -75,6 +62,11 @@ export function OnboardingPage({ nav, notify, addExpert }) {
   const [customType, setCustomType] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [customDesc, setCustomDesc] = useState('');
+
+  const suggestedCategory = useMemo(
+    () => detectCategory({ headline, tags, bio }),
+    [headline, tags, bio]
+  );
 
   // Highlights & Achievements
   const [highlightTitle, setHighlightTitle] = useState('');
@@ -236,6 +228,30 @@ export function OnboardingPage({ nav, notify, addExpert }) {
                   onChange={(e) => setTags(e.target.value)}
                 />
               </div>
+
+              <div className="field">
+                <label className="label">Category</label>
+                <select
+                  className="input"
+                  value={categoryChoice ?? ''}
+                  onChange={(e) => setCategoryChoice(e.target.value || null)}
+                >
+                  <option value="">
+                    {suggestedCategory ? `Suggested — ${suggestedCategory}` : 'Suggest one from my bio and tags'}
+                  </option>
+                  {EXPERT_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+                <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>
+                  {categoryChoice
+                    ? `Clients browsing ${categoryChoice} will find you here`
+                    : suggestedCategory
+                      ? `We'll list you under ${suggestedCategory} — pick another if that's not right`
+                      : 'Add a headline, bio or tags and we\'ll suggest one'}
+                </span>
+              </div>
+
               <div className="field">
                 <label className="label">LinkedIn (optional)</label>
                 <input className="input" placeholder="https://linkedin.com/in/yourname" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} />
@@ -487,7 +503,18 @@ export function OnboardingPage({ nav, notify, addExpert }) {
                       image: photoUrl,
                       name: userData?.name || currentUser.displayName || 'Expert',
                       headline: headline || '',
-                      category: detectCategory(tags, bio),
+                      // Their explicit pick wins. Falling back to detection
+                      // here (rather than reusing `suggestedCategory`) lets the
+                      // offer titles they just wrote count towards the guess —
+                      // "Amazon Ads Account Teardown" says more about someone
+                      // than a one-line headline does.
+                      category: categoryChoice || detectCategory({
+                        headline,
+                        tags,
+                        bio,
+                        offers: [newSession, newSub, newProduct, newCustom].filter(Boolean).map(o => o.title),
+                      }),
+                      categorySetManually: Boolean(categoryChoice),
                       tags: tags ? tags.split(',').map(t => t.trim()).filter(Boolean) : [],
                       bio: bio || '',
                       linkedin: linkedin || null,

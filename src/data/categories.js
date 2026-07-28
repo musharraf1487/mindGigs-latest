@@ -1,0 +1,427 @@
+/**
+ * categories.js — the single source of truth for expert categories.
+ *
+ * Every surface that shows, filters, or assigns a category imports from here:
+ * the onboarding wizard, the expert dashboard's Settings tab, the experts
+ * directory's filter pills, and scripts/recategorizeExperts.js.
+ *
+ * Previously each of those carried its own list. Onboarding wrote one of seven
+ * buckets (Tech / Health / Finance / Law / Coaching / Creative / Business)
+ * while the directory filtered on a different nine (AI, Developers, Marketers,
+ * Designers, Lawyers, Consultants, Coaches…) glued together by an ad-hoc alias
+ * map — so "Coaches" matched nothing at all, and a physiotherapist, a
+ * pathologist, a highway engineer and a music producer were all funnelled into
+ * whichever of the seven fit least badly.
+ */
+
+/**
+ * The full taxonomy, in display order. Related fields sit next to each other so
+ * the directory's pill row reads as groups rather than an alphabet soup.
+ *
+ * The directory only renders the pills that actually have experts behind them,
+ * so this list can stay ahead of the roster without cluttering the UI.
+ */
+export const EXPERT_CATEGORIES = [
+  // Technology
+  'AI & Data',
+  'Software Development',
+  'Cybersecurity',
+  'Product & UX',
+  // Business
+  'Business & Strategy',
+  'Marketing & Growth',
+  'Sales',
+  'Finance & Investing',
+  'Operations & Supply Chain',
+  'International Trade',
+  'Real Estate',
+  'Legal & Compliance',
+  'HR & Recruiting',
+  'Career Development',
+  // People & growth
+  'Coaching & Leadership',
+  'Personal Development',
+  'Mental Health & Wellbeing',
+  'Spirituality & Faith',
+  // Health
+  'Health & Medicine',
+  'Fitness & Nutrition',
+  // Creative
+  'Design & Branding',
+  'Writing & Publishing',
+  'Content & Social Media',
+  'Music & Audio',
+  'Film & Photography',
+  'Fashion & Beauty',
+  // Knowledge & craft
+  'Education & Academia',
+  'Engineering',
+  'Science & Environment',
+  'Languages',
+  'Food & Hospitality',
+  'Travel & Lifestyle',
+  'Sports & Performance',
+  'Gaming & Esports',
+];
+
+/**
+ * Old category values (and the directory's old filter-pill labels) mapped onto
+ * the taxonomy above. Kept indefinitely: a user doc written before this change
+ * still says "Tech", and nothing rewrites a doc just because someone looked at
+ * it. Anything unrecognised passes through untouched rather than being dropped,
+ * so a hand-set category an admin typed in Firestore survives.
+ */
+export const LEGACY_CATEGORY_ALIASES = {
+  Tech: 'Software Development',
+  Technology: 'Software Development',
+  Developers: 'Software Development',
+  Development: 'Software Development',
+  AI: 'AI & Data',
+  Data: 'AI & Data',
+  Business: 'Business & Strategy',
+  Consultants: 'Business & Strategy',
+  Consulting: 'Business & Strategy',
+  Marketers: 'Marketing & Growth',
+  Marketing: 'Marketing & Growth',
+  Creative: 'Design & Branding',
+  Designers: 'Design & Branding',
+  Design: 'Design & Branding',
+  Coaches: 'Coaching & Leadership',
+  Coaching: 'Coaching & Leadership',
+  Lawyers: 'Legal & Compliance',
+  Law: 'Legal & Compliance',
+  Legal: 'Legal & Compliance',
+  Finance: 'Finance & Investing',
+  Health: 'Health & Medicine',
+  Wellness: 'Mental Health & Wellbeing',
+  Fitness: 'Fitness & Nutrition',
+  Education: 'Education & Academia',
+};
+
+/** Maps a stored category onto the current taxonomy. Null-safe. */
+export function normalizeCategory(raw) {
+  if (!raw) return null;
+  const value = String(raw).trim();
+  if (!value) return null;
+  if (EXPERT_CATEGORIES.includes(value)) return value;
+  return LEGACY_CATEGORY_ALIASES[value] || value;
+}
+
+/**
+ * Keywords per category. Deliberately specific: single generic words like
+ * "ai", "it" or "app" used to be matched as substrings, which is why almost
+ * every expert on the platform ended up tagged Tech — "ai" is inside "explain",
+ * "domain", "certified"… Matching is now whole-word (see buildMatcher), and
+ * multi-word phrases score higher than single words, so "supply chain finance"
+ * outranks a stray "finance".
+ */
+const CATEGORY_KEYWORDS = {
+  'AI & Data': [
+    'ai', 'artificial intelligence', 'machine learning', 'deep learning', 'llm',
+    'large language model', 'generative ai', 'gen ai', 'agentic', 'agentic ai',
+    'nlp', 'natural language processing', 'data science', 'data scientist',
+    'data analytics', 'data analysis', 'data engineering', 'computer vision',
+    'neural network', 'tensorflow', 'pytorch', 'scikit-learn', 'scikit learn',
+    'rag', 'prompt engineering', 'embeddings', 'mlops', 'big data',
+    'predictive modelling', 'predictive modeling', 'chatgpt', 'openai',
+    'ai engineer', 'ai engineering', 'ai strategy', 'ai transformation',
+  ],
+  'Software Development': [
+    'software', 'software engineer', 'software development', 'developer',
+    'programming', 'programmer', 'coding', 'javascript', 'typescript', 'python',
+    'react', 'node.js', 'nodejs', 'backend', 'frontend', 'full stack',
+    'full-stack', 'fullstack', 'devops', 'rest api', 'apis', 'microservices',
+    'database', 'sql', 'mobile app', 'app development', 'web development',
+    'web developer', 'website development', 'saas', 'cloud computing', 'aws',
+    'azure', 'docker', 'kubernetes', 'fastapi', 'django', 'laravel', 'php',
+    'wordpress', 'shopify', 'automation', 'scripting', 'code review',
+  ],
+  'Cybersecurity': [
+    'cybersecurity', 'cyber security', 'information security', 'infosec',
+    'penetration testing', 'pen testing', 'ethical hacking', 'threat modelling',
+    'threat modeling', 'incident response', 'iso 27001', 'soc 2',
+    'vulnerability assessment', 'network security', 'security audit',
+  ],
+  'Product & UX': [
+    'product management', 'product manager', 'product owner', 'product strategy',
+    'product discovery', 'ux', 'ux research', 'user experience',
+    'user research', 'usability', 'wireframing', 'prototyping', 'roadmapping',
+    'agile', 'scrum', 'sprint planning', 'mvp',
+  ],
+  'Business & Strategy': [
+    'business strategy', 'business consulting', 'management consulting',
+    'startup', 'startups', 'entrepreneur', 'entrepreneurship', 'founder',
+    'co-founder', 'ceo', 'coo', 'business development', 'business model',
+    'fundraising', 'pitch deck', 'venture', 'scale-up', 'scale up',
+    'go to market', 'go-to-market', 'b2b', 'corporate governance',
+    'executive advisory', 'strategic planning', 'market entry',
+    'organizational governance', 'business management',
+  ],
+  'Marketing & Growth': [
+    'marketing', 'digital marketing', 'marketing strategy', 'seo',
+    'search engine optimization', 'search engine marketing', 'sem', 'ppc',
+    'google ads', 'meta ads', 'facebook ads', 'linkedin ads', 'amazon ads',
+    'amazon ppc', 'amazon kdp', 'acos', 'email marketing', 'growth marketing',
+    'growth hacking', 'demand generation', 'lead generation', 'advertising',
+    'ad campaign', 'campaign strategy', 'conversion rate', 'funnel',
+    'affiliate marketing', 'content marketing', 'social media marketing',
+    'ecommerce', 'e-commerce', 'book launch', 'book promotion', 'book marketing',
+    'author platform', 'brand positioning', 'positioning',
+  ],
+  'Sales': [
+    'sales', 'selling', 'sales training', 'sales performance', 'cold calling',
+    'prospecting', 'closing deals', 'account executive', 'crm', 'pipeline',
+    'objection handling', 'persuasion', 'negotiation skills', 'b2b sales',
+    'retail sales', 'sales enablement',
+  ],
+  'Finance & Investing': [
+    'finance', 'financial', 'financial advisory', 'investment', 'investing',
+    'trade finance', 'supply chain finance', 'accounting', 'tax', 'taxation',
+    'bookkeeping', 'auditing', 'wealth management', 'portfolio', 'stocks',
+    'equities', 'trading', 'crypto', 'cryptocurrency', 'banking',
+    'private equity', 'venture capital', 'fintech', 'valuation', 'cfo',
+    'insurance', 'factoring', 'receivables', 'budgeting', 'retirement planning',
+    'capital markets', 'economics', 'macro-economic', 'macroeconomic',
+  ],
+  'Operations & Supply Chain': [
+    'supply chain', 'supply chain management', 'logistics', 'procurement',
+    'inventory management', 'warehouse', 'sourcing', 'vendor management',
+    'vendor qualification', 'tendering', 'tender', 'operations management',
+    'operational resilience', 'manufacturing', 'lean', 'six sigma', 'sap',
+    'erp', 'project management', 'process improvement', 'fleet management',
+    'materials management',
+  ],
+  'International Trade': [
+    'international trade', 'customs', 'customs regulations', 'tariff',
+    'import', 'export', 'wto', 'trade policy', 'trade compliance',
+    'cross-border trade', 'incoterms', 'trade facilitation', 'free trade',
+    'trade agreement', 'international relations',
+  ],
+  'Real Estate': [
+    'real estate', 'property investment', 'property management', 'realtor',
+    'mortgage', 'landlord', 'letting', 'rental property', 'conveyancing',
+    'construction management', 'property development',
+  ],
+  'Legal & Compliance': [
+    'law', 'legal', 'lawyer', 'attorney', 'litigation', 'contract law',
+    'intellectual property', 'patent', 'trademark', 'copyright', 'compliance',
+    'regulatory', 'arbitration', 'immigration law', 'criminal law',
+    'corporate law', 'solicitor', 'barrister', 'paralegal', 'gdpr',
+    'legal advisory', 'dispute resolution',
+  ],
+  'HR & Recruiting': [
+    'human resources', 'hr', 'recruiting', 'recruitment', 'talent acquisition',
+    'hiring', 'employer branding', 'compensation', 'people operations',
+    'team management', 'performance management', 'workplace culture',
+    'diversity and inclusion', 'employee engagement', 'hr policy',
+  ],
+  'Career Development': [
+    'career coaching', 'career development', 'career change', 'career guidance',
+    'resume', 'cv writing', 'interview preparation', 'interview coaching',
+    'job search', 'linkedin profile', 'personal branding', 'promotion strategy',
+    'internship', 'graduate careers',
+  ],
+  'Coaching & Leadership': [
+    'coach', 'coaching', 'life coach', 'executive coach', 'executive coaching',
+    'business coaching', 'leadership', 'leadership development', 'mentor',
+    'mentoring', 'mentorship', 'team building', 'public speaking',
+    'corporate training', 'motivational speaker', 'keynote', 'nlp coach',
+    'hypnotist', 'high performance', 'accountability', 'facilitation',
+    'relationship coach',
+  ],
+  'Personal Development': [
+    'personal development', 'self improvement', 'self-improvement',
+    'personal growth', 'habits', 'habit', 'productivity', 'procrastination',
+    'burnout', 'discipline', 'goal setting', 'self-image', 'self image',
+    'confidence', 'motivation', 'mindset', 'time management', 'journaling',
+    'behavioral psychology', 'behavioural psychology', 'deliberate practice',
+    'affirmations', 'visualization', 'visualisation', 'energy management',
+    'decision-making', 'decision making', 'self-belief', 'self belief',
+  ],
+  'Mental Health & Wellbeing': [
+    'therapy', 'therapist', 'counselling', 'counseling', 'psychotherapy',
+    'clinical psychology', 'psychiatrist', 'anxiety', 'depression',
+    'stress management', 'mindfulness', 'meditation', 'emotional intelligence',
+    'emotional eating', 'trauma', 'wellbeing', 'well-being', 'burnout recovery',
+    'grief', 'addiction recovery',
+  ],
+  'Spirituality & Faith': [
+    'spirituality', 'spiritual coaching', 'islamic', 'quran', 'tajweed',
+    'faith-based', 'religious studies', 'theology', 'church', 'sufi',
+    'mysticism', 'prayer', 'pastoral care',
+  ],
+  'Health & Medicine': [
+    'doctor', 'physician', 'medical', 'medicine', 'clinical', 'patient care',
+    'physiotherapy', 'physiotherapist', 'rehabilitation', 'pathologist',
+    'pathology', 'surgeon', 'nurse', 'nursing', 'dentist', 'dental',
+    'pharmacist', 'pharmacy', 'diagnosis', 'healthcare', 'anatomy',
+    'injury prevention', 'musculoskeletal', 'posture', 'public health',
+    'radiology', 'paediatrics', 'pediatrics', 'cardiology',
+  ],
+  'Fitness & Nutrition': [
+    'fitness', 'personal training', 'personal trainer', 'gym', 'workout',
+    'strength training', 'bodybuilding', 'weight loss', 'weight gain',
+    'muscle building', 'nutrition', 'diet', 'diet planning', 'dietitian',
+    'meal plan', 'macros', 'yoga', 'pilates', 'calisthenics', 'crossfit',
+    'body transformation',
+  ],
+  'Design & Branding': [
+    'graphic design', 'graphic designer', 'logo design', 'logo designer',
+    'brand identity', 'branding', 'brand designer', 'visual identity',
+    'illustration', 'packaging design', 'typography', 'adobe', 'figma',
+    'canva', 'ui design', 'web design', 'social media design',
+    'art direction', 'designer', 'design systems', 'interior design',
+  ],
+  'Writing & Publishing': [
+    'author', 'writing', 'writer', 'ghostwriting', 'ghost writing',
+    'ghostwriter', 'ghostwritten', 'copywriting', 'copywriter', 'editing',
+    'editor', 'proofreading', 'publishing', 'publisher', 'self-publishing',
+    'manuscript', 'nonfiction', 'non-fiction', 'fiction', 'storytelling',
+    'screenwriting', 'technical writing', 'bestseller', 'bestselling',
+    'book', 'books',
+  ],
+  'Content & Social Media': [
+    'content creation', 'content creator', 'influencer', 'social media',
+    'instagram', 'tiktok', 'youtube', 'youtuber', 'blogging', 'blogger',
+    'newsletter', 'community building', 'podcasting', 'creator economy',
+    'audience growth', 'ugc',
+  ],
+  'Music & Audio': [
+    'music', 'musician', 'music production', 'music producer', 'songwriting',
+    'songwriter', 'lyricist', 'beat maker', 'mixing', 'mastering',
+    'sound design', 'sound designer', 'audio engineering', 'singer',
+    'composer', 'guitar', 'piano', 'vocals', 'field recordist', 'dj',
+  ],
+  'Film & Photography': [
+    'filmmaking', 'filmmaker', 'cinematography', 'videography', 'video editing',
+    'video production', 'photography', 'photographer', 'lightroom',
+    'premiere pro', 'after effects', 'colour grading', 'color grading',
+    'documentary', 'motion graphics', 'animation',
+  ],
+  'Fashion & Beauty': [
+    'fashion', 'fashion design', 'styling', 'stylist', 'beauty', 'makeup',
+    'skincare', 'modelling', 'modeling', 'textile', 'tailoring', 'grooming',
+  ],
+  'Education & Academia': [
+    'professor', 'lecturer', 'teaching', 'teacher', 'tutor', 'tutoring',
+    'academic', 'academia', 'research paper', 'phd', 'thesis', 'dissertation',
+    'curriculum', 'university', 'exam preparation', 'scholarship',
+    'peer review', 'capacity building', 'training programme',
+  ],
+  'Engineering': [
+    'civil engineering', 'mechanical engineering', 'electrical engineering',
+    'structural engineering', 'highway design', 'highway engineer',
+    'transportation engineering', 'traffic engineering', 'traffic signal',
+    'road safety', 'urban mobility', 'urban planning', 'autocad', 'sap2000',
+    'construction', 'architecture', 'surveying', 'hvac', 'industrial engineering',
+    'intelligent transport', 'geotechnical',
+  ],
+  'Science & Environment': [
+    'hydrology', 'hydrological', 'environmental', 'climate change',
+    'sustainability', 'geology', 'biology', 'chemistry', 'physics',
+    'geographic information systems', 'gis', 'remote sensing',
+    'water resources', 'renewable energy', 'energy transition', 'agriculture',
+    'agronomy', 'esg', 'conservation', 'meteorology', 'metrological',
+  ],
+  'Languages': [
+    'language learning', 'english teacher', 'ielts', 'toefl', 'spanish',
+    'french', 'german', 'arabic', 'mandarin', 'translation', 'translator',
+    'interpreter', 'accent coaching', 'linguistics',
+  ],
+  'Food & Hospitality': [
+    'chef', 'cooking', 'culinary', 'restaurant', 'hospitality', 'baking',
+    'barista', 'catering', 'hotel management', 'food business', 'sommelier',
+    'menu design',
+  ],
+  'Travel & Lifestyle': [
+    'travel', 'tourism', 'digital nomad', 'relocation', 'expat',
+    'travel planning', 'lifestyle design', 'minimalism',
+  ],
+  'Sports & Performance': [
+    'sports', 'athlete', 'football', 'soccer', 'cricket', 'tennis',
+    'basketball', 'golf', 'martial arts', 'swimming', 'running', 'cycling',
+    'sports performance', 'sports coaching', 'sports psychology',
+  ],
+  'Gaming & Esports': [
+    'gaming', 'game development', 'game design', 'unity', 'unreal engine',
+    'esports', 'streamer', 'twitch', 'level design',
+  ],
+};
+
+// Whole-word matchers, compiled once. Phrases tolerate any run of whitespace or
+// punctuation between words ("Ghost Writing", "ghost-writing", "ghostwriting"
+// are three different strings in real profiles).
+const MATCHERS = Object.entries(CATEGORY_KEYWORDS).map(([category, keywords]) => ({
+  category,
+  keywords: keywords.map((kw) => ({
+    // Longer phrases are stronger signals than a single common word.
+    weight: Math.min(kw.split(/\s+/).length, 3),
+    regex: new RegExp(
+      `(?<![a-z0-9])${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\s-]+/g, '[\\s-]*')}(?![a-z0-9])`,
+      'gi'
+    ),
+  })),
+}));
+
+// Where a phrase appears matters more than how often. Tags and headline are
+// what an expert chose to say about themselves in a few words; a bio wanders.
+const FIELD_WEIGHTS = { headline: 5, tags: 4, offers: 2, bio: 1 };
+const MAX_HITS_PER_KEYWORD = 3;
+
+function countMatches(text, regex) {
+  if (!text) return 0;
+  regex.lastIndex = 0;
+  const matches = text.match(regex);
+  return matches ? Math.min(matches.length, MAX_HITS_PER_KEYWORD) : 0;
+}
+
+/**
+ * Picks the best-fitting category for an expert from whatever they've written.
+ *
+ * @param {object} profile
+ * @param {string}          profile.headline
+ * @param {string|string[]} profile.tags
+ * @param {string}          profile.bio      HTML is fine — tags are stripped.
+ * @param {string[]}        profile.offers   Session/product/book titles.
+ * @returns {string|null} A category from EXPERT_CATEGORIES, or null when the
+ *   profile is too empty to say anything — better an unset category than a
+ *   confidently wrong one.
+ */
+export function detectCategory({ headline = '', tags = '', bio = '', offers = [] } = {}) {
+  const fields = {
+    headline: String(headline || ''),
+    tags: Array.isArray(tags) ? tags.join(' , ') : String(tags || ''),
+    bio: String(bio || '').replace(/<[^>]*>/g, ' '),
+    offers: (offers || []).filter(Boolean).join(' , '),
+  };
+  if (!Object.values(fields).some((v) => v.trim())) return null;
+
+  let best = null;
+  let bestScore = 0;
+  for (const { category, keywords } of MATCHERS) {
+    let score = 0;
+    for (const { regex, weight } of keywords) {
+      for (const [field, fieldWeight] of Object.entries(FIELD_WEIGHTS)) {
+        const hits = countMatches(fields[field], regex);
+        if (hits) score += hits * weight * fieldWeight;
+      }
+    }
+    // Ties keep the earlier category, i.e. EXPERT_CATEGORIES order decides.
+    if (score > bestScore) {
+      bestScore = score;
+      best = category;
+    }
+  }
+  return bestScore > 0 ? best : null;
+}
+
+/** Every offer title on a user doc, for detectCategory's `offers` field. */
+export function offerTitlesFromProfile(profile = {}) {
+  return [
+    ...(profile.sessionsList || []),
+    ...(profile.subscriptionsList || []),
+    ...(profile.productsList || []),
+    ...(profile.customOfferingsList || []),
+    ...(profile.booksList || []),
+  ].map((o) => o?.title).filter(Boolean);
+}

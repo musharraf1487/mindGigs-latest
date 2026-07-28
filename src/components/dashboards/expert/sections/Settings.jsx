@@ -6,6 +6,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, deleteUser } from 'firebase/auth';
 import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, Camera } from 'lucide-react';
 import { claimHandle, normalizeHandle, validateHandleFormat, isHandleAvailable } from '../../../../services/handleService';
+import { EXPERT_CATEGORIES, detectCategory, normalizeCategory, offerTitlesFromProfile } from '../../../../data/categories';
 
 const BIO_MAX_WORDS = 1000;
 
@@ -20,6 +21,8 @@ export function Settings({ user, notify, logout, nav }) {
   const [bio, setBio] = useState(user?.bio || '');
   const [headline, setHeadline] = useState(user?.headline || '');
   const [tags, setTags] = useState((user?.tags || []).join(', '));
+  // '' means "let it be detected from my headline, tags and bio on save".
+  const [category, setCategory] = useState(normalizeCategory(user?.category) || '');
   const [linkedin, setLinkedin] = useState(user?.linkedin || '');
   const [twitter, setTwitter] = useState(user?.twitter || '');
   const [youtube, setYoutube] = useState(user?.youtube || '');
@@ -58,6 +61,7 @@ export function Settings({ user, notify, logout, nav }) {
     setBio(user?.bio || '');
     setHeadline(user?.headline || '');
     setTags((user?.tags || []).join(', '));
+    setCategory(normalizeCategory(user?.category) || '');
     setLinkedin(user?.linkedin || '');
     setTwitter(user?.twitter || '');
     setYoutube(user?.youtube || '');
@@ -117,11 +121,25 @@ export function Settings({ user, notify, logout, nav }) {
         photoUrl = await getDownloadURL(storageRef);
       }
 
+      const tagList = tags ? tags.split(',').map(t => t.trim()).filter(Boolean) : [];
+
       await updateDoc(doc(db, 'users', currentUser.uid), {
         name,
         bio,
         headline,
-        tags: tags ? tags.split(',').map(t => t.trim()).filter(Boolean) : [],
+        tags: tagList,
+        // Left on "detect" the category follows whatever they just wrote, so an
+        // expert who pivots their headline doesn't stay filed under their old
+        // field. An explicit pick is never overwritten.
+        category: category || detectCategory({
+          headline,
+          tags: tagList,
+          bio,
+          offers: offerTitlesFromProfile(user),
+        }),
+        // Lets scripts/recategorizeExperts.js --keep-manual leave a curated
+        // choice alone when the keyword lists are next tuned.
+        categorySetManually: Boolean(category),
         linkedin: linkedin || null,
         twitter: twitter || null,
         youtube: youtube || null,
@@ -290,6 +308,24 @@ export function Settings({ user, notify, logout, nav }) {
                 placeholder="e.g. Product Strategy, SaaS, Fundraising"
               />
             </div>
+          </div>
+
+          <div style={{ marginBottom: '24px' }}>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Category</label>
+            <select
+              className="input"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              style={{ width: '100%' }}
+            >
+              <option value="">Detect from my headline, tags and bio</option>
+              {EXPERT_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+            <span style={{ display: 'block', marginTop: '6px', fontSize: '0.75rem', color: 'var(--mu)' }}>
+              Decides which filter clients find you under in the experts directory.
+            </span>
           </div>
 
           <div className="grid-2" style={{ gap: '24px', marginBottom: '24px' }}>

@@ -1,8 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { ArrowRight, Zap, Star, BarChart2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-
-const CATEGORIES = ['All', 'AI', 'Business', 'Developers', 'Marketers', 'Designers', 'Lawyers', 'Consultants', 'Coaches'];
+import { EXPERT_CATEGORIES, normalizeCategory } from '../../data/categories';
 
 const FEATURES = [
     {
@@ -171,14 +170,14 @@ function ExpertGridCard({ expert, nav }) {
                 }}>
                     {expert.headline || expert.bio || 'Expert Practitioner'}
                 </p>
-                {expert.category && (
+                {normalizeCategory(expert.category) && (
                     <span style={{
                         display: 'inline-block',
                         background: 'rgba(25,181,166,0.08)', color: '#19b5a6',
                         padding: '2px 12px', borderRadius: '99px',
                         fontSize: '0.7rem', fontWeight: 700,
                     }}>
-                        {expert.category}
+                        {normalizeCategory(expert.category)}
                     </span>
                 )}
             </div>
@@ -239,10 +238,12 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
     const [activeCategory, setActiveCategory] = useState('All');
     const gridRef = useRef(null);
 
-    // Sync with external category selection (e.g. from LandingBoard)
+    // Sync with external category selection (e.g. from LandingBoard). Run it
+    // through normalizeCategory so an old link carrying "Designers" or "Coaches"
+    // still lands on the pill that replaced it.
     React.useEffect(() => {
         if (selectedCategory) {
-            setActiveCategory(selectedCategory);
+            setActiveCategory(normalizeCategory(selectedCategory) || 'All');
         }
     }, [selectedCategory]);
 
@@ -250,22 +251,21 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
     // state, so there's no "still setting up" sub-list to append here.
     const allListable = useMemo(() => experts || [], [experts]);
 
+    // Only show pills that have someone behind them — the taxonomy is
+    // deliberately broader than the current roster, and a row of dead filters
+    // that all lead to "no experts found" reads as a broken directory.
+    // EXPERT_CATEGORIES order is preserved so related fields stay adjacent.
+    const categories = useMemo(() => {
+        const inUse = new Set(
+            allListable.map((e) => normalizeCategory(e.category)).filter(Boolean)
+        );
+        return ['All', ...EXPERT_CATEGORIES.filter((c) => inUse.has(c))];
+    }, [allListable]);
+
     const filtered = useMemo(() => {
         return allListable.filter((e) => {
-            const catMapping = {
-                'AI': 'Tech',
-                'Developers': 'Tech', 'Development': 'Tech',
-                'Marketers': 'Creative', 'Marketing': 'Creative',
-                'Designers': 'Creative', 'Design': 'Creative',
-                'Lawyers': 'Law', 'Legal': 'Law',
-            };
-            let mappedCat = activeCategory;
-            if (catMapping[activeCategory]) mappedCat = catMapping[activeCategory];
-
             const matchCat = activeCategory === 'All' ||
-                (e.category || '') === mappedCat ||
-                (e.category || '') === activeCategory ||
-                (e.category || '').toLowerCase() === activeCategory.toLowerCase();
+                normalizeCategory(e.category) === activeCategory;
 
             const q = search.toLowerCase();
             const matchSearch = !q ||
@@ -504,7 +504,7 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
 
                         {/* Category Pills */}
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-                            {CATEGORIES.map((cat) => {
+                            {categories.map((cat) => {
                                 const isActive = activeCategory === cat;
                                 return (
                                     <button
