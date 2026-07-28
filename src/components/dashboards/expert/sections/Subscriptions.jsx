@@ -51,7 +51,12 @@ function SubImageThumb({ imageUrl, size = 64 }) {
 function SubModal({ sub, onSave, onClose, onDelete, notify }) {
   const { currentUser } = useAuth();
   const isNew = !sub;
-  const [form, setForm] = useState(sub || EMPTY_SUB);
+  // Merged over EMPTY_SUB, never used raw: the onboarding wizard writes a plan
+  // with only {title, price, priceNum, desc}, so an expert editing the plan
+  // they created during signup hit `form.benefits.map` on undefined and the
+  // modal blew up. It also keeps every input controlled and guarantees no
+  // undefined reaches Firestore, which rejects the whole write.
+  const [form, setForm] = useState({ ...EMPTY_SUB, ...(sub || {}), benefits: sub?.benefits ?? EMPTY_SUB.benefits });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(sub?.imageUrl || null);
   const [dragging, setDragging] = useState(false);
@@ -311,59 +316,79 @@ export function Subscriptions({ user, expertData, notify }) {
     fetchSubs();
   }, [currentUser]);
 
-  // Helper to save to Firestore if real user
+  // Writes the list and reports whether it actually landed. Callers MUST await
+  // this before announcing success — firing it un-awaited is what produced a
+  // "Plan updated successfully!" toast immediately followed by a "Failed to
+  // save changes to database." one, with the plan only ever existing on screen.
   const saveToFirestore = async (newPlans) => {
-    if (currentUser) {
-      try {
-        await updateDoc(doc(db, 'users', currentUser.uid), {
-          subscriptionsList: newPlans
-        });
-        refreshUserData(); // Keep AuthContext data in sync
-      } catch (err) {
-        console.error('Failed to save to Firestore:', err);
-        notify && notify('Failed to save changes to database.', 'error');
-      }
+    if (!currentUser) return true; // demo mode — nothing to persist
+    try {
+      await updateDoc(doc(db, 'users', currentUser.uid), {
+        subscriptionsList: newPlans
+      });
+      // Fire-and-forget: a stale AuthContext is not a failed save, so its
+      // outcome must not turn a successful write into an error toast.
+      refreshUserData();
+      return true;
+    } catch (err) {
+      console.error('Failed to save to Firestore:', err);
+      notify && notify('Failed to save changes to database.', 'error');
+      return false;
     }
   };
 
-  const handleCreate = (form) => {
+  const handleCreate = async (form) => {
+    const previous = plans;
     // Give it a fake ID if needed, or just append
     const newPlan = { ...form, id: Date.now().toString(), subscribers: 0 };
     const updatedPlans = [...plans, newPlan];
     setPlans(updatedPlans);
-    saveToFirestore(updatedPlans);
     setShowCreate(false);
-    notify && notify('Subscription plan created!');
+    if (await saveToFirestore(updatedPlans)) {
+      notify && notify('Subscription plan created!');
+    } else {
+      // Put the list back so what's on screen matches what's stored.
+      setPlans(previous);
+    }
   };
 
-  const handleEdit = (form) => {
+  const handleEdit = async (form) => {
+    const previous = plans;
     // If plans don't have IDs, fallback to comparing by title
     const updatedPlans = plans.map(p =>
       (p.id ? p.id === editPlan.id : p.title === editPlan.title) ? { ...form, id: p.id || form.id } : p
     );
     setPlans(updatedPlans);
-    saveToFirestore(updatedPlans);
     setEditPlan(null);
-    notify && notify('Plan updated successfully!');
+    if (await saveToFirestore(updatedPlans)) {
+      notify && notify('Plan updated successfully!');
+    } else {
+      setPlans(previous);
+    }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    const previous = plans;
     const updatedPlans = plans.filter(p =>
       p.id ? p.id !== editPlan.id : p.title !== editPlan.title
     );
     setPlans(updatedPlans);
-    saveToFirestore(updatedPlans);
     setEditPlan(null);
-    notify && notify('Subscription plan deleted.');
+    if (await saveToFirestore(updatedPlans)) {
+      notify && notify('Subscription plan deleted.');
+    } else {
+      setPlans(previous);
+    }
   };
 
-  const handleMove = (index, direction) => {
+  const handleMove = async (index, direction) => {
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= plans.length) return;
+    const previous = plans;
     const updated = [...plans];
     [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
     setPlans(updated);
-    saveToFirestore(updated);
+    if (!await saveToFirestore(updated)) setPlans(previous);
   };
 
   return (

@@ -18,7 +18,10 @@ const EMPTY_OFFERING = {
 
 function OfferingModal({ offering, onSave, onClose, onDelete }) {
   const isNew = !offering;
-  const [form, setForm] = useState(offering || EMPTY_OFFERING);
+  // Merged over the empty shape so records written by the onboarding wizard
+  // (which sets only a subset of fields) still open with every input
+  // controlled and no undefined in the payload Firestore receives.
+  const [form, setForm] = useState({ ...EMPTY_OFFERING, ...(offering || {}) });
   const descRef = useRef(null);
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -138,50 +141,59 @@ export function CustomOfferings({ user, expertData, notify }) {
     setOfferings(buildInitial(user?.customOfferingsList || expertData?.customOfferingsList));
   }, [user, expertData]);
 
+  // Returns whether the write landed — callers must await it before claiming
+  // success, or a failed save still reports "Offering listed successfully!"
+  // and is contradicted a moment later by the error toast.
   const saveToFirestore = async (updated) => {
-    if (!currentUser) return;
+    if (!currentUser) return true;
     const customOfferingsList = updated.map(({ id, ...rest }) => rest);
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { customOfferingsList });
-      refreshUserData();
+      refreshUserData(); // fire-and-forget resync; not part of the save result
+      return true;
     } catch (err) {
       console.error('Failed to save custom offerings to Firestore:', err);
       notify && notify('Failed to save changes to database.', 'error');
+      return false;
     }
   };
 
-  const handleCreate = (form) => {
+  const handleCreate = async (form) => {
+    const previous = offerings;
     const newOffering = { ...form, id: Date.now().toString(36) };
     const updated = [newOffering, ...offerings];
     setOfferings(updated);
-    saveToFirestore(updated);
     setShowCreate(false);
-    notify && notify('Offering listed successfully!');
+    if (await saveToFirestore(updated)) notify && notify('Offering listed successfully!');
+    else setOfferings(previous);
   };
 
-  const handleEdit = (form) => {
+  const handleEdit = async (form) => {
+    const previous = offerings;
     const updated = offerings.map((o) => (o.id === editOffering.id ? { ...form, id: o.id } : o));
     setOfferings(updated);
-    saveToFirestore(updated);
     setEditOffering(null);
-    notify && notify('Offering updated!');
+    if (await saveToFirestore(updated)) notify && notify('Offering updated!');
+    else setOfferings(previous);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    const previous = offerings;
     const updated = offerings.filter((o) => o.id !== editOffering.id);
     setOfferings(updated);
-    saveToFirestore(updated);
     setEditOffering(null);
-    notify && notify('Offering deleted.');
+    if (await saveToFirestore(updated)) notify && notify('Offering deleted.');
+    else setOfferings(previous);
   };
 
-  const handleMove = (index, direction) => {
+  const handleMove = async (index, direction) => {
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= offerings.length) return;
+    const previous = offerings;
     const updated = [...offerings];
     [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
     setOfferings(updated);
-    saveToFirestore(updated);
+    if (!await saveToFirestore(updated)) setOfferings(previous);
   };
 
   return (

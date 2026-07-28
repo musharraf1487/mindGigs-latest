@@ -492,7 +492,10 @@ function Settings({ notify, user }) {
                 phone: phone.trim() || null,
                 location: location.trim() || null,
             });
-            await refreshUserData();
+            // Deliberately not awaited inside the try — the write has already
+            // succeeded, so a failed context refresh must not be reported as a
+            // failed save.
+            refreshUserData();
             notify('Profile updated successfully!', 'success');
         } catch (err) {
             notify('Failed to update profile: ' + (err.message || 'Unknown error'), 'error');

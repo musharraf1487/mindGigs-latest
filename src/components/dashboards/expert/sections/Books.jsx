@@ -76,7 +76,10 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
   const [form, setForm] = useState(() => {
     if (!book) return EMPTY_BOOK;
     const { buyNow, amazon } = getBookPurchaseFlags(book);
-    return { ...book, buyNowEnabled: buyNow, amazonEnabled: amazon };
+    // Layered over EMPTY_BOOK so a partially-populated record still opens with
+    // every input controlled and no undefined in the payload Firestore
+    // receives — an undefined field rejects the entire write.
+    return { ...EMPTY_BOOK, ...book, buyNowEnabled: buyNow, amazonEnabled: amazon };
   });
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState(book?.coverUrl || null);
@@ -418,50 +421,59 @@ export function Books({ user, expertData, notify }) {
     setBooks(buildInitial(user?.booksList || expertData?.booksList));
   }, [user, expertData]);
 
+  // Returns whether the write landed — callers must await it before claiming
+  // success, or a failed save still reports "Book added successfully!" and is
+  // contradicted a moment later by the error toast.
   const saveToFirestore = async (updated) => {
-    if (!currentUser) return;
+    if (!currentUser) return true;
     const booksList = updated.map(({ id, ...rest }) => rest);
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { booksList });
-      refreshUserData();
+      refreshUserData(); // fire-and-forget resync; not part of the save result
+      return true;
     } catch (err) {
       console.error('Failed to save books to Firestore:', err);
       notify && notify('Failed to save changes to database.', 'error');
+      return false;
     }
   };
 
-  const handleCreate = (form) => {
+  const handleCreate = async (form) => {
+    const previous = books;
     const newBook = { ...form, id: Date.now().toString(36) };
     const updated = [newBook, ...books];
     setBooks(updated);
-    saveToFirestore(updated);
     setShowCreate(false);
-    notify && notify('Book added successfully!');
+    if (await saveToFirestore(updated)) notify && notify('Book added successfully!');
+    else setBooks(previous);
   };
 
-  const handleEdit = (form) => {
+  const handleEdit = async (form) => {
+    const previous = books;
     const updated = books.map((b) => (b.id === editBook.id ? { ...form, id: b.id } : b));
     setBooks(updated);
-    saveToFirestore(updated);
     setEditBook(null);
-    notify && notify('Book updated!');
+    if (await saveToFirestore(updated)) notify && notify('Book updated!');
+    else setBooks(previous);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    const previous = books;
     const updated = books.filter((b) => b.id !== editBook.id);
     setBooks(updated);
-    saveToFirestore(updated);
     setEditBook(null);
-    notify && notify('Book removed.');
+    if (await saveToFirestore(updated)) notify && notify('Book removed.');
+    else setBooks(previous);
   };
 
-  const handleMove = (index, direction) => {
+  const handleMove = async (index, direction) => {
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= books.length) return;
+    const previous = books;
     const updated = [...books];
     [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
     setBooks(updated);
-    saveToFirestore(updated);
+    if (!await saveToFirestore(updated)) setBooks(previous);
   };
 
   return (

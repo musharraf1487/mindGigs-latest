@@ -98,7 +98,10 @@ export function Settings({ user, notify, logout, nav }) {
       });
       setHandle(claimed);
       setHandleStatus(null);
-      await refreshUserData();
+      // Not awaited inside the try: the handle is already claimed at this
+      // point, so a hiccup refreshing AuthContext must not report the change
+      // as failed.
+      refreshUserData();
       notify('Public profile URL updated!');
     } catch (err) {
       notify(err.message || 'Failed to update username', 'error');
@@ -155,11 +158,14 @@ export function Settings({ user, notify, logout, nav }) {
       });
       setAvatarFile(null);
       setAvatarPreview('');
-      await refreshUserData();
+      // The write has already succeeded — refreshing AuthContext is a
+      // convenience, so it stays outside the try and can't turn a saved
+      // profile into a "Failed to update profile" toast.
+      refreshUserData();
       notify('Profile updated successfully!');
     } catch (err) {
       console.error(err);
-      notify('Failed to update profile', 'error');
+      notify(`Failed to update profile: ${err?.message || 'please try again.'}`, 'error');
     } finally {
       setLoading(false);
     }

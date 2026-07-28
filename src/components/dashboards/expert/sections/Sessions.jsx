@@ -18,7 +18,10 @@ const EMPTY_SESSION = {
 
 function SessionModal({ session, onSave, onClose, onDelete }) {
   const isNew = !session;
-  const [form, setForm] = useState(session || EMPTY_SESSION);
+  // Merged over the empty shape so records written by the onboarding wizard
+  // (which sets only a subset of fields) still open with every input
+  // controlled and no undefined in the payload Firestore receives.
+  const [form, setForm] = useState({ ...EMPTY_SESSION, ...(session || {}) });
   const descRef = useRef(null);
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -130,50 +133,59 @@ export function Sessions({ user, expertData, notify }) {
     setSessions(buildInitial(user?.sessionsList || expertData?.sessionsList));
   }, [user, expertData]);
 
+  // Returns whether the write landed — callers must await it before claiming
+  // success, or a failed save still reports "Session created successfully!"
+  // and is contradicted a moment later by the error toast.
   const saveToFirestore = async (updated) => {
-    if (!currentUser) return;
+    if (!currentUser) return true;
     const sessionsList = updated.map(({ id, ...rest }) => rest);
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { sessionsList });
-      refreshUserData();
+      refreshUserData(); // fire-and-forget resync; not part of the save result
+      return true;
     } catch (err) {
       console.error('Failed to save sessions to Firestore:', err);
       notify && notify('Failed to save changes to database.', 'error');
+      return false;
     }
   };
 
-  const handleCreate = (form) => {
+  const handleCreate = async (form) => {
+    const previous = sessions;
     const newSession = { ...form, id: Date.now().toString(36) };
     const updated = [newSession, ...sessions];
     setSessions(updated);
-    saveToFirestore(updated);
     setShowCreate(false);
-    notify && notify('Session created successfully!');
+    if (await saveToFirestore(updated)) notify && notify('Session created successfully!');
+    else setSessions(previous);
   };
 
-  const handleEdit = (form) => {
+  const handleEdit = async (form) => {
+    const previous = sessions;
     const updated = sessions.map((s) => (s.id === editSession.id ? { ...form, id: s.id } : s));
     setSessions(updated);
-    saveToFirestore(updated);
     setEditSession(null);
-    notify && notify('Session updated!');
+    if (await saveToFirestore(updated)) notify && notify('Session updated!');
+    else setSessions(previous);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    const previous = sessions;
     const updated = sessions.filter((s) => s.id !== editSession.id);
     setSessions(updated);
-    saveToFirestore(updated);
     setEditSession(null);
-    notify && notify('Session deleted.');
+    if (await saveToFirestore(updated)) notify && notify('Session deleted.');
+    else setSessions(previous);
   };
 
-  const handleMove = (index, direction) => {
+  const handleMove = async (index, direction) => {
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= sessions.length) return;
+    const previous = sessions;
     const updated = [...sessions];
     [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
     setSessions(updated);
-    saveToFirestore(updated);
+    if (!await saveToFirestore(updated)) setSessions(previous);
   };
 
   return (

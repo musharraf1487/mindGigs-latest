@@ -43,7 +43,9 @@ function HighlightImageThumb({ imageUrl, size = 64 }) {
 function HighlightModal({ highlight, onSave, onClose, onDelete, notify }) {
   const { currentUser } = useAuth();
   const isNew = !highlight;
-  const [form, setForm] = useState(highlight || EMPTY_HIGHLIGHT);
+  // Merged over the empty shape so partially-populated records still open with
+  // every input controlled and no undefined in the payload Firestore receives.
+  const [form, setForm] = useState({ ...EMPTY_HIGHLIGHT, ...(highlight || {}) });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(highlight?.imageUrl || null);
   const [dragging, setDragging] = useState(false);
@@ -219,50 +221,59 @@ export function Highlights({ user, expertData, notify }) {
     setHighlights(buildInitial(user?.highlightsList || expertData?.highlightsList));
   }, [user, expertData]);
 
+  // Returns whether the write landed — callers must await it before claiming
+  // success, or a failed save still reports "Highlight added successfully!"
+  // and is contradicted a moment later by the error toast.
   const saveToFirestore = async (updated) => {
-    if (!currentUser) return;
+    if (!currentUser) return true;
     const highlightsList = updated.map(({ id, ...rest }) => rest);
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { highlightsList });
-      refreshUserData();
+      refreshUserData(); // fire-and-forget resync; not part of the save result
+      return true;
     } catch (err) {
       console.error('Failed to save highlights to Firestore:', err);
       notify && notify('Failed to save changes to database.', 'error');
+      return false;
     }
   };
 
-  const handleCreate = (form) => {
+  const handleCreate = async (form) => {
+    const previous = highlights;
     const newHighlight = { ...form, id: Date.now().toString(36) };
     const updated = [newHighlight, ...highlights];
     setHighlights(updated);
-    saveToFirestore(updated);
     setShowCreate(false);
-    notify && notify('Highlight added successfully!');
+    if (await saveToFirestore(updated)) notify && notify('Highlight added successfully!');
+    else setHighlights(previous);
   };
 
-  const handleEdit = (form) => {
+  const handleEdit = async (form) => {
+    const previous = highlights;
     const updated = highlights.map((h) => (h.id === editHighlight.id ? { ...form, id: h.id } : h));
     setHighlights(updated);
-    saveToFirestore(updated);
     setEditHighlight(null);
-    notify && notify('Highlight updated!');
+    if (await saveToFirestore(updated)) notify && notify('Highlight updated!');
+    else setHighlights(previous);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    const previous = highlights;
     const updated = highlights.filter((h) => h.id !== editHighlight.id);
     setHighlights(updated);
-    saveToFirestore(updated);
     setEditHighlight(null);
-    notify && notify('Highlight removed.');
+    if (await saveToFirestore(updated)) notify && notify('Highlight removed.');
+    else setHighlights(previous);
   };
 
-  const handleMove = (index, direction) => {
+  const handleMove = async (index, direction) => {
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= highlights.length) return;
+    const previous = highlights;
     const updated = [...highlights];
     [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
     setHighlights(updated);
-    saveToFirestore(updated);
+    if (!await saveToFirestore(updated)) setHighlights(previous);
   };
 
   return (

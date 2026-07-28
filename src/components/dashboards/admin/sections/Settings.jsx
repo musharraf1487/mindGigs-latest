@@ -285,7 +285,9 @@ export function Settings({ user, notify, logout, nav }) {
     setProfileSaving(true);
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { name: adminName });
-      await refreshUserData();
+      // Not awaited: the name is already saved, so a failed context refresh
+      // must not surface as "Failed to update profile".
+      refreshUserData();
       notify('Profile updated!', 'success');
     } catch (e) {
       notify('Failed to update profile', 'error');

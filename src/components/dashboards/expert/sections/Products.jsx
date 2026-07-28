@@ -57,7 +57,10 @@ function ProductImageThumb({ imageUrl, icon, size = 64 }) {
 function ProductModal({ product, onSave, onClose, onDelete, notify }) {
   const { currentUser } = useAuth();
   const isNew = !product;
-  const [form, setForm] = useState(product || EMPTY_PRODUCT);
+  // Merged over the empty shape so records written by the onboarding wizard
+  // (which sets only a subset of fields) still open with every input
+  // controlled and no undefined in the payload Firestore receives.
+  const [form, setForm] = useState({ ...EMPTY_PRODUCT, ...(product || {}) });
   const [productFile, setProductFile] = useState(null);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(product?.imageUrl || null);
@@ -433,50 +436,59 @@ export function Products({ user, expertData, notify }) {
     setProducts(buildInitial(user?.productsList || expertData?.productsList));
   }, [user, expertData]);
 
+  // Returns whether the write landed — callers must await it before claiming
+  // success, or a failed save still reports "Product published successfully!"
+  // and is contradicted a moment later by the error toast.
   const saveToFirestore = async (updatedProducts) => {
-    if (!currentUser) return;
+    if (!currentUser) return true;
     const productsList = updatedProducts.map(({ id, views, revenue, ...rest }) => rest);
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { productsList });
-      refreshUserData();
+      refreshUserData(); // fire-and-forget resync; not part of the save result
+      return true;
     } catch (err) {
       console.error('Failed to save products to Firestore:', err);
       notify && notify('Failed to save changes to database.', 'error');
+      return false;
     }
   };
 
-  const handleUpload = (form) => {
+  const handleUpload = async (form) => {
+    const previous = products;
     const newProduct = { ...form, id: Date.now().toString(36), sales: 0, views: 0, revenue: '$0' };
     const updated = [newProduct, ...products];
     setProducts(updated);
-    saveToFirestore(updated);
     setShowUpload(false);
-    notify && notify('Product published successfully! 🚀');
+    if (await saveToFirestore(updated)) notify && notify('Product published successfully! 🚀');
+    else setProducts(previous);
   };
 
-  const handleEdit = (form) => {
+  const handleEdit = async (form) => {
+    const previous = products;
     const updated = products.map(p => p.id === editProduct.id ? { ...form, id: p.id } : p);
     setProducts(updated);
-    saveToFirestore(updated);
     setEditProduct(null);
-    notify && notify('Product updated!');
+    if (await saveToFirestore(updated)) notify && notify('Product updated!');
+    else setProducts(previous);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    const previous = products;
     const updated = products.filter(p => p.id !== editProduct.id);
     setProducts(updated);
-    saveToFirestore(updated);
     setEditProduct(null);
-    notify && notify('Product deleted.');
+    if (await saveToFirestore(updated)) notify && notify('Product deleted.');
+    else setProducts(previous);
   };
 
-  const handleMove = (index, direction) => {
+  const handleMove = async (index, direction) => {
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= products.length) return;
+    const previous = products;
     const updated = [...products];
     [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
     setProducts(updated);
-    saveToFirestore(updated);
+    if (!await saveToFirestore(updated)) setProducts(previous);
   };
 
   return (
