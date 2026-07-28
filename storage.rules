@@ -8,17 +8,28 @@ service firebase.storage {
       allow write: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Digital products (delivery file + thumbnail, e.g. products/{uid}/images/...) —
-    // readable by any signed-in user, owner-only write. Recursive match so both the
-    // top-level file and the images/ subfolder are covered by one rule.
+    // Digital products — the DELIVERY FILE (products/{uid}/<file>) is what the
+    // buyer pays for, so it stays behind a sign-in. Listed before the images
+    // rule below; Storage evaluates every matching rule and grants on any
+    // allow, so the two coexist without the narrower one being shadowed.
     match /products/{uid}/{allPaths=**} {
       allow read: if request.auth != null;
       allow write: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Subscription plan images — readable by any signed-in user, owner-only write
+    // Product THUMBNAILS live under products/{uid}/images/ and are rendered on
+    // the public profile, which anyone can visit signed out — an auth-only read
+    // made them 403 for exactly the visitors they're meant to sell to.
+    match /products/{uid}/images/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Subscription plan images — public read for the same reason: the public
+    // profile renders them to logged-out visitors (PublicProfile.jsx's
+    // subscriptions section), so requiring auth broke them there.
     match /subscriptions/{uid}/{allPaths=**} {
-      allow read: if request.auth != null;
+      allow read: if true;
       allow write: if request.auth != null && request.auth.uid == uid;
     }
 

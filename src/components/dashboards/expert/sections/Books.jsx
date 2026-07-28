@@ -5,9 +5,8 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db, storage } from '../../../../config/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { ReorderArrows } from '../../../common/ReorderArrows';
-import { FormattingToolbar } from '../../../common/FormattingToolbar';
+import { RichTextEditor } from '../../../common/RichTextEditor';
 import { formatOfferPrice } from '../../../../utils/price';
-import { renderFormattedText } from '../../../../utils/richText';
 import { getBookPurchaseFlags } from '../../../../utils/book';
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
@@ -88,7 +87,6 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
   const [dragging, setDragging] = useState(false);
   const [backDragging, setBackDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const overviewRef = useRef(null);
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
@@ -307,25 +305,15 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
               Overview <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(optional)</span>
             </label>
-            <FormattingToolbar textareaRef={overviewRef} value={form.overview} onChange={(v) => set('overview', v)} />
-            <textarea
-              ref={overviewRef}
-              className="input"
-              rows={4}
+            <RichTextEditor
               value={form.overview}
-              onChange={(e) => set('overview', e.target.value)}
+              onChange={(v) => set('overview', v)}
               placeholder="A detailed description shown on the book's own detail page..."
-              style={{ width: '100%', resize: 'vertical', minHeight: 100 }}
+              minHeight={130}
             />
             <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
               Shown on the book's dedicated detail page, opened when clicking the cover on your profile
             </div>
-            {form.overview && (
-              <div style={{ marginTop: 8, padding: '10px 12px', background: 'rgba(0,0,0,0.02)', borderRadius: 8, fontSize: '0.82rem', color: 'var(--sl)' }}>
-                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', marginBottom: 6 }}>Preview</div>
-                {renderFormattedText(form.overview)}
-              </div>
-            )}
           </div>
 
           <div style={{ marginBottom: 16 }}>

@@ -4,7 +4,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { ReorderArrows } from '../../../common/ReorderArrows';
-import { FormattingToolbar } from '../../../common/FormattingToolbar';
+import { RichTextEditor } from '../../../common/RichTextEditor';
 import { formatOfferPrice } from '../../../../utils/price';
 import { renderFormattedText } from '../../../../utils/richText';
 
@@ -22,7 +22,6 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
   // (which sets only a subset of fields) still open with every input
   // controlled and no undefined in the payload Firestore receives.
   const [form, setForm] = useState({ ...EMPTY_OFFERING, ...(offering || {}) });
-  const descRef = useRef(null);
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
@@ -71,22 +70,12 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
 
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Description</label>
-            <FormattingToolbar textareaRef={descRef} value={form.desc} onChange={(v) => set('desc', v)} />
-            <textarea
-              ref={descRef}
-              className="input"
-              rows={4}
+            <RichTextEditor
               value={form.desc}
-              onChange={(e) => set('desc', e.target.value)}
+              onChange={(v) => set('desc', v)}
               placeholder="Describe what this offering includes..."
-              style={{ width: '100%', resize: 'vertical', minHeight: 100 }}
+              minHeight={130}
             />
-            {form.desc && (
-              <div style={{ marginTop: 8, padding: '10px 12px', background: 'rgba(0,0,0,0.02)', borderRadius: 8, fontSize: '0.82rem', color: 'var(--sl)' }}>
-                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', marginBottom: 6 }}>Preview</div>
-                {renderFormattedText(form.desc)}
-              </div>
-            )}
           </div>
 
           <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 20, lineHeight: 1.5 }}>

@@ -4,13 +4,18 @@ import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { formatOfferPrice } from '../../../../utils/price';
+import { RichTextEditor } from '../../../common/RichTextEditor';
 
 const EMPTY_OFFER = {
   title: '',
   price: '',
   duration: '',
   desc: '',
-  category: 'Session',
+  // Deliberately blank rather than 'Session'. The old default meant an expert
+  // who never touched the type chips had their subscription or product filed
+  // as a 1:1 session — it saved fine and showed up under the wrong heading on
+  // their public profile, which reads as "my subscription isn't visible".
+  category: '',
   active: true,
 };
 
@@ -19,12 +24,23 @@ function OfferModal({ offer, onSave, onClose }) {
   // (which sets only a subset of fields) still open with every input
   // controlled and no undefined in the payload Firestore receives.
   const [form, setForm] = useState({ ...EMPTY_OFFER, ...(offer || {}) });
+  const [showCategoryError, setShowCategoryError] = useState(false);
   const isNew = !offer;
 
-  const set = (field, value) => setForm(prev => ({ ...prev, [field]: value }));
+  const set = (field, value) => {
+    if (field === 'category') setShowCategoryError(false);
+    setForm(prev => ({ ...prev, [field]: value }));
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    // Type decides which list this is stored in, and so which section of the
+    // public profile it appears under — there is no sensible fallback, so it
+    // has to be chosen rather than defaulted.
+    if (!form.category) {
+      setShowCategoryError(true);
+      return;
+    }
     if (!form.title.trim() || !form.price.trim()) return;
     onSave(form);
   };
@@ -72,7 +88,7 @@ function OfferModal({ offer, onSave, onClose }) {
           {/* Category */}
           <div style={{ marginBottom: '20px' }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
-              Offer Type
+              Offer Type <span style={{ color: '#e84444' }}>*</span>
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
               {['Session', 'Subscription', 'Product'].map(cat => (
@@ -82,13 +98,20 @@ function OfferModal({ offer, onSave, onClose }) {
                   onClick={() => set('category', cat)}
                   style={{
                     padding: '7px 18px', borderRadius: 20, border: '1.5px solid',
-                    borderColor: form.category === cat ? 'var(--teal)' : 'rgba(0,0,0,0.1)',
+                    borderColor: form.category === cat
+                      ? 'var(--teal)'
+                      : showCategoryError ? '#e84444' : 'rgba(0,0,0,0.1)',
                     background: form.category === cat ? 'rgba(26,184,160,0.08)' : '#fff',
                     color: form.category === cat ? 'var(--teal)' : 'var(--sl)',
                     fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.15s',
                   }}
                 >{cat}</button>
               ))}
+            </div>
+            <div style={{ fontSize: '0.72rem', marginTop: 6, color: showCategoryError ? '#e84444' : 'var(--mu)' }}>
+              {showCategoryError
+                ? 'Pick an offer type — it decides where this appears on your public profile.'
+                : 'Sessions, subscriptions and products each get their own section on your profile.'}
             </div>
           </div>
 
@@ -102,7 +125,7 @@ function OfferModal({ offer, onSave, onClose }) {
               type="text"
               value={form.title}
               onChange={e => set('title', e.target.value)}
-              placeholder={form.category === 'Session' ? 'e.g. 60-min Strategy Deep Dive' : form.category === 'Subscription' ? 'e.g. Monthly Mentorship Club' : 'e.g. Pitch Deck Template'}
+              placeholder={form.category === 'Session' ? 'e.g. 60-min Strategy Deep Dive' : form.category === 'Subscription' ? 'e.g. Monthly Mentorship Club' : form.category === 'Product' ? 'e.g. Pitch Deck Template' : 'Name this offer'}
               required
               style={{ width: '100%' }}
             />
@@ -146,13 +169,10 @@ function OfferModal({ offer, onSave, onClose }) {
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
               Description
             </label>
-            <textarea
-              className="input"
-              rows={3}
+            <RichTextEditor
               value={form.desc}
-              onChange={e => set('desc', e.target.value)}
+              onChange={(v) => set('desc', v)}
               placeholder="Describe what clients get from this offer..."
-              style={{ width: '100%', resize: 'vertical', minHeight: 80 }}
             />
           </div>
 

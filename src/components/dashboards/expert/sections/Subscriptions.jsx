@@ -7,7 +7,7 @@ import { db, storage } from '../../../../config/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { getExpertBookings } from '../../../../services/bookingService';
 import { ReorderArrows } from '../../../common/ReorderArrows';
-import { FormattingToolbar } from '../../../common/FormattingToolbar';
+import { RichTextEditor } from '../../../common/RichTextEditor';
 import { renderFormattedText } from '../../../../utils/richText';
 import { formatOfferPrice } from '../../../../utils/price';
 
@@ -61,7 +61,6 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
   const [imagePreview, setImagePreview] = useState(sub?.imageUrl || null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const descRef = useRef(null);
 
   const handleImageFile = (file) => {
     if (!file || !ACCEPTED_IMAGE_TYPES.includes(file.type)) {
@@ -185,14 +184,12 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
 
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Description</label>
-            <FormattingToolbar textareaRef={descRef} value={form.desc || ''} onChange={(v) => setForm(p => ({ ...p, desc: v }))} />
-            <textarea ref={descRef} className="input" rows={3} value={form.desc || ''} onChange={e => setForm(p => ({ ...p, desc: e.target.value }))} placeholder="What is this membership plan for?" style={{ width: '100%', resize: 'vertical', minHeight: 80 }} />
-            {form.desc && (
-              <div style={{ marginTop: 8, padding: '10px 12px', background: 'rgba(0,0,0,0.02)', borderRadius: 8, fontSize: '0.82rem', color: 'var(--sl)' }}>
-                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', marginBottom: 6 }}>Preview</div>
-                {renderFormattedText(form.desc)}
-              </div>
-            )}
+            <RichTextEditor
+              value={form.desc || ''}
+              onChange={(v) => setForm(p => ({ ...p, desc: v }))}
+              placeholder="What is this membership plan for?"
+              minHeight={130}
+            />
           </div>
 
           <div style={{ marginBottom: 20 }}>

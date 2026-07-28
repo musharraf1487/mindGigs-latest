@@ -944,9 +944,15 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                       {sub.title}
                     </div>
                     {sub.desc && (
-                      <p style={{ fontSize: '.9rem', color: 'var(--sl)', marginTop: 6, lineHeight: 1.55, maxWidth: 420 }}>
-                        {sub.desc}
-                      </p>
+                      // Was raw {sub.desc}: unformatted, left-ragged, and with
+                      // every line break the expert typed collapsed into one
+                      // run-on block. Sessions and custom offerings already go
+                      // through this component — justified, formatted, and
+                      // clamped with a Read more toggle, which these need most
+                      // (plan descriptions here run past 1,400 characters).
+                      <div style={{ marginTop: 6, maxWidth: 420 }}>
+                        <ExpandableOfferingDesc desc={sub.desc} />
+                      </div>
                     )}
                     {sub.benefits?.filter((b) => b.trim() !== '').length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 11, marginTop: 18 }}>
