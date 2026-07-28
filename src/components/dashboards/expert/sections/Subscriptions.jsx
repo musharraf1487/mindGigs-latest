@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Trash2, Users, Check, RefreshCw, AlertTriangle, X } from 'lucide-react';
 import { usePlatformConfig } from '../../../../context/PlatformConfigContext';
 import { useAuth } from '../../../../context/AuthContext';
@@ -7,6 +7,8 @@ import { db, storage } from '../../../../config/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { getExpertBookings } from '../../../../services/bookingService';
 import { ReorderArrows } from '../../../common/ReorderArrows';
+import { FormattingToolbar } from '../../../common/FormattingToolbar';
+import { renderFormattedText } from '../../../../utils/richText';
 import { formatOfferPrice } from '../../../../utils/price';
 
 const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
@@ -54,6 +56,7 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
   const [imagePreview, setImagePreview] = useState(sub?.imageUrl || null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const descRef = useRef(null);
 
   const handleImageFile = (file) => {
     if (!file || !ACCEPTED_IMAGE_TYPES.includes(file.type)) {
@@ -177,7 +180,14 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
 
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Description</label>
-            <textarea className="input" rows={3} value={form.desc || ''} onChange={e => setForm(p => ({ ...p, desc: e.target.value }))} placeholder="What is this membership plan for?" style={{ width: '100%', resize: 'vertical', minHeight: 80 }} />
+            <FormattingToolbar textareaRef={descRef} value={form.desc || ''} onChange={(v) => setForm(p => ({ ...p, desc: v }))} />
+            <textarea ref={descRef} className="input" rows={3} value={form.desc || ''} onChange={e => setForm(p => ({ ...p, desc: e.target.value }))} placeholder="What is this membership plan for?" style={{ width: '100%', resize: 'vertical', minHeight: 80 }} />
+            {form.desc && (
+              <div style={{ marginTop: 8, padding: '10px 12px', background: 'rgba(0,0,0,0.02)', borderRadius: 8, fontSize: '0.82rem', color: 'var(--sl)' }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', marginBottom: 6 }}>Preview</div>
+                {renderFormattedText(form.desc)}
+              </div>
+            )}
           </div>
 
           <div style={{ marginBottom: 20 }}>
@@ -379,7 +389,14 @@ export function Subscriptions({ user, expertData, notify }) {
                 <SubImageThumb imageUrl={sub.imageUrl} size={56} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '12px', gap: 8 }}>
-                    <h3 style={{ fontSize: '1.1rem', fontWeight: '700', color: 'var(--gd)' }}>{sub.title}</h3>
+                    {/* Plan titles run long ("Become a Published Author –
+                        Private WhatsApp Group"); wrap them instead of letting
+                        one push the status tag off the edge of the card. */}
+                    <h3 style={{
+                      fontSize: '1.1rem', fontWeight: '700', color: 'var(--gd)',
+                      margin: 0, lineHeight: 1.35, minWidth: 0,
+                      overflowWrap: 'anywhere',
+                    }}>{sub.title}</h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                       <ReorderArrows
                         onMoveUp={() => handleMove(i, -1)}
@@ -397,9 +414,22 @@ export function Subscriptions({ user, expertData, notify }) {
                   </div>
                 </div>
               </div>
-              <div style={{ padding: '24px', flex: 1 }}>
+              {/* Column layout so the Edit button can be pinned to the bottom
+                  of every card — grid rows already stretch cards to a common
+                  height, so without it the button floated mid-card next to any
+                  taller neighbour. */}
+              <div style={{ padding: '24px', flex: 1, display: 'flex', flexDirection: 'column' }}>
                 {sub.desc && (
-                  <p style={{ fontSize: '0.85rem', color: 'var(--sl)', marginBottom: '20px', lineHeight: 1.5 }}>{sub.desc}</p>
+                  // Same rich-text pipeline as Sessions, Custom Offerings and
+                  // Books: justified paragraphs, real bullets, **bold**. Raw
+                  // {sub.desc} collapsed every line break the expert typed, so
+                  // a structured pitch rendered as one unbroken wall of text.
+                  <div style={{
+                    fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.6,
+                    marginBottom: '20px', overflowWrap: 'anywhere', hyphens: 'auto',
+                  }}>
+                    {renderFormattedText(sub.desc)}
+                  </div>
                 )}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px', padding: '12px', background: 'var(--gmt)', borderRadius: '8px' }}>
                   <Users size={24} color="var(--gd)" />
@@ -409,17 +439,21 @@ export function Subscriptions({ user, expertData, notify }) {
                   </div>
                 </div>
                 <h4 style={{ fontSize: '0.85rem', fontWeight: '700', color: 'var(--gd)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Included Benefits:</h4>
-                <ul style={{ fontSize: '0.85rem', color: 'var(--sl)', marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <ul style={{ fontSize: '0.85rem', color: 'var(--sl)', display: 'flex', flexDirection: 'column', gap: '8px', padding: 0, margin: '0 0 24px', listStyle: 'none' }}>
                   {(sub.benefits || []).filter(b => b.trim() !== '').map((benefit, j) => (
-                    <li key={j} style={{ display: 'flex', gap: '10px' }}>
-                      <span style={{ color: 'var(--gb)', flexShrink: 0, display: 'flex', alignItems: 'center' }}><Check size={14} /></span> {benefit}
+                    <li key={j} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+                      {/* Nudged down to sit on the first line's baseline — the
+                          tick used to centre itself against the whole item, so
+                          it drifted to the middle of a two-line benefit. */}
+                      <span style={{ color: 'var(--gb)', flexShrink: 0, display: 'flex', marginTop: 3 }}><Check size={14} /></span>
+                      <span style={{ flex: 1, minWidth: 0, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{benefit}</span>
                     </li>
                   ))}
                   {(!sub.benefits || sub.benefits.filter(b => b.trim() !== '').length === 0) && (
                     <li style={{ color: 'var(--mu)', fontStyle: 'italic' }}>No benefits listed</li>
                   )}
                 </ul>
-                <button className="btn btn-gh w-full" onClick={() => setEditPlan(sub)}>Edit Plan Details</button>
+                <button className="btn btn-gh w-full" style={{ marginTop: 'auto' }} onClick={() => setEditPlan(sub)}>Edit Plan Details</button>
               </div>
             </div>
           ))}
