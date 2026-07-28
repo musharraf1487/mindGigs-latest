@@ -127,6 +127,13 @@ export function Settings({ user, notify, logout, nav }) {
         youtube: youtube || null,
         whatsapp: whatsapp.replace(/\D/g, '') || null,
         image: photoUrl,
+        // An expert who skipped the onboarding wizard and filled their profile
+        // in here instead used to keep `onboardingComplete: false` forever,
+        // which quietly excluded them from coupon-code resolution (their handle
+        // doubles as their coupon) and from the affiliate-facing expert list.
+        // Saving a profile from the dashboard is the same "I'm set up" signal
+        // as finishing the wizard, so mark it here too.
+        onboardingComplete: true,
       });
       setAvatarFile(null);
       setAvatarPreview('');
