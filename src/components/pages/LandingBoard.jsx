@@ -830,7 +830,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
 
                         {/* Trust Line */}
                         <p className="lb-hero-trust-line">
-                            Trusted by founders, startups, and growing businesses.
+                            Helping authors, experts, influencers and publishers monetize their knowledge, expertise, and audience.
                         </p>
                     </motion.div>
                 </div>
