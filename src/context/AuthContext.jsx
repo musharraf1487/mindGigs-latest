@@ -7,9 +7,9 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
-import { saveAccountToStorage } from '../components/common/AccountSwitcher';
+import { saveAccountToStorage } from '../components/common/accountStorage';
 import { createAffiliateCoupon, resolveCouponCode } from '../services/affiliateService';
 import { claimHandle, validateHandleFormat, isHandleAvailable, normalizeHandle } from '../services/handleService';
 
@@ -17,6 +17,28 @@ const AuthContext = createContext();
 
 export function useAuth() {
   return useContext(AuthContext);
+}
+
+/**
+ * Which side of the marketplace a user doc is currently looking at.
+ *
+ * Since the single-login merge one account can both sell and buy, so `role` no
+ * longer answers this — it's frozen at signup and only 'admin' still gates
+ * anything. `isExpert` says whether a seller profile exists at all; `activeMode`
+ * says which side they last switched to. A doc the backfill hasn't reached yet
+ * falls back to its capability, and a buyer can never sit in expert mode.
+ */
+export function resolveActiveMode(data) {
+  if (!data) return 'client';
+  if (data.role === 'admin') return 'admin';
+  if (!data.isExpert) return 'client';
+  return data.activeMode === 'client' ? 'client' : 'expert';
+}
+
+/** Has this account set up a seller profile? Tolerates un-backfilled docs. */
+export function isSellerAccount(data) {
+  if (!data) return false;
+  return data.isExpert === true || (data.isExpert === undefined && data.role === 'expert');
 }
 
 export function AuthProvider({ children }) {
@@ -80,25 +102,37 @@ export function AuthProvider({ children }) {
     const candidateExpertId = role === 'expert' ? (resolvedExpertId || linkExpertId) : null;
     const referredByExpertId = (candidateExpertId && candidateExpertId !== user.uid) ? candidateExpertId : null;
 
-    // Every client gets a referral code minted before the user doc is written,
+    // EVERY account gets a referral code minted before the user doc is written,
     // so users.couponCode always points at an existing affiliateCodes doc.
-    // (Experts don't need one — their handle is already their coupon.)
-    let ownCouponCode = null;
-    if (role === 'client') {
-      ownCouponCode = await createAffiliateCoupon(user.uid);
-    }
+    // Experts get one too now: their handle is still a valid coupon, but a
+    // generated code survives a handle change, and a user who switches sides
+    // shouldn't have their referral identity appear or disappear with the mode.
+    const ownCouponCode = await createAffiliateCoupon(user.uid);
+
+    // `isExpert` is the seller gate (see resolveActiveMode above). Signing up
+    // as an expert sets it immediately — that's what keeps a referred expert
+    // visible in the directory the moment they sign up, before they finish the
+    // wizard. The other route in, an existing buyer toggling "switch to
+    // expert", deliberately does NOT set it here: that toggle collects nothing,
+    // so it only flips once the wizard is actually completed
+    // (see completeExpertOnboarding), or an abandoned toggle would publish an
+    // empty profile. Signup has already collected a name and a handle.
+    const isExpert = role === 'expert';
 
     const userDoc = {
       uid: user.uid,
       email: user.email,
       role,
+      isExpert,
+      activeMode: isExpert ? 'expert' : 'client',
       name: additionalData.name || '',
       onboardingComplete: role !== 'expert',
       createdAt: new Date().toISOString(),
       referredByExpertId,
-      ...(role === 'expert' ? { onboardedByAffiliateId, sellingEarnings: 0 } : {}),
-      ...(role === 'client' ? { couponCode: ownCouponCode } : {}),
-      ...(role === 'expert' || role === 'client' ? { affiliateEarnings: 0, pendingPayout: 0 } : {}),
+      couponCode: ownCouponCode,
+      affiliateEarnings: 0,
+      pendingPayout: 0,
+      ...(isExpert ? { onboardedByAffiliateId, sellingEarnings: 0 } : {}),
       ...additionalData,
       // Never persist the raw, unclaimed handle here — claimHandle() below is
       // the only code path allowed to write `handle`, so users.handle can
@@ -131,20 +165,15 @@ export function AuthProvider({ children }) {
     return role === 'affiliate' ? 'client' : role;
   }
 
-  // `expectedRole` is optional and normally omitted — the login form is shared
-  // by every kind of account and routes on whatever role the credentials turn
-  // out to carry. Pass one only to pin a login to a specific role.
-  async function login(email, password, expectedRole) {
+  // One login for every account. There is no role to reconcile against and no
+  // portal to be turned away from — whichever side the account can act on is
+  // decided after the fact by resolveActiveMode(), and switched at will from
+  // the profile menu.
+  async function login(email, password) {
     const cred = await signInWithEmailAndPassword(auth, email, password);
     const snap = await getDoc(doc(db, 'users', cred.user.uid));
     if (snap.exists()) {
       const data = snap.data();
-      if (expectedRole && effectiveRole(data.role) !== effectiveRole(expectedRole)) {
-        await signOut(auth);
-        throw new Error(`Access denied. This account belongs to the ${data.role} portal.`);
-      }
-      // Runs whether or not a role was expected, so the saved-accounts list in
-      // AccountSwitcher stays populated on the shared login form too.
       saveAccountToStorage(cred.user.uid, data.name, cred.user.email, effectiveRole(data.role));
     }
     return cred;
@@ -159,11 +188,10 @@ export function AuthProvider({ children }) {
     const snap = await getDoc(docRef);
 
     if (snap.exists()) {
+      // An existing account signs straight in regardless of which button was
+      // clicked. `requestedRole` only decides what to CREATE below; it never
+      // turns anyone away, because a single account covers both sides now.
       const data = snap.data();
-      if (expectedRole && effectiveRole(data.role) !== expectedRole) {
-        await signOut(auth);
-        throw new Error(`This Google account is registered as a ${data.role}. Use the correct portal.`);
-      }
       const normalized = { ...data, role: effectiveRole(data.role) };
       setUserRole(normalized.role);
       setUserData(normalized);
@@ -211,26 +239,28 @@ export function AuthProvider({ children }) {
       const candidateExpertId = expectedRole === 'expert' ? (resolvedExpertId || linkExpertId) : null;
       const referredByExpertId = (candidateExpertId && candidateExpertId !== user.uid) ? candidateExpertId : null;
 
-      let ownCouponCode = null;
-      if (expectedRole === 'client') {
-        ownCouponCode = await createAffiliateCoupon(user.uid);
-      }
+      // Minted for every account, expert included — see the matching note in signup().
+      const ownCouponCode = await createAffiliateCoupon(user.uid);
+      const isExpert = expectedRole === 'expert';
 
       const userDoc = {
         uid: user.uid,
         email: user.email,
         role: expectedRole,
+        isExpert,
+        activeMode: isExpert ? 'expert' : 'client',
         name: user.displayName || '',
         // Never persist the raw, unclaimed fallback handle — claimHandle()
         // below is the only code path allowed to write `handle`.
         handle: '',
-        onboardingComplete: expectedRole !== 'expert',
+        onboardingComplete: !isExpert,
         createdAt: new Date().toISOString(),
         image: user.photoURL || '',
         referredByExpertId,
-        ...(expectedRole === 'expert' ? { onboardedByAffiliateId, sellingEarnings: 0 } : {}),
-        ...(expectedRole === 'client' ? { couponCode: ownCouponCode } : {}),
-        ...(expectedRole === 'expert' || expectedRole === 'client' ? { affiliateEarnings: 0, pendingPayout: 0 } : {}),
+        couponCode: ownCouponCode,
+        affiliateEarnings: 0,
+        pendingPayout: 0,
+        ...(isExpert ? { onboardedByAffiliateId, sellingEarnings: 0 } : {}),
       };
       await setDoc(docRef, userDoc);
 
@@ -281,6 +311,55 @@ export function AuthProvider({ children }) {
     if (currentUser?.uid) await fetchUserData(currentUser.uid);
   }
 
+  /**
+   * Flip between the buying and selling views of the same account.
+   *
+   * Updated in local state first so the dashboard repaints on the click rather
+   * than after a Firestore round trip — the persisted copy only exists so the
+   * choice survives a reload or a different device. A failed write is logged
+   * and swallowed: landing the user in the mode they asked for matters more
+   * than remembering it, and the next successful switch re-syncs it.
+   *
+   * Refuses to put a buyer into expert mode — callers should send someone with
+   * no seller profile to the onboarding wizard instead (see startExpertOnboarding).
+   */
+  async function switchMode(mode) {
+    const next = mode === 'expert' ? 'expert' : 'client';
+    if (next === 'expert' && !isSellerAccount(userData)) return false;
+    if (resolveActiveMode(userData) === next) return true;
+
+    setUserData(prev => (prev ? { ...prev, activeMode: next } : prev));
+    if (currentUser?.uid) {
+      try {
+        await updateDoc(doc(db, 'users', currentUser.uid), { activeMode: next });
+      } catch (err) {
+        console.error('Failed to persist mode switch:', err);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Final step of the become-an-expert wizard for an account that signed up as
+   * a buyer. `isExpert` flips HERE rather than when they first clicked "switch
+   * to expert" — that click collects nothing, so setting it there would list an
+   * empty profile publicly the moment anyone abandoned the wizard.
+   *
+   * Deliberately does not write the profile fields themselves; OnboardingPage
+   * owns that update and calls this once it has succeeded, so a half-written
+   * profile can never end up flagged as a live seller.
+   */
+  async function completeExpertOnboarding() {
+    if (!currentUser?.uid) throw new Error('Not signed in.');
+    const updates = { isExpert: true, activeMode: 'expert', onboardingComplete: true };
+    // sellingEarnings only exists on accounts that signed up as experts —
+    // seed it here so the earnings widgets don't read undefined on a converted
+    // buyer. Never overwritten for an account that already has a balance.
+    if (typeof userData?.sellingEarnings !== 'number') updates.sellingEarnings = 0;
+    await updateDoc(doc(db, 'users', currentUser.uid), updates);
+    setUserData(prev => (prev ? { ...prev, ...updates } : prev));
+  }
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (user) {
@@ -297,7 +376,23 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ currentUser, userRole, userData, authLoading: loading, signup, login, loginWithGoogle, logout, refreshUserData }}>
+    <AuthContext.Provider value={{
+      currentUser,
+      userRole,
+      userData,
+      // Derived rather than stored so every consumer agrees on which side the
+      // user is looking at, including docs the backfill hasn't reached.
+      activeMode: resolveActiveMode(userData),
+      isExpert: isSellerAccount(userData),
+      authLoading: loading,
+      signup,
+      login,
+      loginWithGoogle,
+      logout,
+      refreshUserData,
+      switchMode,
+      completeExpertOnboarding,
+    }}>
       {children}
     </AuthContext.Provider>
   );

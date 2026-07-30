@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { ArrowRight, Zap, Star, BarChart2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { ProfileMenu } from '../common/ProfileMenu';
 import { EXPERT_CATEGORIES, normalizeCategory } from '../../data/categories';
 
 const FEATURES = [
@@ -222,18 +223,9 @@ function ExpertGridCard({ expert, nav }) {
 }
 
 /* ─── Main Export ─── */
-const ROLE_DASHBOARD_ROUTE = {
-    expert: 'expert-dashboard',
-    client: 'client-dashboard',
-    // Legacy role — the affiliate portal was merged into the client dashboard.
-    affiliate: 'client-dashboard',
-    admin: 'admin-dashboard',
-};
-
 export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
     const { currentUser, userData } = useAuth();
     const isLoggedIn = !!currentUser && !!userData?.role;
-    const dashboardRoute = ROLE_DASHBOARD_ROUTE[userData?.role];
     const [search, setSearch] = useState('');
     const [activeCategory, setActiveCategory] = useState('All');
     const gridRef = useRef(null);
@@ -335,7 +327,7 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
 
                     <div className="lb-nav-actions">
                         {isLoggedIn ? (
-                            <button className="lb-btn-join" onClick={() => nav(dashboardRoute)}>Profile</button>
+                            <ProfileMenu nav={nav} />
                         ) : (
                             <>
                                 <button className="lb-btn-login" onClick={onLogin}>Log In</button>

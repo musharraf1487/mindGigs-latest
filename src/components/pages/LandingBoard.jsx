@@ -5,6 +5,7 @@
 
 import React, { useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { ProfileMenu } from '../common/ProfileMenu';
 import {
     Check,
     PhoneCall,
@@ -590,18 +591,12 @@ function OffersByRole({ nav }) {
     );
 }
 
-const ROLE_DASHBOARD_ROUTE = {
-    expert: 'expert-dashboard',
-    client: 'client-dashboard',
-    // Legacy role — the affiliate portal was merged into the client dashboard.
-    affiliate: 'client-dashboard',
-    admin: 'admin-dashboard',
-};
-
 export function LandingBoard({ nav, onLogin, experts }) {
     const { currentUser, userData } = useAuth();
     const isLoggedIn = !!currentUser && !!userData?.role;
-    const dashboardRoute = ROLE_DASHBOARD_ROUTE[userData?.role];
+    // One dashboard for everyone since the single-login merge — which side it
+    // opens on comes from the account's activeMode, not from a role lookup.
+    const dashboardRoute = userData?.role === 'admin' ? 'admin-dashboard' : 'dashboard';
     const [isMenuOpen, setIsMenuOpen] = React.useState(false);
     const [navHidden, setNavHidden] = React.useState(false);
     const [hoveredExpertId, setHoveredExpertId] = React.useState(null);
@@ -722,12 +717,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                     <div className="lb-nav-actions">
 
                         {isLoggedIn ? (
-                            <button
-                                className="lb-btn-join lb-hidden-sm"
-                                onClick={() => nav(dashboardRoute)}
-                            >
-                                Profile
-                            </button>
+                            <ProfileMenu nav={nav} dark />
                         ) : (
                             <>
                                 <button

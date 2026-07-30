@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
+import { ProfileMenu } from '../common/ProfileMenu';
 import {
   ArrowRight,
   CheckCircle2,
@@ -250,18 +251,12 @@ function FloatingSideElements() {
   );
 }
 
-// `affiliate` is a legacy role — the portal was merged into the client one.
-const ROLE_DASHBOARD_ROUTE = {
-  expert: 'expert-dashboard',
-  client: 'client-dashboard',
-  affiliate: 'client-dashboard',
-  admin: 'admin-dashboard',
-};
-
 export function LandingPage({ nav, onLogin }) {
   const { currentUser, userData } = useAuth();
   const isLoggedIn = !!currentUser && !!userData?.role;
-  const dashboardRoute = ROLE_DASHBOARD_ROUTE[userData?.role];
+  // One dashboard for everyone since the single-login merge — which side it
+  // opens on comes from the account's activeMode, not from a role lookup.
+  const dashboardRoute = userData?.role === 'admin' ? 'admin-dashboard' : 'dashboard';
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [navHidden, setNavHidden] = React.useState(false);
 
@@ -304,9 +299,7 @@ export function LandingPage({ nav, onLogin }) {
 
           <div className="lp-nav-actions">
             {isLoggedIn ? (
-              <button className="lp-btn-cta" onClick={() => nav(dashboardRoute)}>
-                Profile <ArrowRight style={{ width: 16, height: 16 }} />
-              </button>
+              <ProfileMenu nav={nav} dark />
             ) : (
               <>
                 <button className="lp-btn-login" onClick={onLogin}>Log In</button>

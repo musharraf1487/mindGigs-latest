@@ -71,6 +71,13 @@
   color: var(--gold);
 }
 
+/* Buying mode. The sidebar badge now tracks which side of the account you're
+   looking at, not which portal you logged into — see dashboards/Dashboard.jsx. */
+.role-client {
+  background: rgba(191, 201, 209, 0.15);
+  color: var(--teal);
+}
+
 .role-aff {
   background: rgba(191, 201, 209, 0.15);
   color: var(--teal);

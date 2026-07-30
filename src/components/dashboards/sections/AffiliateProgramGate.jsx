@@ -5,11 +5,11 @@ import { AlertTriangle } from 'lucide-react';
  * Admin kill-switch for the referral/affiliate program.
  *
  * This used to guard the whole standalone AffiliateDashboard — flipping the
- * feature off locked that portal entirely. Now that referrals live inside the
- * client dashboard there's no whole-dashboard to lock: a client still needs
- * their bookings and purchases. So the gate moved down to the two sections
- * that actually surface commission data, and renders in place of their
- * contents instead of blocking the account.
+ * feature off locked that portal entirely. There is no separate portal any
+ * more (and since the single-login merge, no separate client dashboard either):
+ * a user still needs their bookings, purchases and offers regardless. So the
+ * gate sits on the one section that surfaces commission data, and renders in
+ * place of its contents instead of blocking the account.
  *
  * Usage:
  *   const { features } = usePlatformConfig();

@@ -206,12 +206,15 @@ export function Analytics({ user, adminData }) {
                 <tr key={u.id}>
                   <td style={{ color: 'var(--mu)', fontFamily: 'var(--fu)', fontWeight: 700 }}>#{i + 1}</td>
                   <td style={{ fontWeight: 600 }}>{u.name || '—'}</td>
+                  {/* isExpert, not role — since the single-login merge `role`
+                      only records what they picked at signup, so a buyer who
+                      later set up a seller profile still reads 'client'. */}
                   <td>
                     <span style={{
                       padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--fu)', textTransform: 'capitalize',
-                      background: u.role === 'expert' ? 'rgba(255,178,122,0.1)' : 'rgba(191,201,209,0.1)',
-                      color: u.role === 'expert' ? 'var(--gl)' : 'var(--teal)',
-                    }}>{u.role}</span>
+                      background: u.isExpert ? 'rgba(255,178,122,0.1)' : 'rgba(191,201,209,0.1)',
+                      color: u.isExpert ? 'var(--gl)' : 'var(--teal)',
+                    }}>{u.isExpert ? 'expert' : 'client'}</span>
                   </td>
                   <td style={{ fontWeight: 700, color: 'var(--teal)' }}>${((u.affiliateEarnings || 0) / 100).toFixed(2)}</td>
                   <td style={{ color: 'var(--sl)' }}>${((u.pendingPayout || 0) / 100).toFixed(2)}</td>

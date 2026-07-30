@@ -102,18 +102,29 @@ export async function resolveCouponCode(code) {
     return { ownerId: d.ownerId, ownerRole: 'affiliate' };
   }
 
-  // onboardingComplete must be filtered here, not just checked after the
-  // fact — Firestore Security Rules validate a *query* is provably safe from
-  // its own where() clauses alone (it won't run the query and then discard
-  // results the rules would deny). The public-read rule for users/{uid} only
-  // allows role=='expert' && onboardingComplete==true, so without this exact
-  // filter Firestore rejects the whole query with permission-denied, even
-  // for documents that would otherwise match.
+  // isExpert must be filtered here, not just checked after the fact —
+  // Firestore Security Rules validate a *query* is provably safe from its own
+  // where() clauses alone (it won't run the query and then discard results the
+  // rules would deny). The public-read rule for users/{uid} allows
+  // isExpert == true, so without this exact filter Firestore rejects the whole
+  // query with permission-denied, even for documents that would otherwise match.
+  //
+  // `isExpert`, not `role`, since the single-login merge — a buyer who later
+  // set up a seller profile keeps role:'client' forever, and their handle is a
+  // perfectly valid coupon.
+  //
+  // The old `onboardingComplete == true` filter is deliberately gone. It was
+  // meant to keep a coupon from resolving to a not-yet-public profile, but that
+  // flag is only ever set by the wizard's final submit — an expert who skipped
+  // the wizard and built their profile from the dashboard is live in the
+  // directory (see the experts snapshot in src/App.jsx) yet had
+  // `onboardingComplete: false` forever, so their handle silently failed to
+  // resolve as a coupon. isExpert is the single source of truth for "is a live
+  // seller" now, and it agrees with the directory by construction.
   const q = query(
     collection(db, 'users'),
     where('handle', '==', normalized.toLowerCase()),
-    where('role', '==', 'expert'),
-    where('onboardingComplete', '==', true),
+    where('isExpert', '==', true),
     limit(1)
   );
   const snap = await getDocs(q);

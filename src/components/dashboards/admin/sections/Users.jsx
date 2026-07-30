@@ -79,15 +79,26 @@ export function Users({ user, adminData, notify }) {
   useEffect(() => {
     const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, (snap) => {
-      const users = snap.docs.map(d => ({
-        id: d.id,
-        name: d.data().name || 'Unknown',
-        email: d.data().email || '',
-        role: d.data().role || 'client',
-        status: d.data().status || 'active',
-        joined: d.data().createdAt ? new Date(d.data().createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—',
-        ...d.data(),
-      }));
+      const users = snap.docs.map(d => {
+        const data = d.data();
+        // Display role is derived from `isExpert`, not the stored `role`.
+        // Since the single-login merge one account can do both, and `role` only
+        // records what they picked at signup — a buyer who later set up a
+        // seller profile keeps role:'client' forever. Admin stays as-is.
+        // `|| role === 'expert'` covers docs backfillIsExpert.js hasn't reached.
+        const displayRole = data.role === 'admin'
+          ? 'admin'
+          : (data.isExpert || data.role === 'expert') ? 'expert' : 'client';
+        return {
+          id: d.id,
+          name: data.name || 'Unknown',
+          email: data.email || '',
+          status: data.status || 'active',
+          joined: data.createdAt ? new Date(data.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—',
+          ...data,
+          role: displayRole,
+        };
+      });
       setLiveUsers(users);
       setLoading(false);
     }, (err) => {

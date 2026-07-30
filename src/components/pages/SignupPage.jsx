@@ -61,16 +61,19 @@ const ROLE_CONFIG = {
     successMsg: "Account created! Let's set up your profile.",
     redirect: 'onboarding',
   },
-  // Buyer + affiliate in one. Every client account ships with its own referral
-  // code, so there is no separate affiliate signup (or login) any more.
+  // Buyer + affiliate in one. Every account ships with its own referral code,
+  // so there is no separate affiliate signup (or login) any more. Nor is this
+  // a permanent choice: it only decides which side the account STARTS on —
+  // "Become an Expert" in the profile menu adds a seller profile later without
+  // a second account.
   client: {
     badge: 'Join as a Buyer',
     title: 'Create Your Buyer Account',
-    sub: 'Book sessions, buy digital products, and subscribe to top experts — and earn a 7.5% lifetime commission on every expert you bring to mindGigs with your own referral code.',
+    sub: 'Book sessions, buy digital products, and subscribe to top experts — and earn a 7.5% lifetime commission on every expert you bring to mindGigs with your own referral code. You can add an expert profile any time.',
     showHandle: false,
     btnLabel: 'Create Buyer Account →',
     successMsg: 'Welcome! Your buyer account is ready.',
-    redirect: 'client-dashboard',
+    redirect: 'dashboard',
   },
 };
 // ──────────────────────────────────────────────────────────────────────────────

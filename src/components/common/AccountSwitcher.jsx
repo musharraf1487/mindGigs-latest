@@ -1,7 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { LogOut, UserPlus, ChevronDown, Check } from 'lucide-react';
+import {
+  readAccounts, saveAccountToStorage, removeAccountFromStorage, getInitials,
+} from './accountStorage';
 
-const STORAGE_KEY = 'mindgigs_saved_accounts';
+// Only the admin dashboard still renders this. Every other surface uses
+// ProfileMenu, which adds the client/expert mode switch a single account now
+// needs — admin has no buying or selling side, so it keeps the plain switcher.
+//
+// Re-exported because AuthContext has always imported saveAccountToStorage from
+// here; the implementation itself moved to ./accountStorage so ProfileMenu can
+// share it without pulling in a React component.
+export { saveAccountToStorage, removeAccountFromStorage };
 
 const ROLE_COLORS = {
   expert: { bg: 'rgba(26,184,160,0.12)', border: 'rgba(26,184,160,0.3)', text: 'var(--teal)', label: 'Expert' },
@@ -9,37 +19,6 @@ const ROLE_COLORS = {
   affiliate: { bg: 'rgba(26,184,160,0.12)', border: 'rgba(26,184,160,0.3)', text: 'var(--teal)', label: 'Affiliate' },
   admin: { bg: 'rgba(232,68,68,0.1)', border: 'rgba(232,68,68,0.25)', text: '#e84444', label: 'Admin' },
 };
-
-/* ── Helpers ── */
-export function saveAccountToStorage(uid, name, email, role) {
-  if (!uid || !role) return;
-  try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    const exists = stored.findIndex(a => a.uid === uid);
-    const entry = { uid, name: name || email || 'User', email: email || '', role, savedAt: Date.now() };
-    if (exists >= 0) {
-      stored[exists] = entry; // refresh
-    } else {
-      stored.unshift(entry);
-    }
-    // Keep max 10 entries
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored.slice(0, 10)));
-  } catch (_) {}
-}
-
-export function removeAccountFromStorage(uid) {
-  try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored.filter(a => a.uid !== uid)));
-  } catch (_) {}
-}
-
-function getInitials(name) {
-  if (!name) return '?';
-  const parts = name.trim().split(' ');
-  if (parts.length === 1) return parts[0][0].toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 /* ── Avatar Circle ── */
 function Avatar({ name, role, size = 36, fontSize = '0.85rem' }) {
@@ -64,11 +43,7 @@ export function AccountSwitcher({ user, role, logout, nav }) {
 
   // Load same-role saved accounts
   useEffect(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      // Only show accounts that match the current portal role
-      setAccounts(stored.filter(a => a.role === role));
-    } catch (_) {}
+    setAccounts(readAccounts().filter(a => a.role === role));
   }, [role, open]);
 
   // Close on outside click

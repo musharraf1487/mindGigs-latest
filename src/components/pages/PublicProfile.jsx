@@ -14,6 +14,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { ProfileMenu } from '../common/ProfileMenu';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
@@ -237,14 +238,6 @@ export function OrderSummaryModal({
   );
 }
 
-const ROLE_DASHBOARD_ROUTE = {
-  expert: 'expert-dashboard',
-  client: 'client-dashboard',
-  // Legacy role — the affiliate portal was merged into the client dashboard.
-  affiliate: 'client-dashboard',
-  admin: 'admin-dashboard',
-};
-
 function SectionHeader({ icon, eyebrow, title }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
@@ -298,7 +291,9 @@ const BOOK_GRADIENTS = [
 export function PublicProfile({ nav, notify, expert: expertProp }) {
   const { currentUser, userData } = useAuth();
   const isLoggedIn = !!currentUser && !!userData?.role;
-  const dashboardRoute = ROLE_DASHBOARD_ROUTE[userData?.role];
+  // One dashboard for everyone since the single-login merge — which side it
+  // opens on comes from the account's activeMode, not from a role lookup.
+  const dashboardRoute = userData?.role === 'admin' ? 'admin-dashboard' : 'dashboard';
   const [checkoutLoading, setCheckoutLoading] = useState(null);
   // The purchase awaiting confirmation in the Order Summary modal — every
   // non-free product/subscription/book pauses here before actually charging.
@@ -361,11 +356,26 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
     return trimmed !== '' && parsePriceCents(trimmed) === 0;
   };
 
+  // Since the single-login merge one account can sell AND buy, so a seller can
+  // land on their own public profile while in client mode. Buying from
+  // yourself would charge your own card, pay yourself the seller cut, and feed
+  // a bogus sale into the commission split — so every purchase entry point
+  // checks this first. Nothing stops them VIEWING the page; only transacting.
+  const isOwnProfile = !!currentUser?.uid &&
+    (expert?.id === currentUser.uid || expert?.uid === currentUser.uid);
+
+  const blockSelfPurchase = () => {
+    if (!isOwnProfile) return false;
+    notify("This is your own profile — you can't buy from yourself.", 'warn');
+    return true;
+  };
+
   const handleSubscribe = async (sub) => {
     if (!currentUser) {
       goToSignup();
       return;
     }
+    if (blockSelfPurchase()) return;
     if (!String(sub.price ?? '').trim()) { notify('Invalid subscription price.', 'error'); return; }
     if (isExplicitlyFree(sub.price)) {
       notify("You're subscribed — no payment required!", 'success');
@@ -382,6 +392,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
       goToSignup();
       return;
     }
+    if (blockSelfPurchase()) return;
     if (!String(product.price ?? '').trim()) { notify('Invalid product price.', 'error'); return; }
     if (isExplicitlyFree(product.price)) {
       const couponKey = `prod-${product.title}`;
@@ -469,6 +480,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
       goToSignup();
       return;
     }
+    if (blockSelfPurchase()) return;
     // A free scheduling call — BookingFlow skips checkout entirely for
     // freeCall sessions and confirms the meeting right after date/email entry.
     nav('booking', { session: { title: c.title, duration: c.duration || 'Flexible', freeCall: true } });
@@ -554,9 +566,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             <Share2 size={14} /> Share
           </button>
           {isLoggedIn ? (
-            <button className="btn btn-gr btn-sm" onClick={() => nav(dashboardRoute)}>
-              Profile
-            </button>
+            <ProfileMenu nav={nav} notify={notify} />
           ) : (
             <button className="btn btn-gr btn-sm" onClick={() => nav('signup')}>
               Create Your Profile
@@ -766,7 +776,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
                     {formatOfferPrice(s.price)}
                   </div>
-                  <button className="btn btn-gr btn-sm" onClick={() => { if (!currentUser) { goToSignup(); return; } nav('booking', { session: s }); }}>
+                  <button className="btn btn-gr btn-sm" onClick={() => { if (!currentUser) { goToSignup(); return; } if (blockSelfPurchase()) return; nav('booking', { session: s }); }}>
                     Book Now
                   </button>
                   <a href="#" className="affiliate-link" style={{ display: 'block', fontSize: '0.68rem' }} onClick={(e) => { e.preventDefault(); nav('signup', { role: 'client' }); }}>

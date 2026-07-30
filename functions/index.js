@@ -75,12 +75,14 @@ async function resolveCouponCode(code) {
     return { ownerId: d.ownerId, ownerRole: 'affiliate' };
   }
 
-  // onboardingComplete filter kept in sync with the client-side version — a
-  // coupon should never resolve to an expert whose profile isn't public yet.
+  // isExpert filter kept in sync with the client-side version in
+  // src/services/affiliateService.js — see the long note there for why this is
+  // `isExpert` rather than `role`, and why the old `onboardingComplete` filter
+  // was dropped. This is the authoritative copy: commission attribution is
+  // decided here, so the two must not drift.
   const expSnap = await db.collection('users')
     .where('handle', '==', normalized.toLowerCase())
-    .where('role', '==', 'expert')
-    .where('onboardingComplete', '==', true)
+    .where('isExpert', '==', true)
     .limit(1).get();
   if (!expSnap.empty) {
     return { ownerId: expSnap.docs[0].id, ownerRole: 'expert' };
@@ -159,8 +161,9 @@ function isIsoDate(value) {
 /**
  * Creates the calendar event that carries the Google Meet link, on the shared
  * "mindGigs Sessions" calendar (GOOGLE_CALENDAR_ID) using the service account.
- * Both parties are added as attendees and Google mails the invite itself
- * (sendUpdates: 'all'), on top of our own Resend confirmation.
+ * Both parties are added as attendees, but Google's own invitation email is
+ * suppressed (sendUpdates: 'none') — the client's single confirmation comes from
+ * bookings@mindgigs.com via Resend. See the sendUpdates note below.
  *
  * IMPORTANT OPERATIONAL NOTE — Google only mints a Meet link when the event's
  * organizer is a real Google *user*. A bare service account acting on a shared
@@ -252,7 +255,16 @@ async function createGoogleMeetSession(booking) {
     const event = await calendar.events.insert({
       calendarId,
       conferenceDataVersion: 1,
-      sendUpdates: 'all',
+      // 'none', not 'all'. Google mails calendar invitations FROM the organizer,
+      // and the organizer is the impersonated Workspace user — so 'all' sent
+      // every client a second email from a personal @aartec.com address on top
+      // of our own branded confirmation from bookings@mindgigs.com.
+      //
+      // This suppresses the notification EMAIL only. Attendees are still on the
+      // event below, so anyone booking with a Google account still gets the
+      // session (and its Meet link) on their calendar automatically, and the
+      // htmlLink in our confirmation email still resolves for them.
+      sendUpdates: 'none',
       requestBody: {
         summary: `mindGigs: ${booking.sessionTitle || 'Expert Session'}`,
         description:

@@ -259,6 +259,13 @@ export function BookingFlow({ nav, notify, expert, session }) {
     }
   };
 
+  // Backstop for the same self-dealing check PublicProfile makes before
+  // sending anyone here. This screen is also reachable from history, a
+  // bookmark, or a stale nav state, so the guard can't live only at the entry
+  // point — booking yourself would charge your own card and pay yourself the
+  // seller cut. Checked here rather than at render so the page still displays.
+  const isOwnProfile = !!currentUser?.uid && String(expertId) === String(currentUser.uid);
+
   // ── Step 0 → 1 ──
   const handleContinueFromCalendar = () => {
     if (!selectedDate || !selectedTime) {
@@ -268,6 +275,10 @@ export function BookingFlow({ nav, notify, expert, session }) {
     if (!currentUser) {
       notify('Create an account to finish booking.', 'warn');
       nav('signup', { role: 'client', expertId });
+      return;
+    }
+    if (isOwnProfile) {
+      notify("This is your own profile — you can't book a session with yourself.", 'warn');
       return;
     }
     setStep(1);
@@ -388,9 +399,9 @@ export function BookingFlow({ nav, notify, expert, session }) {
           </div>
           <button
             className="btn btn-gr btn-lg w-full"
-            onClick={() => nav(userData?.role === 'client' ? 'client-dashboard' : 'home')}
+            onClick={() => nav(userData && userData.role !== 'admin' ? 'dashboard' : 'home')}
           >
-            {userData?.role === 'client' ? 'Go to Dashboard' : 'Back to Home'}
+            {userData && userData.role !== 'admin' ? 'Go to Dashboard' : 'Back to Home'}
           </button>
           <button className="btn btn-gh w-full" style={{ marginTop: 10 }} onClick={() => nav('home')}>
             Back to Home

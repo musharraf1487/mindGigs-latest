@@ -23,7 +23,19 @@ function countWords(text) {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
 }
 
-export function OnboardingPage({ nav, notify, addExpert }) {
+/**
+ * The expert setup wizard. Two ways in, one flow:
+ *
+ *   1. A fresh expert signup, routed here right after the account is created.
+ *   2. An existing buyer who hit "Become an Expert" — `becomingExpert` is true.
+ *      Their account already exists and already has a name, avatar and referral
+ *      code; this is the only path that can set `isExpert`, which is why the
+ *      switch is gated behind finishing the wizard rather than flipping on the
+ *      click (an abandoned toggle would otherwise publish an empty profile).
+ *
+ * Both paths write the same fields and both end with completeExpertOnboarding().
+ */
+export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false }) {
   const [step, setStep] = useState(0);
   const [offerTab, setOfferTab] = useState(0);
 
@@ -81,7 +93,33 @@ export function OnboardingPage({ nav, notify, addExpert }) {
   const [highlightTitle, setHighlightTitle] = useState('');
   const [highlightLink, setHighlightLink] = useState('');
 
-  const { currentUser, userData, refreshUserData } = useAuth();
+  const { currentUser, userData, refreshUserData, completeExpertOnboarding } = useAuth();
+
+  // Prefill from whatever the account already has. Matters most for a buyer
+  // converting to a seller — they've had an account for a while and shouldn't
+  // retype a bio they already wrote — but it also rescues anyone who abandoned
+  // the wizard halfway and came back, on either path.
+  //
+  // Guarded on each field being untouched so a re-render after userData
+  // refreshes can't stomp on what the user is in the middle of typing. Runs
+  // once per field, keyed on the doc arriving.
+  const prefilledRef = useRef(false);
+  useEffect(() => {
+    if (prefilledRef.current || !userData) return;
+    prefilledRef.current = true;
+    if (userData.bio) setBio(userData.bio);
+    if (userData.headline) setHeadline(userData.headline);
+    if (userData.handle) setHandleEdit(userData.handle);
+    if (Array.isArray(userData.tags) && userData.tags.length) setTags(userData.tags.join(', '));
+    if (userData.category) setCategoryChoice(userData.category);
+    if (userData.linkedin) setLinkedin(userData.linkedin);
+    if (userData.twitter) setTwitter(userData.twitter);
+    if (userData.youtube) setYoutube(userData.youtube);
+    if (userData.whatsapp) setWhatsapp(userData.whatsapp);
+    if (userData.bookingConfig) {
+      setBookingConfig(prev => ({ ...prev, ...userData.bookingConfig }));
+    }
+  }, [userData]);
   const fileInputRef = useRef(null);
   const productFileInputRef = useRef(null);
   const highlightImageInputRef = useRef(null);
@@ -151,8 +189,14 @@ export function OnboardingPage({ nav, notify, addExpert }) {
             mind<span style={{ color: 'var(--teal)' }}>G</span>igs
           </span>
           <p style={{ fontSize: '.82rem', color: 'var(--mu)', marginTop: 4 }}>
-            Expert Onboarding · Step {step + 1} of {steps.length}
+            {becomingExpert ? 'Become an Expert' : 'Expert Onboarding'} · Step {step + 1} of {steps.length}
           </p>
+          {becomingExpert && (
+            <p style={{ fontSize: '.8rem', color: 'var(--mu)', marginTop: 10, maxWidth: 460, marginLeft: 'auto', marginRight: 'auto' }}>
+              You'll keep your existing account, bookings and referral code — this just adds
+              a seller profile you can switch to whenever you want.
+            </p>
+          )}
         </div>
 
         <div className="progress-bar" style={{ marginBottom: 8 }}>
@@ -572,17 +616,29 @@ export function OnboardingPage({ nav, notify, addExpert }) {
                         sessionGap: Number(bookingConfig.sessionGap),
                         timezone: bookingConfig.timezone,
                       },
-                      onboardingComplete: true,
                     };
 
                     await updateDoc(doc(db, 'users', currentUser.uid), expertUpdates);
 
-                    const newExpertProfile = { ...userData, ...expertUpdates, handle: claimedHandle, id: currentUser.uid };
+                    // Deliberately AFTER the profile write, and deliberately a
+                    // separate call: this is what sets `isExpert` and makes the
+                    // profile public (directory listing, vanity URL, handle as
+                    // a coupon). Doing it second means a failed profile write
+                    // can never leave a live-but-empty seller behind.
+                    await completeExpertOnboarding();
+
+                    const newExpertProfile = {
+                      ...userData, ...expertUpdates,
+                      handle: claimedHandle, id: currentUser.uid,
+                      isExpert: true, onboardingComplete: true,
+                    };
                     if (addExpert) addExpert(newExpertProfile);
                     if (refreshUserData) await refreshUserData();
 
-                    notify('Profile live! Your page is ready.');
-                    nav('expert-dashboard');
+                    notify(becomingExpert
+                      ? "You're an expert now — your profile is live."
+                      : 'Profile live! Your page is ready.');
+                    nav('dashboard');
                   } catch (err) {
                     console.error('Error saving profile:', err);
                     notify('Failed to save profile: ' + (err.message || 'Unknown error'), 'error');

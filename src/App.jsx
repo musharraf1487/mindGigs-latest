@@ -9,9 +9,8 @@ import { BookingFlow } from './components/pages/BookingFlow';
 import { BookDetailPage } from './components/pages/BookDetailPage';
 import { ExpertsDirectory } from './components/pages/ExpertsDirectory';
 import { LandingBoard } from './components/pages/LandingBoard';
-import { ExpertDashboard } from './components/dashboards/expert/ExpertDashboard';
+import { Dashboard } from './components/dashboards/Dashboard';
 import { AdminDashboard } from './components/dashboards/admin/AdminDashboard';
-import { ClientDashboard } from './components/dashboards/client/ClientDashboard';
 import { useAuth } from './context/AuthContext';
 import { db } from './config/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -41,7 +40,7 @@ function getPendingPathFromLocation() {
 }
 
 export default function App() {
-  const { currentUser, userData, logout: firebaseLogout, refreshUserData } = useAuth();
+  const { currentUser, userData, authLoading, logout: firebaseLogout, refreshUserData } = useAuth();
   const [page, setPage] = useState(() => window.history.state?.page || (getPendingPathFromLocation() ? 'resolving-handle' : 'landingboard'));
   const [notifs, setNotifs] = useState([]);
   const [experts, setExperts] = useState([]);
@@ -58,6 +57,13 @@ export default function App() {
   // inherited from activeExpertId, so visiting an expert profile and later
   // clicking an unrelated "Sign Up" link can't wrongly attribute a referral.
   const [signupExpertId, setSignupExpertId] = useState(() => window.history.state?.signupExpertId ?? null);
+  // Which dashboard section to open on. Set by deep links from the profile
+  // menu ("Affiliate", "Settings"); null means "whatever the dashboard defaults
+  // to", which is Overview.
+  const [dashboardSection, setDashboardSection] = useState(() => window.history.state?.dashboardSection ?? null);
+  // True when an existing buyer is walking the onboarding wizard to become a
+  // seller, as opposed to a fresh expert signup finishing setup.
+  const [becomingExpert, setBecomingExpert] = useState(() => window.history.state?.becomingExpert ?? false);
   const [loginEmailHint, setLoginEmailHint] = useState('');
   // Carried over when a failed sign-in turns into "create an account" — saves
   // retyping the address they just entered on the login form.
@@ -166,6 +172,8 @@ export default function App() {
         else if (!s.expertId) setActiveExpert(null);
       }
       if (s.signupRole !== undefined) setSignupRole(s.signupRole);
+      if (s.dashboardSection !== undefined) setDashboardSection(s.dashboardSection);
+      if (s.becomingExpert !== undefined) setBecomingExpert(s.becomingExpert);
       if (s.signupExpertId !== undefined) setSignupExpertId(s.signupExpertId);
       if (s.category !== undefined) setActiveCategory(s.category);
       if (s.activeSession !== undefined) setActiveSession(s.activeSession);
@@ -181,17 +189,24 @@ export default function App() {
   // published expert without a full page reload, since nothing re-triggered
   // the fetch. onSnapshot keeps every open session in sync automatically.
   //
+  // Keyed on `isExpert`, not `role` — since the single-login merge one account
+  // can sell and buy, so `role` is just a frozen record of what they picked at
+  // signup. A buyer who later set up a seller profile keeps role:'client' and
+  // must still be listed here. NOTE: this requires scripts/backfillIsExpert.js
+  // to have run — an un-backfilled expert doc has no isExpert field and drops
+  // out of this query entirely.
+  //
   // Deliberately NOT filtered on `onboardingComplete`. That flag is only ever
   // set by the onboarding wizard's final "Launch My Profile" submit, so an
   // expert who skipped the wizard and built their profile from the dashboard
   // instead kept `onboardingComplete: false` forever — which used to exclude
   // them from this list, and with it from vanity-URL resolution below, so
   // mindgigs.com/{their-handle} silently fell back to the landing page. Every
-  // expert doc is publicly readable (see firestore.rules), so one unfiltered
+  // seller doc is publicly readable (see firestore.rules), so one unfiltered
   // query covers listings and link resolution alike. Visibility is controlled
   // by the admin's `profileActive` toggle, nothing else.
   useEffect(() => {
-    const q = query(collection(db, 'users'), where('role', '==', 'expert'));
+    const q = query(collection(db, 'users'), where('isExpert', '==', true));
     const unsubscribe = onSnapshot(q, (snap) => {
       const live = snap.docs.map(d => {
         const e = { ...d.data(), id: d.id, isLive: true };
@@ -246,34 +261,44 @@ export default function App() {
     return () => unsubscribe();
   }, [userData]);
 
-  // Redirect after login. Login is role-agnostic — one form for everyone — so
-  // the destination comes purely from the role on the account that just
-  // authenticated, with no expected-role to reconcile against.
+  // Redirect after login. One login form for everyone, and one dashboard —
+  // which side it opens on is the account's own activeMode, so there is no
+  // role to route on any more.
   useEffect(() => {
     if (!userData || page !== 'login') return;
-    // Experts logging in from a public/marketing page stay right where they were —
-    // the nav just swaps to a "Profile" button. Only an explicit dashboard visit
-    // (or another role's portal) actually navigates to a dashboard screen.
-    if (userData.role === 'expert') {
-      const dest = preLoginPage && !['login', 'signup'].includes(preLoginPage) ? preLoginPage : 'landingboard';
-      setPage(dest);
-      notify('Welcome back!');
-      return;
-    }
-    // `affiliate` still maps here for any user doc the merge migration missed —
-    // AuthContext normalizes those to `client`, but the extra entry is cheap
-    // insurance against a stale doc landing on a blank screen.
-    const routes = { admin: 'admin-dashboard', affiliate: 'client-dashboard', client: 'client-dashboard' };
-    const dest = routes[userData.role];
-    if (dest) { setPage(dest); notify('Welcome back!'); }
+    if (userData.role === 'admin') { setPage('admin-dashboard'); notify('Welcome back!'); return; }
+    // Everyone else lands back where they were. Signing in from a public or
+    // marketing page shouldn't yank you into a dashboard — the navbar just
+    // swaps to the profile menu, and the dashboard is one click away from
+    // there. Only an explicit dashboard visit opens one.
+    const dest = preLoginPage && !['login', 'signup'].includes(preLoginPage) ? preLoginPage : 'landingboard';
+    setPage(dest);
+    notify('Welcome back!');
   }, [userData, page, preLoginPage]);
 
-  // The affiliate dashboard was merged into the client one. A bookmark or
-  // history entry still pointing at the retired route lands on the client
-  // dashboard instead of rendering nothing at all.
+  // Retired routes. `expert-dashboard` and `client-dashboard` were two separate
+  // screens behind two separate logins; `affiliate-dashboard` predates even
+  // that. All three are still in bookmarks, in history entries, and in the
+  // RESERVED_HANDLES list — so they resolve to the one dashboard rather than
+  // rendering nothing at all.
   useEffect(() => {
-    if (page === 'affiliate-dashboard') setPage('client-dashboard');
+    if (['expert-dashboard', 'client-dashboard', 'affiliate-dashboard'].includes(page)) {
+      setPage('dashboard');
+    }
   }, [page]);
+
+  // A signed-out visitor landing on a dashboard URL (bookmark, back button,
+  // shared link) used to get a blank screen, because the dashboard only
+  // renders with a user doc. Send them to the login form instead. Gated on
+  // authLoading so this doesn't fire during the moment before Firebase Auth
+  // has restored an existing session and log a real user out of their own
+  // dashboard on every refresh.
+  useEffect(() => {
+    if (authLoading) return;
+    if (!currentUser && ['dashboard', 'admin-dashboard', 'onboarding'].includes(page)) {
+      setPage('login');
+    }
+  }, [authLoading, currentUser, page]);
 
   // On every page change, jump back to the top so a new page always opens from
   // its start instead of inheriting the previous page's scroll position.
@@ -330,6 +355,15 @@ export default function App() {
     // Explicit and never inherited from activeExpertId — a signup link only
     // carries a referral if this exact nav() call passed one.
     if (p === 'signup') setSignupExpertId(ctx?.expertId ?? null);
+    // Deep link into a dashboard section (profile menu → Affiliate / Settings).
+    // Cleared on the way out so returning to the dashboard later lands on
+    // Overview rather than silently reopening the last deep-linked section.
+    if (p === 'dashboard') setDashboardSection(ctx?.section ?? null);
+    else setDashboardSection(null);
+    // An existing buyer converting to a seller. OnboardingPage uses this to
+    // know it's editing an account that already exists rather than finishing a
+    // fresh expert signup.
+    if (p === 'onboarding') setBecomingExpert(!!ctx?.becomingExpert);
     if (ctx?.category !== undefined) setActiveCategory(ctx.category);
     else if (p !== 'experts') setActiveCategory(null);
     if (ctx?.session !== undefined) setActiveSession(ctx.session);
@@ -358,6 +392,8 @@ export default function App() {
       category: ctx?.category ?? activeCategory ?? null,
       signupRole: p === 'signup' ? (ctx?.role ?? null) : signupRole,
       signupExpertId: p === 'signup' ? (ctx?.expertId ?? null) : signupExpertId,
+      dashboardSection: p === 'dashboard' ? (ctx?.section ?? null) : null,
+      becomingExpert: p === 'onboarding' ? !!ctx?.becomingExpert : false,
       activeSession: p === 'booking' ? (ctx?.session || activeSession) : null,
       activeBook: p === 'book-detail' ? (ctx?.book || activeBook) : null,
     }, '', urlPath);
@@ -391,14 +427,15 @@ export default function App() {
       {page === 'landingboard' && <LandingBoard nav={nav} onLogin={goToLogin} experts={experts} />}
       {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
       {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
-      {page === 'onboarding' && <OnboardingPage nav={nav} notify={notify} addExpert={e => setExperts(prev => [...prev, e])} />}
+      {page === 'onboarding' && <OnboardingPage nav={nav} notify={notify} becomingExpert={becomingExpert} addExpert={e => setExperts(prev => [...prev, e])} />}
       {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} />}
       {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} />}
       {page === 'booking' && <BookingFlow nav={nav} notify={notify} expert={resolvedExpert} session={activeSession} />}
       {page === 'book-detail' && <BookDetailPage nav={nav} notify={notify} expert={resolvedExpert} book={activeBook} />}
-      {page === 'expert-dashboard' && userData?.role === 'expert' && <ExpertDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
+      {page === 'dashboard' && userData && userData.role !== 'admin' && (
+        <Dashboard user={userData} nav={nav} logout={logout} notify={notify} initialSection={dashboardSection} />
+      )}
       {page === 'admin-dashboard' && userData?.role === 'admin' && <AdminDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
-      {page === 'client-dashboard' && userData?.role === 'client' && <ClientDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
     </>
   );
 }
