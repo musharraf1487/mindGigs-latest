@@ -221,13 +221,13 @@ export function Bookings({ user, expertData, notify }) {
                         )}
                         {booking.status === 'confirmed' && (
                           <>
-                            {isSessionJoinable(booking, now) && booking.dailyRoomUrl && (
-                              <a href={booking.dailyRoomUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+                            {isSessionJoinable(booking, now) && booking.meetingUrl && (
+                              <a href={booking.meetingUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
                                 <button
                                   className="btn btn-sm"
                                   style={{ padding: '5px 14px', fontSize: '.75rem', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 700 }}
                                 >
-                                  Join Session
+                                  Join Google Meet
                                 </button>
                               </a>
                             )}

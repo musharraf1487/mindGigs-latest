@@ -41,7 +41,7 @@ function getPendingPathFromLocation() {
 }
 
 export default function App() {
-  const { currentUser, userData, logout: firebaseLogout } = useAuth();
+  const { currentUser, userData, logout: firebaseLogout, refreshUserData } = useAuth();
   const [page, setPage] = useState(() => window.history.state?.page || (getPendingPathFromLocation() ? 'resolving-handle' : 'landingboard'));
   const [notifs, setNotifs] = useState([]);
   const [experts, setExperts] = useState([]);
@@ -117,6 +117,38 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
+
+  // Handle the Google Calendar OAuth return (?calendarConnected / ?calendarError).
+  // googleCalendarCallback stores the tokens server-side and redirects here, so
+  // AuthContext still holds the pre-connection user doc — it has to be refetched
+  // or Settings keeps showing "Connect" until the next full reload.
+  const [calendarJustConnected, setCalendarJustConnected] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('calendarConnected') === 'true';
+    const failed = params.get('calendarError') === 'true';
+    if (!connected && !failed) return;
+
+    if (connected) {
+      notify('Google Calendar connected!', 'success');
+      setCalendarJustConnected(true);
+    } else {
+      notify('Failed to connect calendar. Please try again.', 'error');
+    }
+    // Strip the flag so a refresh doesn't re-toast.
+    window.history.replaceState({}, '', window.location.pathname);
+  }, []);
+
+  // Deliberately separate from the effect above: this page load is a fresh
+  // redirect back from Google, so Firebase Auth hasn't restored the session yet
+  // at mount and refreshUserData() would be a no-op against a null user. Wait
+  // for the uid to land, then refetch exactly once.
+  useEffect(() => {
+    if (!calendarJustConnected || !currentUser?.uid) return;
+    if (refreshUserData) refreshUserData();
+    setCalendarJustConnected(false);
+  }, [calendarJustConnected, currentUser?.uid]);
 
   // History state init + popstate handler
   useEffect(() => {

@@ -8,13 +8,22 @@
  *   expertId      : string
  *   clientId      : string
  *   expertName    : string
+ *   expertEmail   : string  (denormalized — the webhook adds them as a Google
+ *                   Calendar attendee without a second users/ read)
  *   clientName    : string
- *   date          : string  (e.g. "Mar 22")
- *   time          : string  (e.g. "10:00 AM")
+ *   date          : string  ("2026-08-20" — ISO calendar date)
+ *   time          : string  ("14:30" — 24h, wall-clock in the EXPERT's timezone)
+ *   timezone      : string  (IANA, e.g. "Asia/Karachi" — the zone `time` is in.
+ *                   Stored per-booking rather than read back off the expert:
+ *                   an expert who later moves timezone must not silently shift
+ *                   every session already on the books.)
  *   sessionTitle  : string
+ *   sessionDuration : number  (minutes)
  *   price         : number  (in cents, e.g. 25000 = $250)
  *   clientEmail   : string
  *   clientPhone   : string | null
+ *   slotHoldId    : string | null  (the users/{expertId}/bookedSlots doc held
+ *                   for 10 min during checkout; the webhook promotes it)
  *   status        : "pending" | "confirmed" | "cancelled"
  *   paymentStatus : "unpaid" | "pending_bank_transfer" | "paid" | "failed"
  *                   (pending_bank_transfer/failed are set by stripeWebhook
@@ -23,6 +32,12 @@
  *   couponCode    : string | null  (entered at checkout — expert handle or
  *                   affiliate code, resolved server-side by the webhook)
  *   createdAt     : ISO string
+ *
+ *   -- written server-side after payment --
+ *   meetingUrl      : string | null  (Google Meet link)
+ *   meetingPlatform : "google-meet"
+ *   calendarEventId : string | null
+ *   calendarLink    : string | null
  * }
  *
  * clientId is the source of truth the stripeWebhook uses to look up the
@@ -36,15 +51,18 @@ import {
   getDoc,
   getDocs,
   updateDoc,
+  deleteDoc,
   query,
   where,
   orderBy,
-  serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
 const BOOKINGS = 'bookings';
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
+
+/** How long a slot is held while the client is inside Stripe checkout. */
+export const HOLD_MINUTES = 10;
 
 // ─── CREATE ──────────────────────────────────────────────────────────────────
 
@@ -56,27 +74,38 @@ export async function createBooking({
   expertId,
   clientId,
   expertName,
+  expertEmail,
   clientName,
-  date,
-  time,
+  date,            // "2026-08-20"
+  time,            // "14:30" (expert's timezone)
+  timezone,        // IANA zone the above is expressed in
   sessionTitle,
+  sessionDuration, // minutes
   price,           // number in cents
   clientEmail,
   clientPhone,
   couponCode,
+  slotHoldId,
 }) {
   const docRef = await addDoc(collection(db, BOOKINGS), {
     expertId,
     clientId,
     expertName,
+    // Every field is explicitly defaulted rather than left undefined —
+    // Firestore rejects an undefined value outright, so one missing optional
+    // would throw before the booking is ever written.
+    expertEmail: expertEmail || null,
     clientName,
     date,
     time,
+    timezone: timezone || null,
     sessionTitle,
+    sessionDuration: Number(sessionDuration) || 60,
     price,
     clientEmail,
     clientPhone: clientPhone || null,
     couponCode: couponCode || null,
+    slotHoldId: slotHoldId || null,
     status: 'pending',
     paymentStatus: 'unpaid',
     createdAt: new Date().toISOString(),
@@ -146,9 +175,49 @@ export async function cancelBooking(bookingId) {
   });
 }
 
+// ─── SLOT HOLDS ───────────────────────────────────────────────────────────────
+
+/**
+ * Reserves a slot for 10 minutes while the client completes Stripe checkout, so
+ * two people can't pay for the same time. Lives under the expert
+ * (users/{expertId}/bookedSlots) because that's what getAvailableSlots reads.
+ *
+ * Holds are never swept: an abandoned checkout just lapses, and getAvailableSlots
+ * ignores any hold whose expiresAt has passed. Only a paid booking is promoted to
+ * status 'confirmed' (by stripeWebhook, server-side — firestore.rules forbids a
+ * client writing that status themselves).
+ *
+ * @returns {string} the hold's doc ID, stored on the booking as slotHoldId
+ */
+export async function createSlotHold({ expertId, date, time, heldBy }) {
+  const now = Date.now();
+  const holdRef = await addDoc(collection(db, 'users', expertId, 'bookedSlots'), {
+    date,
+    time,
+    status: 'held',
+    heldBy,
+    heldAt: now,
+    expiresAt: now + HOLD_MINUTES * 60 * 1000,
+  });
+  return holdRef.id;
+}
+
+/** Releases a hold when checkout never happened (payment init threw, or cancelled). */
+export async function releaseSlotHold(expertId, slotHoldId) {
+  if (!expertId || !slotHoldId) return;
+  try {
+    await deleteDoc(doc(db, 'users', expertId, 'bookedSlots', slotHoldId));
+  } catch (err) {
+    // Best-effort: the hold expires on its own within HOLD_MINUTES anyway, so a
+    // failure here costs at most one temporarily-unbookable slot — never worth
+    // surfacing over the actual payment error that got us here.
+    console.error('Failed to release slot hold:', err);
+  }
+}
+
 /**
  * Confirms a free "Book a Call" booking — no Stripe checkout involved.
- * Calls the backend to create the video room and send the confirmation
+ * Calls the backend to create the Google Meet session and send the confirmation
  * email server-side (both require secrets the client can't hold).
  */
 export async function confirmFreeBooking(bookingId) {

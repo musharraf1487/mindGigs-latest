@@ -5,6 +5,8 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { claimHandle, normalizeHandle } from '../../services/handleService';
 import { EXPERT_CATEGORIES, detectCategory } from '../../data/categories';
+import { BookingConfigFields } from '../common/BookingConfigFields';
+import { defaultBookingConfig, validateBookingConfig } from '../../utils/bookingConfig';
 import {
   Calendar,
   RefreshCw,
@@ -40,6 +42,13 @@ export function OnboardingPage({ nav, notify, addExpert }) {
   const [twitter, setTwitter] = useState('');
   const [youtube, setYoutube] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
+
+  // Booking availability — one object rather than six useStates so it maps
+  // straight onto the `bookingConfig` document field, and Settings can reuse the
+  // exact same field component against the same shape. Timezone is pre-filled
+  // from the browser (see defaultBookingConfig).
+  const [bookingConfig, setBookingConfig] = useState(defaultBookingConfig);
+  const setBookingField = (key, value) => setBookingConfig((prev) => ({ ...prev, [key]: value }));
 
   // 1:1 Session
   const [sessionTitle, setSessionTitle] = useState('');
@@ -268,6 +277,20 @@ export function OnboardingPage({ nav, notify, addExpert }) {
                 <label className="label">WhatsApp (optional)</label>
                 <input className="input" placeholder="e.g. 15551234567 (with country code, no + or spaces)" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
               </div>
+
+              {/* ── Booking availability ── */}
+              <div style={{ borderTop: '1px solid rgba(0,0,0,0.08)', margin: '28px 0 24px' }} />
+
+              <div style={{ marginBottom: 20 }}>
+                <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)', marginBottom: 4 }}>
+                  Booking availability
+                </div>
+                <p style={{ fontSize: '.8rem', color: 'var(--mu)', lineHeight: 1.5 }}>
+                  When can clients book sessions with you? You can change this later in Settings.
+                </p>
+              </div>
+
+              <BookingConfigFields config={bookingConfig} onChange={setBookingField} />
             </>
           )}
 
@@ -433,6 +456,14 @@ export function OnboardingPage({ nav, notify, addExpert }) {
               disabled={isSubmitting}
               onClick={async () => {
                 if (step < steps.length - 1) {
+                  // Caught here rather than at submit: the booking fields live on
+                  // this step, so an impossible window (ends before it starts, or
+                  // no days picked) should be flagged while they're still visible.
+                  const check = validateBookingConfig(bookingConfig);
+                  if (!check.valid) {
+                    notify(check.reason, 'warn');
+                    return;
+                  }
                   setStep((s) => s + 1);
                 } else {
                   if (!currentUser) return notify('User not authenticated', 'error');
@@ -530,6 +561,17 @@ export function OnboardingPage({ nav, notify, addExpert }) {
                       productsList: newProduct ? [newProduct] : [],
                       customOfferingsList: newCustom ? [newCustom] : [],
                       highlightsList: newHighlight ? [newHighlight] : [],
+                      // Read server-side by getAvailableSlots to generate the
+                      // booking calendar. Every time here is wall-clock in
+                      // `timezone`, never UTC — see utils/bookingConfig.js.
+                      bookingConfig: {
+                        availableDays: bookingConfig.availableDays,
+                        startTime: bookingConfig.startTime,
+                        endTime: bookingConfig.endTime,
+                        sessionDuration: Number(bookingConfig.sessionDuration),
+                        sessionGap: Number(bookingConfig.sessionGap),
+                        timezone: bookingConfig.timezone,
+                      },
                       onboardingComplete: true,
                     };
 

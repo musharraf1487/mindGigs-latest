@@ -13,8 +13,7 @@ import { CustomOfferings } from './sections/CustomOfferings';
 import { Affiliate } from './sections/Affiliate';
 import { Earnings } from './sections/Earnings';
 import { Settings } from './sections/Settings';
-import { Availability } from './sections/Availability';
-import { LayoutDashboard, Briefcase, Calendar, Clock, RefreshCw, Package, BookOpen, Award, Sparkles, Rocket, DollarSign, Settings as SettingsIcon, LogOut, User } from 'lucide-react';
+import { LayoutDashboard, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award, Sparkles, Rocket, DollarSign, Settings as SettingsIcon, LogOut, User } from 'lucide-react';
 
 export function ExpertDashboard({ user, nav, logout, notify }) {
   const [active, setActive] = useState('overview');
@@ -23,7 +22,6 @@ export function ExpertDashboard({ user, nav, logout, notify }) {
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={18} color="var(--teal)" />, group: 'MAIN' },
     { id: 'offers', label: 'My Offers', icon: <Briefcase size={18} color="var(--teal)" />, group: 'MANAGEMENT' },
     { id: 'bookings', label: 'Bookings', icon: <Calendar size={18} color="var(--teal)" />, group: 'MANAGEMENT' },
-    { id: 'availability', label: 'Availability', icon: <Clock size={18} color="var(--teal)" />, group: 'MANAGEMENT' },
     { id: 'sessions', label: '1:1 Sessions', icon: <Calendar size={18} color="var(--teal)" />, group: 'OFFERINGS' },
     { id: 'subscriptions', label: 'Subscriptions', icon: <RefreshCw size={18} color="var(--teal)" />, group: 'OFFERINGS' },
     { id: 'products', label: 'Digital Products', icon: <Package size={18} color="var(--teal)" />, group: 'OFFERINGS' },
@@ -40,7 +38,6 @@ export function ExpertDashboard({ user, nav, logout, notify }) {
       case 'overview': return <Overview user={user} notify={notify} nav={nav} setActive={setActive} />;
       case 'offers': return <Offers user={user} notify={notify} />;
       case 'bookings': return <Bookings user={user} notify={notify} />;
-      case 'availability': return <Availability user={user} notify={notify} />;
       case 'sessions': return <Sessions user={user} notify={notify} />;
       case 'subscriptions': return <Subscriptions user={user} notify={notify} />;
       case 'products': return <Products user={user} notify={notify} />;

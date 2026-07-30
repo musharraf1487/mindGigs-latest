@@ -4,9 +4,13 @@ import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, auth, storage } from '../../../../config/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, deleteUser } from 'firebase/auth';
-import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, Camera } from 'lucide-react';
+import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, Camera, CalendarClock, CheckCircle2 } from 'lucide-react';
 import { claimHandle, normalizeHandle, validateHandleFormat, isHandleAvailable } from '../../../../services/handleService';
 import { EXPERT_CATEGORIES, detectCategory, normalizeCategory, offerTitlesFromProfile } from '../../../../data/categories';
+import { BookingConfigFields } from '../../../common/BookingConfigFields';
+import { normalizeBookingConfig, validateBookingConfig } from '../../../../utils/bookingConfig';
+
+const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
 const BIO_MAX_WORDS = 1000;
 
@@ -41,6 +45,14 @@ export function Settings({ user, notify, logout, nav }) {
     }
   };
 
+  // Booking availability — normalized so an expert who onboarded before
+  // bookingConfig existed still gets a fully controlled form rather than
+  // blank selects.
+  const [bookingConfig, setBookingConfig] = useState(() => normalizeBookingConfig(user?.bookingConfig));
+  const [savingBooking, setSavingBooking] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const setBookingField = (key, value) => setBookingConfig((prev) => ({ ...prev, [key]: value }));
+
   // Public profile URL / handle
   const [handle, setHandle] = useState(user?.handle || '');
   const [handleStatus, setHandleStatus] = useState(null); // null | 'checking' | 'available' | 'taken' | 'invalid'
@@ -67,6 +79,7 @@ export function Settings({ user, notify, logout, nav }) {
     setYoutube(user?.youtube || '');
     setWhatsapp(user?.whatsapp || '');
     setHandle(user?.handle || '');
+    setBookingConfig(normalizeBookingConfig(user?.bookingConfig));
   }, [user]);
 
   // Debounced availability check as the expert edits their handle
@@ -168,6 +181,65 @@ export function Settings({ user, notify, logout, nav }) {
       notify(`Failed to update profile: ${err?.message || 'please try again.'}`, 'error');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveBookingConfig = async () => {
+    if (!currentUser) return;
+    const check = validateBookingConfig(bookingConfig);
+    if (!check.valid) {
+      notify(check.reason, 'warn');
+      return;
+    }
+    setSavingBooking(true);
+    try {
+      await updateDoc(doc(db, 'users', currentUser.uid), {
+        bookingConfig: {
+          availableDays: bookingConfig.availableDays,
+          startTime: bookingConfig.startTime,
+          endTime: bookingConfig.endTime,
+          sessionDuration: Number(bookingConfig.sessionDuration),
+          sessionGap: Number(bookingConfig.sessionGap),
+          timezone: bookingConfig.timezone,
+        },
+      });
+      // Already saved — refreshing AuthContext is a convenience and must not be
+      // able to turn a successful write into a failure toast.
+      refreshUserData();
+      notify('Booking settings saved. Your calendar updates immediately.');
+    } catch (err) {
+      console.error(err);
+      notify(`Failed to save booking settings: ${err?.message || 'please try again.'}`, 'error');
+    } finally {
+      setSavingBooking(false);
+    }
+  };
+
+  const handleConnectCalendar = () => {
+    if (!FUNCTIONS_URL) {
+      notify('Calendar connection is not configured. Please contact support.', 'error');
+      return;
+    }
+    // Full redirect, not a popup: Google's consent screen refuses to render
+    // inside an iframe, and the callback needs to land back on the app anyway.
+    window.location.href = `${FUNCTIONS_URL}/googleCalendarAuth?uid=${currentUser.uid}`;
+  };
+
+  const handleDisconnectCalendar = async () => {
+    if (!currentUser) return;
+    setDisconnecting(true);
+    try {
+      await updateDoc(doc(db, 'users', currentUser.uid), {
+        googleCalendarTokens: null,
+        googleCalendarEmail: null,
+      });
+      refreshUserData();
+      notify('Google Calendar disconnected.');
+    } catch (err) {
+      console.error(err);
+      notify('Failed to disconnect calendar.', 'error');
+    } finally {
+      setDisconnecting(false);
     }
   };
 
@@ -443,6 +515,74 @@ export function Settings({ user, notify, logout, nav }) {
               <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Update your password to keep your account secure.</div>
             </div>
             <button className="btn btn-gh btn-sm" onClick={() => setShowPassModal(true)}>Update Password</button>
+          </div>
+        </div>
+      </div>
+
+      {/* Booking & Calendar */}
+      <div className="card" style={{ marginBottom: '24px' }}>
+        <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <CalendarClock size={20} color="var(--teal)" />
+          <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--gd)' }}>Booking &amp; Calendar</h3>
+        </div>
+        <div style={{ padding: '24px' }}>
+          <p style={{ fontSize: '0.82rem', color: 'var(--mu)', marginBottom: 20 }}>
+            Clients can only book the days, hours and slot lengths you set here.
+          </p>
+
+          <BookingConfigFields config={bookingConfig} onChange={setBookingField} />
+
+          <button
+            className="btn btn-gr"
+            style={{ padding: '10px 24px' }}
+            onClick={handleSaveBookingConfig}
+            disabled={savingBooking}
+          >
+            {savingBooking ? 'Saving...' : 'Save Booking Settings'}
+          </button>
+
+          {/* Google Calendar connection */}
+          <div style={{ borderTop: '1px solid rgba(0,0,0,0.06)', marginTop: 28, paddingTop: 24 }}>
+            <div style={{ fontWeight: 600, color: 'var(--gd)', marginBottom: 4 }}>Google Calendar</div>
+
+            {user?.googleCalendarTokens ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '10px 0 6px' }}>
+                  <CheckCircle2 size={16} color="var(--teal)" />
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--teal)' }}>
+                    Connected to Google Calendar
+                  </span>
+                </div>
+                {user?.googleCalendarEmail && (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 14 }}>
+                    {user.googleCalendarEmail}
+                  </div>
+                )}
+                <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 14, lineHeight: 1.5 }}>
+                  Busy times on this calendar are hidden from your booking page. mindGigs only
+                  reads your free/busy times — it never sees event details.
+                </div>
+                <button
+                  className="btn btn-gh btn-sm"
+                  onClick={handleDisconnectCalendar}
+                  disabled={disconnecting}
+                >
+                  {disconnecting ? 'Disconnecting...' : 'Disconnect'}
+                </button>
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: '0.82rem', color: 'var(--mu)', margin: '6px 0 14px', lineHeight: 1.5 }}>
+                  Your personal calendar is checked before showing slots. Busy times won't appear.
+                </div>
+                <button className="btn btn-gh btn-sm" onClick={handleConnectCalendar}>
+                  Connect Google Calendar
+                </button>
+                <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 10 }}>
+                  Optional — bookings work without it.
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

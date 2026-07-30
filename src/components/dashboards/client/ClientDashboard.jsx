@@ -272,13 +272,13 @@ function MyBookings({ nav, notify, realBookings, onCancelBooking, currentUser })
                                 <td>
                                     {(b.status === 'upcoming' || b.status === 'confirmed' || b.status === 'pending') ? (
                                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                            {isSessionJoinable(b, now) && b.dailyRoomUrl && (
-                                                <a href={b.dailyRoomUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+                                            {isSessionJoinable(b, now) && b.meetingUrl && (
+                                                <a href={b.meetingUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
                                                     <button
                                                         className="btn btn-sm"
                                                         style={{ fontSize: '.7rem', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 'var(--rsm)', fontWeight: 700 }}
                                                     >
-                                                        Join Session
+                                                        Join Google Meet
                                                     </button>
                                                 </a>
                                             )}

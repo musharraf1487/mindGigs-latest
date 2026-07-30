@@ -5,12 +5,32 @@
  *   createCheckoutSession  — called by frontend, creates a Stripe Checkout session
  *   stripeWebhook          — called by Stripe after payment, source of truth for all money logic
  *   confirmFreeBooking     — called by frontend, confirms a free "Book a Call" booking (no payment)
+ *   getAvailableSlots      — called by the booking calendar, returns genuinely free slots
+ *   googleCalendarAuth     — starts an expert's (optional) Google Calendar connection
+ *   googleCalendarCallback — OAuth redirect target, stores the expert's tokens
  *   adminDeleteUser        — called by the Admin Dashboard, permanently removes a user profile
  *
- * Environment variables (set via Firebase CLI):
- *   STRIPE_SECRET_KEY      — your Stripe secret key (sk_live_...)
- *   STRIPE_WEBHOOK_SECRET  — from Stripe Dashboard > Webhooks > signing secret
- *   CLIENT_URL             — your frontend URL e.g. https://mindgigs.com
+ * Environment variables / secrets (set via Firebase CLI):
+ *   STRIPE_SECRET_KEY           — your Stripe secret key (sk_live_...)
+ *   STRIPE_WEBHOOK_SECRET       — from Stripe Dashboard > Webhooks > signing secret
+ *   CLIENT_URL                  — your frontend URL e.g. https://mindgigs.com
+ *   RESEND_API_KEY              — transactional email
+ *   GOOGLE_SERVICE_ACCOUNT_KEY  — service account JSON, creates the session
+ *                                 events + Meet links on the shared calendar
+ *   GOOGLE_CALENDAR_ID          — the shared "mindGigs Sessions" calendar
+ *   GOOGLE_IMPERSONATE_USER     — Workspace user the service account acts as
+ *                                 (Domain-Wide Delegation); required for Meet
+ *                                 links and for attendee invites to send
+ *   GOOGLE_OAUTH_CLIENT_ID      — expert-side calendar connection (busy check)
+ *   GOOGLE_OAUTH_CLIENT_SECRET  — ditto
+ *
+ * Meetings are Google Meet links carried on Google Calendar events. Two distinct
+ * Google identities are involved, deliberately:
+ *   • the SERVICE ACCOUNT writes session events (and their Meet links) to the
+ *     shared mindGigs calendar — see createGoogleMeetSession for the Workspace /
+ *     Domain-Wide Delegation requirement that Meet-link creation depends on;
+ *   • each EXPERT may connect their own calendar read-only, purely so their real
+ *     commitments remove slots before clients ever see them.
  */
 
 const { onRequest } = require('firebase-functions/v2/https');
@@ -68,76 +88,309 @@ async function resolveCouponCode(code) {
   return null;
 }
 
-// ─── Helper: Daily.co room creation ──────────────────────────────────────────
-async function createDailyRoom(bookingId, dateStr, timeStr) {
-  const apiKey = process.env.DAILY_API_KEY;
-  if (!apiKey) {
-    console.warn('[Daily.co] DAILY_API_KEY not set — skipping room creation');
+// ─── Helpers: timezone-correct instants ───────────────────────────────────────
+// Bookings store wall-clock strings ("2026-08-20" + "14:30") that mean a time in
+// the EXPERT's timezone, not in this container's. Cloud Functions run in UTC, so
+// `new Date('2026-08-20T14:30')` here would silently be 14:30 UTC — a Karachi
+// expert's 2:30pm session would land on the calendar at 7:30pm their time, and
+// every freebusy comparison would be off by their whole UTC offset.
+//
+// Node 20 ships full ICU, so Intl is the tz database — no extra dependency.
+
+/** Offset (ms) between the given instant's wall-clock in `timeZone` and UTC. */
+function tzOffsetMs(utcMs, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour12: false,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(utcMs));
+
+  const m = {};
+  for (const p of parts) m[p.type] = p.value;
+  // Intl can emit hour '24' for midnight in some locales/zones.
+  const hour = m.hour === '24' ? 0 : Number(m.hour);
+  const asIfUtc = Date.UTC(Number(m.year), Number(m.month) - 1, Number(m.day), hour, Number(m.minute), Number(m.second));
+  return asIfUtc - utcMs;
+}
+
+/**
+ * "2026-08-20" + "14:30" in `timeZone` → the real UTC instant.
+ * Two passes so a slot sitting on a DST transition resolves to the offset that
+ * actually applies at that moment rather than the one before the jump.
+ */
+function zonedWallClockToUtc(dateStr, timeStr, timeZone) {
+  const [y, mo, d] = String(dateStr).split('-').map(Number);
+  const [h, mi] = String(timeStr).split(':').map(Number);
+  if (![y, mo, d, h, mi].every(Number.isFinite)) return null;
+
+  const naive = Date.UTC(y, mo - 1, d, h, mi);
+  let ts = naive - tzOffsetMs(naive, timeZone);
+  const settled = tzOffsetMs(ts, timeZone);
+  const recomputed = naive - settled;
+  if (recomputed !== ts) ts = recomputed;
+  return new Date(ts);
+}
+
+/** Safe wrapper — an expert with a junk/legacy timezone must not 500 a booking. */
+function safeZone(timeZone) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone }).format(new Date(0));
+    return timeZone;
+  } catch {
+    console.warn(`[timezone] Unusable timezone "${timeZone}" — falling back to UTC`);
+    return 'UTC';
+  }
+}
+
+/** Session duration comes through as 60, "60", or "60 min" depending on origin. */
+function parseDurationMinutes(value, fallback = 60) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+  const n = parseInt(String(value ?? '').replace(/[^0-9]/g, ''), 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/** Legacy bookings stored "Aug 20" / "10:00 AM"; new ones store ISO + 24h. */
+function isIsoDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+}
+
+// ─── Helper: Google Meet session via Google Calendar ─────────────────────────
+/**
+ * Creates the calendar event that carries the Google Meet link, on the shared
+ * "mindGigs Sessions" calendar (GOOGLE_CALENDAR_ID) using the service account.
+ * Both parties are added as attendees and Google mails the invite itself
+ * (sendUpdates: 'all'), on top of our own Resend confirmation.
+ *
+ * IMPORTANT OPERATIONAL NOTE — Google only mints a Meet link when the event's
+ * organizer is a real Google *user*. A bare service account acting on a shared
+ * calendar gets the event created but `conferenceData` comes back empty, and
+ * inviting attendees is refused outright. Both need Google Workspace with
+ * Domain-Wide Delegation enabled for this service account. If the link comes
+ * back null the booking is still confirmed and still emailed — it just has no
+ * Join button — and the error below says exactly which half failed.
+ *
+ * @returns {{meetingUrl, meetingPlatform, calendarEventId, calendarLink}|null}
+ */
+async function createGoogleMeetSession(booking) {
+  const rawKey = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
+  // Trimmed because these arrive from Secret Manager exactly as they were
+  // entered, and a stray trailing newline on an id is invisible in the console
+  // but makes every Calendar API call 404.
+  const calendarId = (process.env.GOOGLE_CALENDAR_ID || '').trim();
+  if (!rawKey || !calendarId) {
+    console.warn('[GoogleMeet] GOOGLE_SERVICE_ACCOUNT_KEY or GOOGLE_CALENDAR_ID not set — skipping meeting creation');
     return null;
   }
 
-  // Parse session start time; add 90-minute window as expiry
-  const year = new Date().getFullYear();
-  const sessionStart = new Date(`${dateStr}, ${year} ${timeStr}`);
-  const validDate = !isNaN(sessionStart.getTime());
-  const exp = validDate
-    ? Math.floor((sessionStart.getTime() + 90 * 60 * 1000) / 1000)
-    : Math.floor(Date.now() / 1000 + 4 * 60 * 60); // fallback: 4 h from now
+  let credentials;
+  try {
+    credentials = JSON.parse(rawKey);
+  } catch (err) {
+    // Overwhelmingly the cause: `functions:secrets:set` was answered by pasting
+    // the key file at the interactive prompt, which reads ONE line — so only the
+    // opening "{" gets stored. Re-set it from the file instead:
+    //   firebase functions:secrets:set GOOGLE_SERVICE_ACCOUNT_KEY --data-file key.json
+    console.error(
+      '[GoogleMeet] GOOGLE_SERVICE_ACCOUNT_KEY is not valid JSON (%d bytes stored): %s — '
+      + 're-set it with --data-file, not by pasting at the prompt.',
+      rawKey.length, err.message
+    );
+    return null;
+  }
+  if (!credentials.private_key || !credentials.client_email) {
+    console.error('[GoogleMeet] GOOGLE_SERVICE_ACCOUNT_KEY parsed but has no private_key/client_email — wrong file?');
+    return null;
+  }
 
-  // Daily.co room names: lowercase alphanumeric + hyphens, max 40 chars
-  const roomName = `mg-${bookingId.replace(/[^a-z0-9]/gi, '').slice(0, 34).toLowerCase()}`;
+  const timeZone = safeZone(booking.timezone || 'UTC');
+  const startDate = isIsoDate(booking.date)
+    ? zonedWallClockToUtc(booking.date, booking.time, timeZone)
+    // Legacy freeform "Aug 20" / "10:00 AM" booking — best-effort parse so an
+    // old pending booking that settles late still gets a meeting.
+    : (() => {
+        const parsed = new Date(`${booking.date}, ${new Date().getFullYear()} ${booking.time}`);
+        return isNaN(parsed.getTime()) ? null : parsed;
+      })();
+
+  if (!startDate) {
+    console.error(`[GoogleMeet] Could not parse booking date/time ("${booking.date}" / "${booking.time}") — skipping meeting creation`);
+    return null;
+  }
+
+  const duration = parseDurationMinutes(booking.sessionDuration);
+  const endDate = new Date(startDate.getTime() + duration * 60 * 1000);
 
   try {
-    const res = await fetch('https://api.daily.co/v1/rooms', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        name: roomName,
-        privacy: 'private',
-        properties: { exp, enable_prejoin_ui: true },
-      }),
-    });
+    const { google } = require('googleapis');
 
-    if (!res.ok) {
-      const body = await res.text();
-      console.error('[Daily.co] Room creation failed:', res.status, body);
-      return null;
+    // Domain-Wide Delegation: act AS a real Workspace user rather than as the
+    // bare service account. Two things depend on this and neither works without
+    // it — Google only mints a Meet link when the organizer is a real user, and
+    // it refuses to send attendee invites on behalf of a bare service account.
+    // It also sidesteps Workspace's external-sharing policy, which caps what a
+    // service account outside the domain may be granted on a calendar.
+    // Requires the SA's numeric client ID + the calendar scope to be authorized
+    // in Admin console > Security > API controls > Domain-wide delegation.
+    const impersonate = (process.env.GOOGLE_IMPERSONATE_USER || '').trim();
+    if (!impersonate) {
+      console.warn('[GoogleMeet] GOOGLE_IMPERSONATE_USER not set — running as the bare service account. Expect no Meet link.');
     }
 
-    return res.json();
+    const auth = new google.auth.GoogleAuth({
+      credentials,
+      scopes: ['https://www.googleapis.com/auth/calendar'],
+      ...(impersonate ? { clientOptions: { subject: impersonate } } : {}),
+    });
+    const calendar = google.calendar({ version: 'v3', auth: await auth.getClient() });
+
+    const attendees = [
+      { email: booking.clientEmail },
+      { email: booking.expertEmail },
+    ].filter((a) => a.email);
+
+    const event = await calendar.events.insert({
+      calendarId,
+      conferenceDataVersion: 1,
+      sendUpdates: 'all',
+      requestBody: {
+        summary: `mindGigs: ${booking.sessionTitle || 'Expert Session'}`,
+        description:
+          `Session with ${booking.expertName || 'Expert'}\n`
+          + `Booked on mindGigs\n`
+          + `Booking ID: ${booking.bookingId}`,
+        // An absolute instant plus timeZone: 'UTC' is unambiguous — the wall
+        // clock was already resolved against the expert's zone above.
+        start: { dateTime: startDate.toISOString(), timeZone: 'UTC' },
+        end: { dateTime: endDate.toISOString(), timeZone: 'UTC' },
+        attendees,
+        conferenceData: {
+          createRequest: {
+            requestId: `mg-${booking.bookingId}-${Date.now()}`,
+            conferenceSolutionKey: { type: 'hangoutsMeet' },
+          },
+        },
+      },
+    });
+
+    const meetLink = event.data.conferenceData
+      ?.entryPoints
+      ?.find((e) => e.entryPointType === 'video')
+      ?.uri || null;
+
+    if (!meetLink) {
+      // The event exists but has no Meet link. Surfaced loudly because the
+      // symptom downstream (a booking with no Join button) otherwise looks like
+      // an email bug rather than a Google configuration one.
+      console.error(
+        '[GoogleMeet] Calendar event %s created but Google returned NO Meet link '
+        + '(impersonating: %s, conference status: %s). Check that Domain-Wide '
+        + 'Delegation is authorized for this service account with the calendar scope.',
+        event.data.id,
+        impersonate || '(none — bare service account)',
+        event.data.conferenceData?.createRequest?.status?.statusCode || 'none'
+      );
+    }
+
+    return {
+      meetingUrl: meetLink,
+      meetingPlatform: 'google-meet',
+      calendarEventId: event.data.id || null,
+      calendarLink: event.data.htmlLink || null,
+    };
   } catch (err) {
-    console.error('[Daily.co] fetch error:', err);
+    console.error('[GoogleMeet] Failed to create calendar event / Meet link:', err?.message || err);
+    if (err?.errors) console.error('[GoogleMeet] Google API errors:', JSON.stringify(err.errors));
     return null;
+  }
+}
+
+/**
+ * Flips this booking's temporary slot hold to 'confirmed' so the slot stops
+ * being re-offered once the 10-minute hold would have lapsed. Keyed on the hold
+ * doc id written at checkout, with a date+time query as the fallback for a
+ * booking created before slotHoldId existed.
+ */
+async function confirmSlotHold(booking, bookingId) {
+  if (!booking?.expertId || !booking?.date || !booking?.time) return;
+  const slots = db.collection('users').doc(booking.expertId).collection('bookedSlots');
+
+  try {
+    if (booking.slotHoldId) {
+      await slots.doc(booking.slotHoldId).set(
+        { status: 'confirmed', bookingId, date: booking.date, time: booking.time },
+        { merge: true }
+      );
+      return;
+    }
+    const held = await slots.where('date', '==', booking.date).where('time', '==', booking.time).get();
+    if (held.empty) {
+      // No hold at all (legacy booking, or hold already expired and swept) —
+      // write one so the slot is blocked from here on.
+      await slots.add({ date: booking.date, time: booking.time, status: 'confirmed', bookingId });
+      return;
+    }
+    await Promise.all(held.docs.map((d) => d.ref.update({ status: 'confirmed', bookingId })));
+  } catch (err) {
+    console.error('[confirmSlotHold] Failed to confirm slot hold:', err);
   }
 }
 
 // ─── Helper: Google Calendar link generation ──────────────────────────────────
 // `titleOverride` lets the expert's version of the link show the client's name
 // instead of the expert's own name (which is what the client's link shows).
+// Now only a FALLBACK: a real Google Calendar event (with its own htmlLink) is
+// created alongside the Meet link, so this is what the email's "Add to Calendar"
+// button falls back to when event creation didn't happen or returned no link.
 function generateCalendarLink(booking, titleOverride) {
   if (!booking || !booking.date || !booking.time) return null;
 
-  // Reconstruct a real Date from the freeform "date"/"time" strings (no year on booking.date, so assume current year)
-  const year = new Date().getFullYear();
-  const start = new Date(`${booking.date}, ${year} ${booking.time}`);
-  if (isNaN(start.getTime())) return null;
+  const start = isIsoDate(booking.date)
+    ? zonedWallClockToUtc(booking.date, booking.time, safeZone(booking.timezone || 'UTC'))
+    // Legacy freeform "Aug 20" / "10:00 AM" (no year stored, so assume current).
+    : new Date(`${booking.date}, ${new Date().getFullYear()} ${booking.time}`);
+  if (!start || isNaN(start.getTime())) return null;
 
-  const end = new Date(start.getTime() + 60 * 60 * 1000); // 60-minute session
+  const end = new Date(start.getTime() + parseDurationMinutes(booking.sessionDuration) * 60 * 1000);
 
   const fmt = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'; // YYYYMMDDTHHmmssZ
 
+  const meetingUrl = booking.meetingUrl || '';
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: titleOverride || `Session with ${booking.expertName || 'Expert'}`,
     dates: `${fmt(start)}/${fmt(end)}`,
-    details: `Join your session: ${booking.dailyRoomUrl || ''}`,
-    location: 'Online (Google Meet)',
+    details: meetingUrl ? `Join your session: ${meetingUrl}` : 'Your Google Meet link will be sent shortly.',
+    location: meetingUrl || 'Online (Google Meet)',
   });
 
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+// ─── Helper: human-readable date/time for emails ─────────────────────────────
+// Bookings now store machine formats ("2026-08-20" / "14:30"); an email saying
+// "14:30" with no zone reads worse than the freeform strings bookings used to
+// carry, so both
+// are rendered in the expert's timezone with the zone named explicitly.
+function formatBookingWhen(booking) {
+  const fallback = { date: booking.date || '', time: booking.time || '' };
+  if (!isIsoDate(booking.date)) return fallback;
+
+  const timeZone = safeZone(booking.timezone || 'UTC');
+  const instant = zonedWallClockToUtc(booking.date, booking.time, timeZone);
+  if (!instant) return fallback;
+
+  try {
+    const date = new Intl.DateTimeFormat('en-US', {
+      timeZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+    }).format(instant);
+    const time = new Intl.DateTimeFormat('en-US', {
+      timeZone, hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short',
+    }).format(instant);
+    return { date, time };
+  } catch {
+    return fallback;
+  }
 }
 
 // ─── Helper: Resend confirmation email ────────────────────────────────────────
@@ -151,18 +404,22 @@ async function sendConfirmationEmail(booking) {
     console.warn('[Resend] Booking has no clientEmail — skipping confirmation email');
     return;
   }
-  if (!booking.dailyRoomUrl) {
-    console.warn('[sendConfirmationEmail] No dailyRoomUrl on booking — skipping email to avoid broken Join Session link.');
-    return;
-  }
-
+  // Deliberately NOT skipped when there's no meeting link. Under the previous
+  // video provider a missing room meant a broken Join button, so the whole email
+  // was suppressed —
+  // but a Meet link can legitimately be absent (see createGoogleMeetSession's
+  // Workspace/DWD note), and silently sending a paying client nothing at all is
+  // far worse than sending them confirmed session details with no Join button.
+  // The button is dropped instead of the email.
   const resend = new Resend(apiKey);
   const expertName = booking.expertName || 'Expert';
   const sessionTitle = booking.sessionTitle || 'Session';
-  const date = booking.date || '';
-  const time = booking.time || '';
-  const dailyRoomUrl = booking.dailyRoomUrl || '#';
-  const calendarLink = booking.calendarLink || '#';
+  const { date, time } = formatBookingWhen(booking);
+  const meetingUrl = booking.meetingUrl || null;
+  const calendarLink = booking.calendarLink || null;
+  if (!meetingUrl) {
+    console.warn(`[sendConfirmationEmail] No meetingUrl on booking — sending confirmation without a Join button.`);
+  }
 
   const html = `<!DOCTYPE html>
 <html>
@@ -204,24 +461,26 @@ async function sendConfirmationEmail(booking) {
         </div>
       </div>
 
-      <!-- Join button -->
-      <div style="text-align:center;margin-bottom:16px;">
-        <a href="${dailyRoomUrl}"
+      <!-- Join button (omitted when Google returned no Meet link) -->
+      ${meetingUrl ? `<div style="text-align:center;margin-bottom:16px;">
+        <a href="${meetingUrl}"
            style="display:inline-block;background:#1ab8a0;color:#ffffff;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;">
-          Join Session
+          Join on Google Meet
         </a>
       </div>
       <p style="text-align:center;font-size:12px;color:#9ca3af;margin:0 0 32px;">
-        This link activates 15 minutes before your session
-      </p>
+        Join from this link, your calendar invite, or your mindGigs dashboard
+      </p>` : `<p style="text-align:center;font-size:13px;color:#6b7280;margin:0 0 32px;padding:14px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;">
+        Your Google Meet link is being set up and will arrive in your calendar invite shortly.
+      </p>`}
 
       <!-- Calendar button -->
-      <div style="text-align:center;margin-bottom:40px;">
+      ${calendarLink ? `<div style="text-align:center;margin-bottom:40px;">
         <a href="${calendarLink}"
            style="display:inline-block;background:#ffffff;color:#1ab8a0;font-size:14px;font-weight:600;padding:12px 28px;border-radius:8px;text-decoration:none;border:2px solid #1ab8a0;">
           Add to Google Calendar
         </a>
-      </div>
+      </div>` : ''}
 
       <!-- Footer note -->
       <div style="border-top:1px solid #e5e7eb;padding-top:24px;">
@@ -257,18 +516,15 @@ async function sendExpertNotificationEmail(booking, expertEmail, expertCalendarL
     console.warn('[sendExpertNotificationEmail] No expertEmail — skipping expert notification email');
     return;
   }
-  if (!booking.dailyRoomUrl) {
-    console.warn('[sendExpertNotificationEmail] No dailyRoomUrl on booking — skipping email to avoid broken Join Session link.');
-    return;
-  }
-
+  // Same reasoning as sendConfirmationEmail: a missing Meet link drops the Join
+  // button, never the notification. An expert not being told they have a paid
+  // booking is the worst possible failure here.
   const resend = new Resend(apiKey);
   const clientName = booking.clientName || 'A client';
   const sessionTitle = booking.sessionTitle || 'Session';
-  const date = booking.date || '';
-  const time = booking.time || '';
-  const dailyRoomUrl = booking.dailyRoomUrl || '#';
-  const calendarLink = expertCalendarLink || '#';
+  const { date, time } = formatBookingWhen(booking);
+  const meetingUrl = booking.meetingUrl || null;
+  const calendarLink = expertCalendarLink || null;
 
   const html = `<!DOCTYPE html>
 <html>
@@ -310,24 +566,26 @@ async function sendExpertNotificationEmail(booking, expertEmail, expertCalendarL
         </div>
       </div>
 
-      <!-- Join button -->
-      <div style="text-align:center;margin-bottom:16px;">
-        <a href="${dailyRoomUrl}"
+      <!-- Join button (omitted when Google returned no Meet link) -->
+      ${meetingUrl ? `<div style="text-align:center;margin-bottom:16px;">
+        <a href="${meetingUrl}"
            style="display:inline-block;background:#1ab8a0;color:#ffffff;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;">
-          Join Session
+          Join on Google Meet
         </a>
       </div>
       <p style="text-align:center;font-size:12px;color:#9ca3af;margin:0 0 32px;">
-        This link activates 15 minutes before the session
-      </p>
+        Join from this link, your calendar invite, or your mindGigs dashboard
+      </p>` : `<p style="text-align:center;font-size:13px;color:#6b7280;margin:0 0 32px;padding:14px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;">
+        The Google Meet link is being set up and will arrive in your calendar invite shortly.
+      </p>`}
 
       <!-- Calendar button -->
-      <div style="text-align:center;margin-bottom:40px;">
+      ${calendarLink ? `<div style="text-align:center;margin-bottom:40px;">
         <a href="${calendarLink}"
            style="display:inline-block;background:#ffffff;color:#1ab8a0;font-size:14px;font-weight:600;padding:12px 28px;border-radius:8px;text-decoration:none;border:2px solid #1ab8a0;">
           Add to Google Calendar
         </a>
-      </div>
+      </div>` : ''}
 
       <!-- Footer note -->
       <div style="border-top:1px solid #e5e7eb;padding-top:24px;">
@@ -810,7 +1068,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
  * _failed) event follows. Fulfillment must wait for the "paid" signal,
  * whichever event carries it.
  */
-exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'RESEND_API_KEY', 'DAILY_API_KEY'] }, async (req, res) => {
+exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'RESEND_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_CALENDAR_ID', 'GOOGLE_IMPERSONATE_USER'] }, async (req, res) => {
   if (req.method !== 'POST') return res.status(405).send('Method not allowed');
 
   if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
@@ -892,19 +1150,46 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
         stripePaymentIntent: session.payment_intent || null,
       });
 
-      // ── 1a. Create Daily.co video room ────────────────────────────────────
+      // ── 1a. Promote the temporary slot hold to a permanent booking ─────────
+      // Before creating the meeting: the slot must stop being offered to other
+      // clients the moment the money lands, even if the calendar call fails.
       if (confirmedBookingData) {
-        const room = await createDailyRoom(bookingId, confirmedBookingData.date, confirmedBookingData.time);
-        if (room && room.url) {
+        await confirmSlotHold(confirmedBookingData, bookingId);
+      }
+
+      // ── 1b. Create the Google Meet session (Google Calendar event) ─────────
+      if (confirmedBookingData) {
+        // Attendee invites need both addresses; expertEmail is denormalized onto
+        // the booking at checkout, with a users/ lookup as the fallback for a
+        // booking created before that field existed.
+        let expertEmail = confirmedBookingData.expertEmail || null;
+        if (!expertEmail && confirmedBookingData.expertId) {
+          try {
+            const expertSnap = await db.collection('users').doc(confirmedBookingData.expertId).get();
+            if (expertSnap.exists) expertEmail = expertSnap.data().email || null;
+          } catch (err) {
+            console.error('[stripeWebhook] Failed to look up expert email for calendar invite:', err);
+          }
+        }
+
+        const meeting = await createGoogleMeetSession({
+          ...confirmedBookingData,
+          bookingId,
+          expertEmail,
+        });
+
+        if (meeting) {
           await db.collection('bookings').doc(bookingId).update({
-            dailyRoomUrl: room.url,
-            dailyRoomName: room.name || '',
+            meetingUrl: meeting.meetingUrl,
+            meetingPlatform: meeting.meetingPlatform,
+            calendarEventId: meeting.calendarEventId,
+            calendarLink: meeting.calendarLink,
           });
-          console.log(`[Daily.co] Room created: ${room.url}`);
+          console.log(`[GoogleMeet] Session created for booking ${bookingId}: ${meeting.meetingUrl || '(no meet link)'}`);
         }
       }
 
-      // ── 1b. Re-fetch the booking (now includes dailyRoomUrl) for calendar + email ──
+      // ── 1c. Re-fetch the booking (now includes meetingUrl) for calendar + email ──
       let freshBookingData = null;
       try {
         const freshSnap = await db.collection('bookings').doc(bookingId).get();
@@ -913,14 +1198,17 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
         console.error('[stripeWebhook] Failed to re-fetch booking for calendar/email:', err);
       }
 
-      // ── 1c. Generate Google Calendar link ───────────────────────────────
-      let calendarLink = null;
-      if (freshBookingData) {
+      // ── 1d. Calendar link — the real event's htmlLink wins ───────────────
+      // createGoogleMeetSession already wrote calendarLink from the event it
+      // created. Only fall back to a hand-built TEMPLATE url when there isn't
+      // one, so the good link is never clobbered by the weaker one.
+      let calendarLink = freshBookingData?.calendarLink || null;
+      if (freshBookingData && !calendarLink) {
         try {
           calendarLink = generateCalendarLink(freshBookingData);
           if (calendarLink) {
             await db.collection('bookings').doc(bookingId).update({ calendarLink });
-            console.log(`[Calendar] Link generated for booking ${bookingId}`);
+            console.log(`[Calendar] Fallback template link generated for booking ${bookingId}`);
           }
         } catch (err) {
           console.error('[Calendar] Failed to generate calendar link:', err);
@@ -1028,14 +1316,14 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
 // ─── confirmFreeBooking ────────────────────────────────────────────────────────
 /**
  * Confirms a free "Book a Call" booking — no payment is involved. Called by
- * the frontend immediately after the booking doc is created, this creates
- * the Daily.co room, generates the Google Calendar link, and sends the
- * confirmation email, mirroring what stripeWebhook does for paid bookings
- * (minus payment/commission handling, since nothing was charged).
+ * the frontend immediately after the booking doc is created, this promotes the
+ * slot hold, creates the Google Meet session, and sends the confirmation email,
+ * mirroring what stripeWebhook does for paid bookings (minus payment/commission
+ * handling, since nothing was charged).
  *
  * Request body: { bookingId }
  */
-exports.confirmFreeBooking = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY', 'DAILY_API_KEY'] }, async (req, res) => {
+exports.confirmFreeBooking = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_CALENDAR_ID', 'GOOGLE_IMPERSONATE_USER'] }, async (req, res) => {
   setCors(res, req);
   if (req.method === 'OPTIONS') return res.status(204).send('');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -1055,21 +1343,42 @@ exports.confirmFreeBooking = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY
     });
 
     const booking = bookingSnap.data();
-    const room = await createDailyRoom(bookingId, booking.date, booking.time);
-    if (room && room.url) {
-      await bookingRef.update({ dailyRoomUrl: room.url, dailyRoomName: room.name || '' });
-      console.log(`[Daily.co] Room created for free booking: ${room.url}`);
+
+    await confirmSlotHold(booking, bookingId);
+
+    let expertEmail = booking.expertEmail || null;
+    if (!expertEmail && booking.expertId) {
+      try {
+        const expertSnap = await db.collection('users').doc(booking.expertId).get();
+        if (expertSnap.exists) expertEmail = expertSnap.data().email || null;
+      } catch (err) {
+        console.error('[confirmFreeBooking] Failed to look up expert email:', err);
+      }
+    }
+
+    const meeting = await createGoogleMeetSession({ ...booking, bookingId, expertEmail });
+    if (meeting) {
+      await bookingRef.update({
+        meetingUrl: meeting.meetingUrl,
+        meetingPlatform: meeting.meetingPlatform,
+        calendarEventId: meeting.calendarEventId,
+        calendarLink: meeting.calendarLink,
+      });
+      console.log(`[GoogleMeet] Session created for free booking ${bookingId}: ${meeting.meetingUrl || '(no meet link)'}`);
     }
 
     const freshSnap = await bookingRef.get();
     const freshBooking = freshSnap.data();
 
-    let calendarLink = null;
-    try {
-      calendarLink = generateCalendarLink(freshBooking);
-      if (calendarLink) await bookingRef.update({ calendarLink });
-    } catch (err) {
-      console.error('[confirmFreeBooking] Failed to generate calendar link:', err);
+    // The real event's htmlLink wins; only build a TEMPLATE url if there is none.
+    let calendarLink = freshBooking.calendarLink || null;
+    if (!calendarLink) {
+      try {
+        calendarLink = generateCalendarLink(freshBooking);
+        if (calendarLink) await bookingRef.update({ calendarLink });
+      } catch (err) {
+        console.error('[confirmFreeBooking] Failed to generate calendar link:', err);
+      }
     }
 
     try {
@@ -1095,6 +1404,299 @@ exports.confirmFreeBooking = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY
     return res.status(500).json({ error: 'Failed to confirm booking.' });
   }
 });
+
+// ─── Google Calendar OAuth (expert-side, optional) ────────────────────────────
+const GOOGLE_OAUTH_REDIRECT = 'https://us-central1-mindgigs-62f27.cloudfunctions.net/googleCalendarCallback';
+
+/**
+ * googleCalendarAuth — kicks off the expert's Google Calendar connection.
+ *
+ * Read-only by design: this exists so an expert's real commitments block out
+ * slots before clients ever see them. It does NOT create the session events —
+ * those go on the shared "mindGigs Sessions" calendar via the service account.
+ *
+ * Query: ?uid=<expert uid>  (round-tripped through OAuth `state`)
+ */
+exports.googleCalendarAuth = onRequest(
+  { secrets: ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET'] },
+  async (req, res) => {
+    const { google } = require('googleapis');
+    const uid = req.query.uid;
+    if (!uid) return res.status(400).send('Missing uid');
+
+    if (!process.env.GOOGLE_OAUTH_CLIENT_ID || !process.env.GOOGLE_OAUTH_CLIENT_SECRET) {
+      console.error('[googleCalendarAuth] Missing GOOGLE_OAUTH_CLIENT_ID/SECRET');
+      return res.status(503).send('Calendar connection is not configured.');
+    }
+
+    const oauth2Client = new google.auth.OAuth2(
+      process.env.GOOGLE_OAUTH_CLIENT_ID,
+      process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+      GOOGLE_OAUTH_REDIRECT
+    );
+
+    const url = oauth2Client.generateAuthUrl({
+      // offline + consent so Google actually hands back a refresh_token —
+      // without prompt:'consent' a returning expert gets an access token only,
+      // and the busy check silently dies an hour later.
+      access_type: 'offline',
+      prompt: 'consent',
+      scope: [
+        'https://www.googleapis.com/auth/calendar.readonly',
+        'https://www.googleapis.com/auth/userinfo.email',
+      ],
+      state: uid,
+    });
+
+    return res.redirect(url);
+  }
+);
+
+/**
+ * googleCalendarCallback — Google redirects here with ?code & ?state=<uid>.
+ * Exchanges the code, stores the tokens on the expert's user doc, and bounces
+ * back to the app with a success/error flag for App.jsx to surface.
+ */
+exports.googleCalendarCallback = onRequest(
+  { secrets: ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'CLIENT_URL'] },
+  async (req, res) => {
+    const { google } = require('googleapis');
+    const clientUrl = process.env.CLIENT_URL || 'https://mindgigs.com';
+    const code = req.query.code;
+    const uid = req.query.state;
+
+    // The expert clicked "Cancel" on Google's consent screen — not an error
+    // worth a scary toast, just send them back.
+    if (req.query.error) {
+      console.log(`[googleCalendarCallback] Consent declined: ${req.query.error}`);
+      return res.redirect(`${clientUrl}?calendarError=true`);
+    }
+    if (!code || !uid) return res.status(400).send('Missing params');
+
+    const oauth2Client = new google.auth.OAuth2(
+      process.env.GOOGLE_OAUTH_CLIENT_ID,
+      process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+      GOOGLE_OAUTH_REDIRECT
+    );
+
+    try {
+      const { tokens } = await oauth2Client.getToken(code);
+      oauth2Client.setCredentials(tokens);
+
+      const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
+      const { data } = await oauth2.userinfo.get();
+
+      await db.collection('users').doc(uid).update({
+        googleCalendarTokens: {
+          access_token: tokens.access_token || null,
+          refresh_token: tokens.refresh_token || null,
+          expiry_date: tokens.expiry_date || null,
+        },
+        googleCalendarEmail: data.email || null,
+      });
+
+      console.log(`[googleCalendarCallback] Connected ${data.email} for expert ${uid}`);
+      return res.redirect(`${clientUrl}?calendarConnected=true`);
+    } catch (err) {
+      console.error('[googleCalendarCallback] Calendar OAuth error:', err?.message || err);
+      return res.redirect(`${clientUrl}?calendarError=true`);
+    }
+  }
+);
+
+// ─── getAvailableSlots ────────────────────────────────────────────────────────
+/**
+ * Public endpoint powering the booking calendar. Returns only slots that are
+ * genuinely free, having subtracted three things from the expert's configured
+ * window: slots already in the past, slots held/booked on mindGigs, and (when
+ * they've connected it) anything busy on their own Google Calendar.
+ *
+ * Every time in `bookingConfig` is wall-clock time in the expert's OWN timezone,
+ * so each candidate slot is resolved to a real UTC instant before being compared
+ * against `now` or against freebusy ranges — comparing "09:00" against a real
+ * calendar event only works once both are absolute.
+ *
+ * Request body : { expertId, startDate: 'YYYY-MM-DD', endDate: 'YYYY-MM-DD' }
+ * Response     : { slots: { 'YYYY-MM-DD': ['09:00','10:15', ...] },
+ *                  timezone, sessionDuration }
+ */
+// A client can't book something starting in the next few minutes — by the time
+// they finish Stripe checkout it would already have begun.
+const MIN_BOOKING_LEAD_MINUTES = 60;
+// Ceiling on how much calendar one request can ask for, so a hand-crafted body
+// can't make this walk years of days and hammer the freebusy API.
+const MAX_SLOT_RANGE_DAYS = 62;
+
+exports.getAvailableSlots = onRequest(
+  { secrets: ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'CLIENT_URL'] },
+  async (req, res) => {
+    setCors(res, req);
+    if (req.method === 'OPTIONS') return res.status(204).send('');
+    if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+
+    const { expertId, startDate, endDate } = req.body || {};
+    if (!expertId || !startDate || !endDate) {
+      return res.status(400).json({ error: 'expertId, startDate, endDate required' });
+    }
+    if (!isIsoDate(startDate) || !isIsoDate(endDate)) {
+      return res.status(400).json({ error: 'startDate and endDate must be YYYY-MM-DD' });
+    }
+
+    try {
+      // ── 1. Expert + booking config ──────────────────────────────────────
+      const expertDoc = await db.collection('users').doc(expertId).get();
+      if (!expertDoc.exists) return res.status(404).json({ error: 'Expert not found' });
+
+      const expert = expertDoc.data();
+      const config = expert.bookingConfig;
+      // An expert who hasn't set booking hours yet has no bookable slots —
+      // an empty map, not an error, so the calendar renders its empty state.
+      if (!config) return res.status(200).json({ slots: {}, timezone: null });
+
+      const timeZone = safeZone(config.timezone || 'UTC');
+      const availableDays = config.availableDays || {};
+      const sessionDuration = parseDurationMinutes(config.sessionDuration, 60);
+      const sessionGap = Number.isFinite(Number(config.sessionGap)) ? Number(config.sessionGap) : 15;
+      const [startH, startM] = String(config.startTime || '09:00').split(':').map(Number);
+      const [endH, endM] = String(config.endTime || '17:00').split(':').map(Number);
+      const windowStartMin = startH * 60 + startM;
+      const windowEndMin = endH * 60 + endM;
+
+      const rangeStartMs = Date.parse(`${startDate}T00:00:00Z`);
+      const rangeEndMs = Date.parse(`${endDate}T00:00:00Z`);
+      if (!Number.isFinite(rangeStartMs) || !Number.isFinite(rangeEndMs) || rangeEndMs < rangeStartMs) {
+        return res.status(400).json({ error: 'endDate must be on or after startDate' });
+      }
+      const dayCount = Math.min(
+        Math.floor((rangeEndMs - rangeStartMs) / 86400000) + 1,
+        MAX_SLOT_RANGE_DAYS
+      );
+
+      // ── 2. Expert's own Google Calendar busy blocks (optional) ───────────
+      let busyBlocks = [];
+      if (expert.googleCalendarTokens?.refresh_token && expert.googleCalendarEmail) {
+        try {
+          const { google } = require('googleapis');
+          const oauth2Client = new google.auth.OAuth2(
+            process.env.GOOGLE_OAUTH_CLIENT_ID,
+            process.env.GOOGLE_OAUTH_CLIENT_SECRET,
+            GOOGLE_OAUTH_REDIRECT
+          );
+          oauth2Client.setCredentials(expert.googleCalendarTokens);
+
+          // The library refreshes on demand and emits 'tokens' with whatever is
+          // new; capture it so the refreshed access token is persisted instead
+          // of being re-fetched on every single calendar load.
+          let refreshed = null;
+          oauth2Client.on('tokens', (t) => { refreshed = t; });
+          await oauth2Client.getAccessToken();
+          if (refreshed?.access_token) {
+            await db.collection('users').doc(expertId).update({
+              googleCalendarTokens: {
+                access_token: refreshed.access_token,
+                // Google only returns refresh_token on the first consent, so
+                // never overwrite the stored one with undefined.
+                refresh_token: refreshed.refresh_token || expert.googleCalendarTokens.refresh_token,
+                expiry_date: refreshed.expiry_date || null,
+              },
+            });
+          }
+
+          const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+          const freebusy = await calendar.freebusy.query({
+            requestBody: {
+              timeMin: new Date(rangeStartMs).toISOString(),
+              timeMax: new Date(rangeEndMs + 86400000).toISOString(),
+              items: [{ id: expert.googleCalendarEmail }],
+            },
+          });
+
+          const calBusy = freebusy.data.calendars?.[expert.googleCalendarEmail]?.busy || [];
+          busyBlocks = calBusy.map((b) => ({
+            start: new Date(b.start).getTime(),
+            end: new Date(b.end).getTime(),
+          }));
+        } catch (calErr) {
+          const reason = calErr?.response?.data?.error || calErr?.message || calErr;
+          console.error('[getAvailableSlots] Google Calendar check failed:', reason);
+          // Access revoked from the Google side — drop the dead tokens so
+          // Settings offers "Connect" again instead of failing forever.
+          if (String(reason).includes('invalid_grant')) {
+            await db.collection('users').doc(expertId)
+              .update({ googleCalendarTokens: null, googleCalendarEmail: null })
+              .catch(() => {});
+          }
+          // Otherwise degrade to config-only availability rather than 500 —
+          // showing some slots beats showing an error.
+        }
+      }
+
+      // ── 3. Slots already held or booked on mindGigs ──────────────────────
+      const bookedTimes = {};
+      try {
+        const bookedSnap = await db.collection('users').doc(expertId)
+          .collection('bookedSlots')
+          .where('date', '>=', startDate)
+          .where('date', '<=', endDate)
+          .get();
+
+        const nowMs = Date.now();
+        bookedSnap.docs.forEach((d) => {
+          const data = d.data();
+          const liveHold = data.status === 'held' && Number(data.expiresAt) > nowMs;
+          if (data.status === 'confirmed' || liveHold) {
+            bookedTimes[`${data.date}_${data.time}`] = true;
+          }
+        });
+      } catch (err) {
+        // Never hand out a slot we couldn't verify as free — double-booking is
+        // worse than an error the client can retry.
+        console.error('[getAvailableSlots] Failed to read bookedSlots:', err);
+        return res.status(500).json({ error: 'Could not load availability. Please try again.' });
+      }
+
+      // ── 4. Walk the range, emitting only genuinely free slots ────────────
+      const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+      const slots = {};
+      const earliestMs = Date.now() + MIN_BOOKING_LEAD_MINUTES * 60 * 1000;
+
+      for (let i = 0; i < dayCount; i++) {
+        // UTC-midnight cursor: UTC has no DST, so day arithmetic can't drift.
+        const cursor = new Date(rangeStartMs + i * 86400000);
+        const dateStr = cursor.toISOString().slice(0, 10);
+        // Weekday is a property of the calendar date itself, so getUTCDay on a
+        // UTC-midnight cursor is correct regardless of the expert's zone.
+        if (!availableDays[DAY_NAMES[cursor.getUTCDay()]]) continue;
+
+        const daySlots = [];
+        for (let mins = windowStartMin; mins + sessionDuration <= windowEndMin; mins += sessionDuration + sessionGap) {
+          const timeStr = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+
+          const slotStart = zonedWallClockToUtc(dateStr, timeStr, timeZone);
+          if (!slotStart) continue;
+          const startMs = slotStart.getTime();
+          const endMs = startMs + sessionDuration * 60 * 1000;
+
+          if (startMs < earliestMs) continue;
+          if (bookedTimes[`${dateStr}_${timeStr}`]) continue;
+          if (busyBlocks.some((b) => startMs < b.end && endMs > b.start)) continue;
+
+          daySlots.push(timeStr);
+        }
+
+        if (daySlots.length > 0) slots[dateStr] = daySlots;
+      }
+
+      // sessionDuration is returned so the booking flow labels and stores the
+      // real slot length from bookingConfig, rather than the offer's freeform
+      // "60 min" text which the expert may never have kept in sync with it.
+      return res.status(200).json({ slots, timezone: timeZone, sessionDuration });
+    } catch (err) {
+      console.error('[getAvailableSlots] error:', err);
+      return res.status(500).json({ error: err.message });
+    }
+  }
+);
 
 // ─── confirmFreeSale ────────────────────────────────────────────────────────────
 /**

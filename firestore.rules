@@ -31,6 +31,38 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Booked/held slots — the expert's calendar occupancy. A subcollection needs
+    // its own rule: the users/{uid} block above does NOT cascade to children, so
+    // without this every slot hold written at checkout is permission-denied.
+    //
+    // A client creates a 10-minute HOLD here just before being sent to Stripe,
+    // which is why create is open to any signed-in user rather than the expert.
+    // It's write-only from their side and deliberately narrow:
+    //   • status must be 'held' — a client cannot self-confirm a slot, so nobody
+    //     can permanently block an expert's calendar without paying;
+    //   • heldBy must be their own uid, so a hold is always attributable and
+    //     can only be released by whoever placed it.
+    // Promotion to 'confirmed' happens exclusively in stripeWebhook via the
+    // Admin SDK (which bypasses these rules) once money has actually landed.
+    //
+    // Read is closed to the public: getAvailableSlots reads this server-side with
+    // the Admin SDK, so clients never need it, and leaving it open would publish
+    // who booked which slot. The expert can read their own.
+    match /users/{uid}/bookedSlots/{slotId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null &&
+        request.resource.data.status == 'held' &&
+        request.resource.data.heldBy == request.auth.uid &&
+        request.resource.data.date is string &&
+        request.resource.data.time is string;
+      // Releasing a hold — the holder (payment failed / abandoned) or the expert.
+      allow delete: if request.auth != null &&
+        (request.auth.uid == uid || resource.data.heldBy == request.auth.uid);
+      // Only the expert may edit an existing slot from the client side; a client
+      // cannot flip their own hold to 'confirmed'.
+      allow update: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Bookings — readable by client or expert involved
     match /bookings/{id} {
       allow read: if request.auth != null &&

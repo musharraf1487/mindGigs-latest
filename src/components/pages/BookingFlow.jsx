@@ -1,198 +1,376 @@
-import React, { useState, useEffect } from 'react';
-import { CheckCircle2, ArrowLeft, ArrowRight, ChevronRight, User, Calendar, Lock, Loader } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  CheckCircle2, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight,
+  User, Calendar, Clock, Lock, Loader, Globe,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { createBooking, getExpertBookings, confirmFreeBooking } from '../../services/bookingService';
+import {
+  createBooking,
+  confirmFreeBooking,
+  createSlotHold,
+  releaseSlotHold,
+  HOLD_MINUTES,
+} from '../../services/bookingService';
 import { initiatePayment } from '../../services/stripeService';
 import { resolveCouponCode } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
-import { getAvailableTimesForDay, getAvailableDaysInMonth, buildTakenSlotsMap } from '../../services/availabilityService';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { formatOfferPrice } from '../../utils/price';
+import { formatTime12hr } from '../../utils/bookingConfig';
 
+const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
+
+const STEPS = ['Pick a time', 'Your details', 'Confirm & pay'];
+// Calendar renders Monday-first, so the JS day index (0 = Sunday) is rotated.
+const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const parsePriceCents = (priceStr) => {
+  const num = parseFloat(String(priceStr ?? '').replace(/[^0-9.]/g, ''));
+  return isNaN(num) ? 0 : Math.round(num * 100);
+};
+
+/** "2026-08-20" → "Thu, Aug 20, 2026" without going through a UTC shift. */
+const formatDateLong = (iso) => {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+  });
+};
+
+const toIsoDate = (year, monthIndex, day) =>
+  `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+/** Minutes from a duration that may be a number, "60", or "60 min". */
+const parseDurationMinutes = (value, fallback = 60) => {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+  const n = parseInt(String(value ?? '').replace(/[^0-9]/g, ''), 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+function StepIndicator({ step }) {
+  return (
+    <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 32, flexWrap: 'wrap' }}>
+      {STEPS.map((label, i) => (
+        <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div
+            style={{
+              width: 28, height: 28, borderRadius: '50%',
+              background: i <= step ? 'var(--gb)' : 'rgba(255,155,81,.15)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontFamily: 'var(--fu)', fontSize: '.78rem', fontWeight: 700,
+              color: i <= step ? '#fff' : 'var(--mu)',
+            }}
+          >
+            {i + 1}
+          </div>
+          <span style={{
+            fontFamily: 'var(--fu)', fontSize: '.8rem', fontWeight: 600,
+            color: i === step ? 'var(--gd)' : 'var(--mu)',
+          }}>
+            {label}
+          </span>
+          {i < STEPS.length - 1 && (
+            <span style={{ color: 'var(--mu)', margin: '0 4px', display: 'flex', alignItems: 'center' }}>
+              <ChevronRight size={14} />
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function BookingFlow({ nav, notify, expert, session }) {
   const { currentUser, userData } = useAuth();
 
-  // Use fallbacks to prevent crashes if data is missing, but prioritize passed props
+  const expertId = expert?.id || expert?.uid || null;
   const expertName = expert?.name || 'Expert';
-  const sessionTitle = session?.title || '60-min Strategy Deep Dive';
+  const sessionTitle = session?.title || '1:1 Session';
   const isFreeCall = !!session?.freeCall;
-  const rawSessionPrice = session?.price || '$250';
-  // Custom offerings without a set price fall through as "Contact for pricing" —
-  // formatOfferPrice passes non-numeric values through unchanged.
+  const rawSessionPrice = session?.price;
   const sessionPrice = isFreeCall ? 'Free' : formatOfferPrice(rawSessionPrice);
-  const sessionDuration = session?.duration || '60 min';
+
   const [step, setStep] = useState(0);
-  const [selectedDay, setSelectedDay] = useState(null);
+
+  // ── Slot data ──
+  const [slots, setSlots] = useState({});
+  const [loadingSlots, setLoadingSlots] = useState(true);
+  const [slotsError, setSlotsError] = useState(null);
+  // The timezone the returned "14:30" strings are expressed in (the expert's).
+  // Stored on the booking so a later move on their side can't shift sessions
+  // already on the books.
+  const [expertTimezone, setExpertTimezone] = useState(null);
+  const [slotDuration, setSlotDuration] = useState(null);
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [selectedDate, setSelectedDate] = useState(null);
   const [selectedTime, setSelectedTime] = useState(null);
-  const [email, setEmail] = useState(userData?.email || '');
+
+  // ── Details ──
+  const [name, setName] = useState(userData?.name || '');
+  const [email, setEmail] = useState(userData?.email || currentUser?.email || '');
   const [phone, setPhone] = useState(userData?.phone || '');
-  // Pre-filled from a referral link (?ref=CODE, captured in App.jsx). For a
-  // buyer this is the only place a referral pays out — they're not attributed
-  // for life at signup — so it needs to land here without them typing it.
-  // Still editable and clearable like any hand-entered code.
+  // Pre-filled from a referral link (?ref=CODE, captured in App.jsx) — for a
+  // buyer this is the only place a referral pays out, so it needs to land here
+  // without them typing it. Still editable and clearable.
   const [couponCode, setCouponCode] = useState(() => getStoredReferralCode() || '');
-  const [couponStatus, setCouponStatus] = useState(null); // null | 'checking' | 'valid' | 'invalid'
-  const [note, setNote] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [bookingId, setBookingId] = useState(null);
-  const [weeklySlots, setWeeklySlots] = useState(null);
-  const [takenSlots, setTakenSlots] = useState({});
+  const [couponStatus, setCouponStatus] = useState(null); // null | checking | valid | invalid
+  const [couponOwnerName, setCouponOwnerName] = useState('');
 
-  // Fetch the expert's availability settings and already-booked slots
+  const [submitting, setSubmitting] = useState(false);
+
+  // Auth arrives asynchronously, so pre-fill once it lands rather than only on
+  // first render (a hard refresh straight onto this page has no userData yet).
   useEffect(() => {
-    const expertId = expert?.id || expert?.uid;
-    if (!expertId || String(expertId).startsWith('showcase-')) return;
+    if (userData?.name) setName((prev) => prev || userData.name);
+    const known = userData?.email || currentUser?.email;
+    if (known) setEmail((prev) => prev || known);
+  }, [userData?.name, userData?.email, currentUser?.email]);
+
+  // ── Load available slots for the visible month ──
+  useEffect(() => {
+    if (!expertId) {
+      setLoadingSlots(false);
+      return;
+    }
+    // Showcase/demo experts have no Firestore doc to read a schedule from.
+    if (String(expertId).startsWith('showcase-')) {
+      setSlots({});
+      setLoadingSlots(false);
+      return;
+    }
+    if (!FUNCTIONS_URL) {
+      setSlotsError('Booking is not configured. Please contact support.');
+      setLoadingSlots(false);
+      return;
+    }
+
     let cancelled = false;
-    (async () => {
-      try {
-        const snap = await getDoc(doc(db, 'users', expertId));
-        if (!cancelled && snap.exists()) {
-          setWeeklySlots(snap.data().availability?.weeklySlots || null);
+    setLoadingSlots(true);
+    setSlotsError(null);
+
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const startDate = toIsoDate(year, month, 1);
+    const endDate = toIsoDate(year, month, new Date(year, month + 1, 0).getDate());
+
+    fetch(`${FUNCTIONS_URL}/getAvailableSlots`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expertId, startDate, endDate }),
+    })
+      .then(async (r) => {
+        if (!r.ok) {
+          const body = await r.json().catch(() => ({}));
+          throw new Error(body.error || `Could not load availability (${r.status})`);
         }
-        const bookings = await getExpertBookings(expertId);
-        if (!cancelled) setTakenSlots(buildTakenSlotsMap(bookings));
-      } catch (err) {
-        console.error('BookingFlow: failed to load availability', err);
-      }
-    })();
+        return r.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setSlots(data.slots || {});
+        if (data.timezone) setExpertTimezone(data.timezone);
+        if (data.sessionDuration) setSlotDuration(data.sessionDuration);
+        // Changing month invalidates whatever was picked in the old one.
+        setSelectedDate(null);
+        setSelectedTime(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Failed to load slots:', err);
+        setSlots({});
+        setSlotsError(err.message || 'Could not load availability.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSlots(false);
+      });
+
     return () => { cancelled = true; };
-  }, [expert?.id, expert?.uid]);
+  }, [currentMonth, expertId]);
 
-  const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const now = new Date();
-  const calYear = now.getFullYear();
-  const calMonthIndex = now.getMonth();
-  const currentMonth = MONTH_NAMES[calMonthIndex];
-  const todayDate = now.getDate();
-  const daysInMonth = new Date(calYear, calMonthIndex + 1, 0).getDate();
-  const firstDayOfMonth = new Date(calYear, calMonthIndex, 1).getDay();
+  // ── Calendar geometry ──
+  const calendar = useMemo(() => {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    // Rotate so Monday is column 0.
+    const leadingBlanks = (new Date(year, month, 1).getDay() + 6) % 7;
+    return {
+      year,
+      month,
+      daysInMonth,
+      leadingBlanks,
+      label: currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    };
+  }, [currentMonth]);
 
-  // Available days: respect expert's weeklySlots + already-booked slots
-  const available = getAvailableDaysInMonth(todayDate, daysInMonth, calYear, calMonthIndex, currentMonth, weeklySlots, takenSlots);
+  const thisMonthStart = useMemo(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  }, []);
+  const canGoBack = currentMonth > thisMonthStart;
 
-  const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-
-  // Returns open time slots for a given calendar day
-  const getTimesForDay = (day) =>
-    getAvailableTimesForDay(day, calYear, calMonthIndex, currentMonth, weeklySlots, takenSlots);
-
-  // Parse price string to cents for Stripe
-  const parsePriceCents = (priceStr) => {
-    const num = parseFloat(String(priceStr).replace(/[^0-9.]/g, ''));
-    return isNaN(num) ? 0 : Math.round(num * 100);
+  const shiftMonth = (delta) => {
+    setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
   };
 
-  // Handle the payment + booking creation
-  const handlePayment = async () => {
-    // Check authentication
+  const timesForSelected = selectedDate ? (slots[selectedDate] || []) : [];
+  const durationMinutes = parseDurationMinutes(
+    slotDuration ?? session?.duration,
+    60
+  );
+  const durationLabel = `${durationMinutes} min`;
+
+  // ── Coupon validation ──
+  const validateCoupon = async () => {
+    const trimmed = couponCode.trim();
+    if (!trimmed) {
+      setCouponStatus(null);
+      setCouponOwnerName('');
+      return;
+    }
+    setCouponStatus('checking');
+    try {
+      const resolved = await resolveCouponCode(trimmed);
+      if (!resolved) {
+        setCouponStatus('invalid');
+        setCouponOwnerName('');
+        return;
+      }
+      setCouponStatus('valid');
+      // Best-effort display name. An affiliate code belongs to a client account,
+      // and firestore.rules only opens a user doc to its owner (and to experts) —
+      // so this read is EXPECTED to be denied for those. The code is already
+      // confirmed valid at this point, so a missing name changes nothing.
+      try {
+        const snap = await getDoc(doc(db, 'users', resolved.ownerId));
+        setCouponOwnerName(snap.exists() ? (snap.data().name || '') : '');
+      } catch {
+        setCouponOwnerName('');
+      }
+    } catch (err) {
+      console.error('Coupon lookup failed:', err);
+      setCouponStatus(null);
+      setCouponOwnerName('');
+    }
+  };
+
+  // ── Step 0 → 1 ──
+  const handleContinueFromCalendar = () => {
+    if (!selectedDate || !selectedTime) {
+      notify('Please pick a date and a time.', 'warn');
+      return;
+    }
+    if (!currentUser) {
+      notify('Create an account to finish booking.', 'warn');
+      nav('signup', { role: 'client', expertId });
+      return;
+    }
+    setStep(1);
+  };
+
+  // ── Step 1 → 2 ──
+  const handleContinueFromDetails = () => {
+    if (!name.trim() || !email.trim()) {
+      notify('Please enter your name and email.', 'warn');
+      return;
+    }
+    if (couponStatus === 'invalid') {
+      notify('That referral code is invalid — fix it or clear it before continuing.', 'warn');
+      return;
+    }
+    setStep(2);
+  };
+
+  /** Shared by both the paid and free paths: hold the slot, then write the booking. */
+  const holdSlotAndCreateBooking = async (priceCents) => {
+    const slotHoldId = await createSlotHold({
+      expertId,
+      date: selectedDate,
+      time: selectedTime,
+      heldBy: currentUser.uid,
+    });
+
+    try {
+      const bookingId = await createBooking({
+        expertId,
+        clientId: currentUser.uid,
+        expertName,
+        expertEmail: expert?.email || '',
+        clientName: name.trim(),
+        clientEmail: email.trim(),
+        clientPhone: phone.trim() || null,
+        date: selectedDate,
+        time: selectedTime,
+        timezone: expertTimezone,
+        sessionTitle,
+        sessionDuration: durationMinutes,
+        price: priceCents,
+        couponCode: couponCode.trim() || null,
+        slotHoldId,
+      });
+      return { bookingId, slotHoldId };
+    } catch (err) {
+      // The booking never got written, so nothing will ever promote this hold —
+      // release it now rather than leaving the slot dark for 10 minutes.
+      await releaseSlotHold(expertId, slotHoldId);
+      throw err;
+    }
+  };
+
+  const handleConfirmAndPay = async () => {
     if (!currentUser) {
       notify('Please log in to book a session.', 'warn');
       nav('login');
       return;
     }
-
-    if (!email) {
-      notify('Please enter your email address.', 'warn');
-      return;
-    }
-
-    if (couponStatus === 'invalid') {
-      notify('That coupon code is invalid — fix it or clear it before continuing.', 'warn');
-      return;
-    }
-
-    setIsProcessing(true);
+    setSubmitting(true);
+    let holdId = null;
     try {
-      // Create booking in Firestore — couponCode is saved here and read
-      // server-side by createCheckoutSession/stripeWebhook for commission
-      // splitting. Nothing is written to the buyer's own user doc.
-      const newBookingId = await createBooking({
-        expertId: expert?.id || expert?.uid || 'unknown',
-        clientId: currentUser.uid,
-        expertName: expertName,
-        clientName: userData?.name || currentUser.email || 'Client',
-        date: `${currentMonth} ${selectedDay}`,
-        time: selectedTime,
-        sessionTitle: sessionTitle,
-        price: parsePriceCents(sessionPrice),
-        clientEmail: email,
-        clientPhone: phone,
-        couponCode: (couponCode || '').trim() || null,
-      });
-
-      setBookingId(newBookingId);
-
-      // 2. Redirect to Stripe Checkout
-      // After payment, Stripe calls our webhook which confirms the booking
-      // and writes the commission split — nothing else needed here.
-      await initiatePayment(
-        newBookingId,
-        parsePriceCents(sessionPrice),
-        email
-      );
-      // User is now being redirected to Stripe — execution stops here.
-    } catch (error) {
-      console.error('Booking/payment error:', error);
-      notify(error?.message || 'Failed to create booking. Please try again.', 'error');
-    } finally {
-      setIsProcessing(false);
+      const priceCents = parsePriceCents(sessionPrice);
+      const { bookingId, slotHoldId } = await holdSlotAndCreateBooking(priceCents);
+      holdId = slotHoldId;
+      // Redirects to Stripe — execution stops here on success. The webhook
+      // confirms the booking, promotes the hold, and creates the Meet link.
+      await initiatePayment(bookingId, priceCents, email.trim());
+    } catch (err) {
+      console.error('Booking/payment error:', err);
+      if (holdId) await releaseSlotHold(expertId, holdId);
+      notify(err?.message || 'Failed to start payment. Please try again.', 'error');
+      setSubmitting(false);
     }
   };
 
-  // Handle a free "Book a Call" booking — no Stripe checkout, meeting +
-  // confirmation email are created immediately via confirmFreeBooking.
-  const handleFreeBooking = async () => {
+  const handleConfirmFree = async () => {
     if (!currentUser) {
       notify('Please log in to book a call.', 'warn');
       nav('login');
       return;
     }
-
-    if (!email) {
-      notify('Please enter your email address.', 'warn');
-      return;
-    }
-
-    setIsProcessing(true);
+    setSubmitting(true);
+    let holdId = null;
     try {
-      const newBookingId = await createBooking({
-        expertId: expert?.id || expert?.uid || 'unknown',
-        clientId: currentUser.uid,
-        expertName: expertName,
-        clientName: userData?.name || currentUser.email || 'Client',
-        date: `${currentMonth} ${selectedDay}`,
-        time: selectedTime,
-        sessionTitle: sessionTitle,
-        price: 0,
-        clientEmail: email,
-        clientPhone: phone,
-      });
-
-      setBookingId(newBookingId);
-      await confirmFreeBooking(newBookingId);
-      setStep(2);
-    } catch (error) {
-      console.error('Free call booking error:', error);
-      notify(error?.message || 'Failed to book the call. Please try again.', 'error');
+      const { bookingId, slotHoldId } = await holdSlotAndCreateBooking(0);
+      holdId = slotHoldId;
+      await confirmFreeBooking(bookingId);
+      setStep(3);
+    } catch (err) {
+      console.error('Free call booking error:', err);
+      if (holdId) await releaseSlotHold(expertId, holdId);
+      notify(err?.message || 'Failed to book the call. Please try again.', 'error');
     } finally {
-      setIsProcessing(false);
+      setSubmitting(false);
     }
   };
 
-  if (step === 2)
+  // ── Success (free bookings only; paid ones return via Stripe → App.jsx) ──
+  if (step === 3) {
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--gmt)',
-          padding: 24,
-        }}
-      >
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--gmt)', padding: 24 }}>
         <div className="card" style={{ padding: 48, maxWidth: 440, width: '100%', textAlign: 'center' }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20, animation: 'fl1 1s ease' }}>
             <CheckCircle2 size={64} color="var(--teal)" />
@@ -200,37 +378,19 @@ export function BookingFlow({ nav, notify, expert, session }) {
           <h2 style={{ fontFamily: 'var(--fd)', fontSize: '2rem', color: 'var(--gd)', marginBottom: 12 }}>
             Booking Confirmed!
           </h2>
-          <p
-            style={{
-              fontSize: '.9rem',
-              color: 'var(--sl)',
-              lineHeight: 1.7,
-              marginBottom: 24,
-            }}
-          >
-            Your <strong>{sessionTitle}</strong> with <strong>{expertName}</strong> is confirmed for <strong>{currentMonth} {selectedDay}, {selectedTime}</strong>. A
-            calendar invite and video call link have been sent to your email.
+          <p style={{ fontSize: '.9rem', color: 'var(--sl)', lineHeight: 1.7, marginBottom: 24 }}>
+            Your <strong>{sessionTitle}</strong> with <strong>{expertName}</strong> is confirmed for{' '}
+            <strong>{formatDateLong(selectedDate)} at {formatTime12hr(selectedTime)}</strong>.
+            A Google Calendar invite with your Google Meet link is on its way to your email.
           </p>
-
-          {/* Status badge */}
           <div style={{ marginBottom: 24 }}>
-            <span className="tag tag-gr" style={{ fontSize: '.78rem', padding: '6px 16px' }}>
-              {isFreeCall ? '✓ Confirmed' : '✓ Paid'}
-            </span>
+            <span className="tag tag-gr" style={{ fontSize: '.78rem', padding: '6px 16px' }}>✓ Confirmed</span>
           </div>
-
           <button
             className="btn btn-gr btn-lg w-full"
-            onClick={() => {
-              notify('Calendar event added!');
-              if (userData?.role === 'client') {
-                nav('client-dashboard');
-              } else {
-                nav('home');
-              }
-            }}
+            onClick={() => nav(userData?.role === 'client' ? 'client-dashboard' : 'home')}
           >
-            {userData?.role === 'client' ? 'Go to Dashboard' : 'Add to Calendar'}
+            {userData?.role === 'client' ? 'Go to Dashboard' : 'Back to Home'}
           </button>
           <button className="btn btn-gh w-full" style={{ marginTop: 10 }} onClick={() => nav('home')}>
             Back to Home
@@ -238,241 +398,206 @@ export function BookingFlow({ nav, notify, expert, session }) {
         </div>
       </div>
     );
+  }
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--gmt)', padding: '80px 24px 40px' }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
+        {/* Back to profile */}
         <div
-          style={{
-            textAlign: 'center',
-            marginBottom: 32,
-            cursor: 'pointer',
-          }}
-          onClick={() => nav('public-profile')}
+          style={{ textAlign: 'center', marginBottom: 32, cursor: 'pointer' }}
+          onClick={() => nav('public-profile', { expertId, expert })}
         >
-          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
+          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
             <ArrowLeft size={20} /> Back to {expertName}'s Profile
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 32 }}>
-          {['Select Date & Time', isFreeCall ? 'Confirm Details' : 'Checkout'].map((s, i) => (
-            <div
-              key={s}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                cursor: i <= step ? 'pointer' : 'default',
-              }}
-              onClick={() => i < step && setStep(i)}
-            >
-              <div
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: '50%',
-                  background: i <= step ? 'var(--gb)' : 'rgba(255,155,81,.15)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontFamily: 'var(--fu)',
-                  fontSize: '.78rem',
-                  fontWeight: 700,
-                  color: i <= step ? '#fff' : 'var(--mu)',
-                }}
-              >
-                {i + 1}
-              </div>
-              <span
-                style={{
-                  fontFamily: 'var(--fu)',
-                  fontSize: '.8rem',
-                  fontWeight: 600,
-                  color: i === step ? 'var(--gd)' : 'var(--mu)',
-                }}
-              >
-                {s}
-              </span>
-              {i < 1 && <span style={{ color: 'var(--mu)', margin: '0 4px', display: 'flex', alignItems: 'center' }}><ChevronRight size={14} /></span>}
-            </div>
-          ))}
-        </div>
+        <StepIndicator step={step} />
 
+        {/* ── STEP 0 — Pick a time ── */}
         {step === 0 && (
           <div className="card" style={{ padding: 32 }}>
-            <div
-              style={{
-                fontFamily: 'var(--fu)',
-                fontWeight: 700,
-                color: 'var(--gd)',
-                marginBottom: 4,
-              }}
-            >
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>
               {sessionTitle} with {expertName}
             </div>
-            <div style={{ fontSize: '.8rem', color: 'var(--mu)', marginBottom: 24 }}>
-              {sessionPrice} · Select your preferred date and time
+            <div style={{ fontSize: '.8rem', color: 'var(--mu)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <Clock size={13} /> {durationLabel}
+              </span>
+              <span>·</span>
+              <span style={{ fontWeight: 700, color: 'var(--gd)' }}>{sessionPrice}</span>
+            </div>
+            {expertTimezone && (
+              <div style={{ fontSize: '.74rem', color: 'var(--mu)', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 5 }}>
+                <Globe size={12} /> Times shown in {expertTimezone.replace(/_/g, ' ')} ({expertName}'s timezone)
+              </div>
+            )}
+
+            {/* Month navigator */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                disabled={!canGoBack}
+                aria-label="Previous month"
+                style={{
+                  width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  border: '1px solid rgba(0,0,0,0.08)', background: '#fff',
+                  color: canGoBack ? 'var(--gd)' : 'rgba(0,0,0,0.18)',
+                  cursor: canGoBack ? 'pointer' : 'not-allowed',
+                }}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '.95rem', color: 'var(--gd)' }}>
+                {calendar.label}
+              </div>
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                aria-label="Next month"
+                style={{
+                  width: 34, height: 34, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  border: '1px solid rgba(0,0,0,0.08)', background: '#fff', color: 'var(--gd)', cursor: 'pointer',
+                }}
+              >
+                <ChevronRight size={18} />
+              </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 2, marginBottom: 16 }}>
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-                <div
-                  key={d}
-                  style={{
-                    textAlign: 'center',
-                    fontFamily: 'var(--fu)',
-                    fontSize: '.65rem',
-                    fontWeight: 700,
-                    color: 'var(--mu)',
-                    padding: '8px 0',
-                  }}
-                >
+            {/* Weekday header */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 2, marginBottom: 8 }}>
+              {WEEKDAY_HEADERS.map((d) => (
+                <div key={d} style={{ textAlign: 'center', fontFamily: 'var(--fu)', fontSize: '.65rem', fontWeight: 700, color: 'var(--mu)', padding: '8px 0' }}>
                   {d}
                 </div>
               ))}
             </div>
-            <div className="cal-grid" style={{ marginBottom: 24 }}>
-              {Array.from({ length: firstDayOfMonth }).map((_, i) => (
-                <div key={`pad-${i}`} />
-              ))}
-              {days.map((d) => (
-                <button
-                  key={d}
-                  className={`cal-day ${d <= todayDate ? 'cal-past' : available.includes(d) ? 'available' : ''} ${selectedDay === d ? 'selected' : ''}`}
-                  disabled={d <= todayDate || !available.includes(d)}
-                  onClick={() => setSelectedDay(d)}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
 
-            {selectedDay && (
+            {loadingSlots ? (
+              <div style={{ padding: '48px 0', textAlign: 'center', color: 'var(--mu)', fontSize: '.85rem' }}>
+                <Loader size={20} style={{ animation: 'spin 1s linear infinite', marginBottom: 10 }} />
+                <div>Checking {expertName}'s calendar…</div>
+              </div>
+            ) : slotsError ? (
+              <div style={{ padding: '32px 20px', textAlign: 'center', fontSize: '.85rem', color: '#e84444', background: 'rgba(232,68,68,0.04)', borderRadius: 10, border: '1px solid rgba(232,68,68,0.12)' }}>
+                {slotsError}
+              </div>
+            ) : (
               <>
-                <div
-                  style={{
-                    fontFamily: 'var(--fu)',
-                    fontSize: '.82rem',
-                    fontWeight: 700,
-                    color: 'var(--gd)',
-                    marginBottom: 12,
-                  }}
-                >
-                  Available slots for {currentMonth} {selectedDay}
-                </div>
-                <div className="time-slots">
-                  {getTimesForDay(selectedDay).length > 0 ? (
-                    getTimesForDay(selectedDay).map((t) => (
+                <div className="cal-grid" style={{ marginBottom: 20 }}>
+                  {Array.from({ length: calendar.leadingBlanks }).map((_, i) => (
+                    <div key={`pad-${i}`} />
+                  ))}
+                  {Array.from({ length: calendar.daysInMonth }, (_, i) => i + 1).map((day) => {
+                    const iso = toIsoDate(calendar.year, calendar.month, day);
+                    const hasSlots = (slots[iso] || []).length > 0;
+                    const isSelected = selectedDate === iso;
+                    return (
                       <button
-                        key={t}
-                        className={`time-slot ${selectedTime === t ? 'selected' : ''}`}
-                        onClick={() => setSelectedTime(t)}
+                        key={day}
+                        type="button"
+                        className={`cal-day ${hasSlots ? 'available' : 'cal-past'} ${isSelected ? 'selected' : ''}`}
+                        disabled={!hasSlots}
+                        onClick={() => { setSelectedDate(iso); setSelectedTime(null); }}
+                        style={{ position: 'relative' }}
                       >
-                        {t}
+                        {day}
+                        {hasSlots && !isSelected && (
+                          <span style={{
+                            position: 'absolute', bottom: 5, left: '50%', transform: 'translateX(-50%)',
+                            width: 4, height: 4, borderRadius: '50%', background: 'var(--teal)',
+                          }} />
+                        )}
                       </button>
-                    ))
-                  ) : (
-                    <p style={{ fontSize: '.82rem', color: 'var(--mu)', margin: 0 }}>
-                      No open slots on this date. Please choose another day.
-                    </p>
-                  )}
+                    );
+                  })}
                 </div>
+
+                {Object.keys(slots).length === 0 && (
+                  <div style={{ padding: '24px 20px', textAlign: 'center', fontSize: '.85rem', color: 'var(--mu)', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
+                    No open slots this month. Try the next month.
+                  </div>
+                )}
+
+                {selectedDate && (
+                  <>
+                    <div style={{ fontFamily: 'var(--fu)', fontSize: '.82rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 12 }}>
+                      Available times · {formatDateLong(selectedDate)}
+                    </div>
+                    <div className="time-slots">
+                      {timesForSelected.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className={`time-slot ${selectedTime === t ? 'selected' : ''}`}
+                          onClick={() => setSelectedTime(t)}
+                        >
+                          {formatTime12hr(t)}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </>
             )}
 
             <button
               className="btn btn-gr btn-lg w-full"
-              style={{ marginTop: 24 }}
-              onClick={() => {
-                if (selectedDay && selectedTime) setStep(1);
-                else notify('Please select a date and time.', 'warn');
-              }}
+              style={{ marginTop: 24, opacity: selectedDate && selectedTime ? 1 : 0.55 }}
+              disabled={!selectedDate || !selectedTime}
+              onClick={handleContinueFromCalendar}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>{isFreeCall ? 'Continue' : 'Continue to Checkout'} <ArrowRight size={16} /></div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                Continue <ArrowRight size={16} />
+              </div>
             </button>
           </div>
         )}
 
+        {/* ── STEP 1 — Your details ── */}
         {step === 1 && (
           <div className="card" style={{ padding: 32 }}>
-            <div
-              style={{
-                fontFamily: 'var(--fu)',
-                fontWeight: 700,
-                color: 'var(--gd)',
-                marginBottom: 20,
-              }}
+            <button
+              type="button"
+              className="btn btn-gh btn-sm"
+              style={{ marginBottom: 20 }}
+              onClick={() => setStep(0)}
             >
-              {isFreeCall ? 'Confirm Your Call' : 'Order Summary'}
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><ArrowLeft size={14} /> Back</span>
+            </button>
+
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 20 }}>
+              Your details
             </div>
-            <div
-              style={{
-                background: 'var(--gmt)',
-                borderRadius: 'var(--rsm)',
-                padding: 20,
-                marginBottom: 24,
-                border: '1px solid rgba(255,155,81,.12)',
-              }}
-            >
-              <div style={{ display: 'flex', gap: 14 }}>
-                <div
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: '50%',
-                    background: 'rgba(26, 184, 160, 0.1)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    border: '2px solid rgba(26, 184, 160, 0.2)',
-                  }}
-                >
-                  <User size={24} color="var(--teal)" />
-                </div>
-                <div>
-                  <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)' }}>
-                    {expertName}
-                  </div>
-                  <div style={{ fontSize: '.82rem', color: 'var(--sl)', marginTop: 2 }}>
-                    {sessionTitle}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '.78rem',
-                      color: 'var(--gb)',
-                      marginTop: 4,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Calendar size={14} color="var(--teal)" /> {currentMonth} {selectedDay}, {selectedTime}</div>
-                  </div>
-                </div>
-                <div
-                  style={{
-                    marginLeft: 'auto',
-                    fontFamily: 'var(--fu)',
-                    fontSize: '1.3rem',
-                    fontWeight: 800,
-                    color: 'var(--gd)',
-                  }}
-                >
-                  {sessionPrice}
-                </div>
-              </div>
-            </div>
+
             <div className="field">
-              <label className="label">Email Address</label>
+              <label className="label">Your name</label>
               <input
                 className="input"
+                placeholder="Jane Doe"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label className="label">Your email</label>
+              <input
+                className="input"
+                type="email"
                 placeholder="your@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
+              <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>
+                Your Google Calendar invite and Meet link go here.
+              </span>
             </div>
+
             <div className="field">
-              <label className="label">Phone Number (Optional)</label>
+              <label className="label">Phone number (optional)</label>
               <input
                 className="input"
                 type="tel"
@@ -482,112 +607,129 @@ export function BookingFlow({ nav, notify, expert, session }) {
               />
             </div>
 
+            {!isFreeCall && (
+              <div className="field">
+                <label className="label">Referral code (optional)</label>
+                <input
+                  className="input"
+                  placeholder="Have a referral code?"
+                  value={couponCode}
+                  onChange={(e) => { setCouponCode(e.target.value); setCouponStatus(null); setCouponOwnerName(''); }}
+                  onBlur={validateCoupon}
+                />
+                {couponStatus === 'checking' && (
+                  <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>
+                )}
+                {couponStatus === 'valid' && (
+                  <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>
+                    ✓ Code applied{couponOwnerName ? ` — ${couponOwnerName}` : ''}
+                  </div>
+                )}
+                {couponStatus === 'invalid' && (
+                  <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code</div>
+                )}
+              </div>
+            )}
+
+            <button
+              className="btn btn-gr btn-lg w-full"
+              style={{ marginTop: 8, opacity: name.trim() && email.trim() ? 1 : 0.55 }}
+              disabled={!name.trim() || !email.trim()}
+              onClick={handleContinueFromDetails}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                Continue <ArrowRight size={16} />
+              </div>
+            </button>
+          </div>
+        )}
+
+        {/* ── STEP 2 — Confirm & pay ── */}
+        {step === 2 && (
+          <div className="card" style={{ padding: 32 }}>
+            <button
+              type="button"
+              className="btn btn-gh btn-sm"
+              style={{ marginBottom: 20 }}
+              onClick={() => setStep(1)}
+              disabled={submitting}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><ArrowLeft size={14} /> Back</span>
+            </button>
+
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 20 }}>
+              {isFreeCall ? 'Confirm your call' : 'Review & pay'}
+            </div>
+
+            {/* Summary */}
+            <div style={{ border: '1px solid rgba(0,0,0,0.08)', borderRadius: 'var(--rsm)', padding: 20, marginBottom: 24 }}>
+              {[
+                ['Expert', expertName, <User key="u" size={13} color="var(--teal)" />],
+                ['Session', sessionTitle, null],
+                ['Duration', durationLabel, <Clock key="c" size={13} color="var(--teal)" />],
+                ['Date', formatDateLong(selectedDate), <Calendar key="d" size={13} color="var(--teal)" />],
+                ['Time', `${formatTime12hr(selectedTime)}${expertTimezone ? ` (${expertTimezone.replace(/_/g, ' ')})` : ''}`, null],
+              ].map(([label, value, icon]) => (
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+                  <span style={{ fontSize: '.82rem', color: 'var(--mu)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                    {icon}{label}
+                  </span>
+                  <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--gd)', textAlign: 'right' }}>{value}</span>
+                </div>
+              ))}
+              {couponStatus === 'valid' && couponCode.trim() && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+                  <span style={{ fontSize: '.82rem', color: 'var(--mu)' }}>Referral</span>
+                  <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--teal)' }}>
+                    {couponCode.trim()} ✓
+                  </span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, paddingTop: 14 }}>
+                <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>Total</span>
+                <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>{sessionPrice}</span>
+              </div>
+            </div>
+
             {isFreeCall ? (
               <button
                 className="btn btn-gr w-full btn-lg"
-                style={{ marginTop: 8 }}
-                onClick={handleFreeBooking}
-                disabled={isProcessing}
+                onClick={handleConfirmFree}
+                disabled={submitting}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                  {isProcessing ? (
-                    <><Loader size={16} style={{ animation: 'spin 1s linear infinite' }} /> Booking...</>
-                  ) : (
-                    'Book Now'
-                  )}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                  {submitting
+                    ? <><Loader size={16} style={{ animation: 'spin 1s linear infinite' }} /> Booking…</>
+                    : 'Confirm Booking'}
                 </div>
               </button>
             ) : (
-              <>
-                <div className="field">
-                  <label className="label">Coupon Code (optional)</label>
-                  <input
-                    className="input"
-                    placeholder="Have a coupon code?"
-                    value={couponCode}
-                    onChange={(e) => { setCouponCode(e.target.value); setCouponStatus(null); }}
-                    onBlur={async () => {
-                      const trimmed = couponCode.trim();
-                      if (!trimmed) { setCouponStatus(null); return; }
-                      setCouponStatus('checking');
-                      try {
-                        const resolved = await resolveCouponCode(trimmed);
-                        setCouponStatus(resolved ? 'valid' : 'invalid');
-                      } catch {
-                        setCouponStatus(null);
-                      }
-                    }}
-                  />
-                  {couponStatus === 'checking' && <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>}
-                  {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied</div>}
-                  {couponStatus === 'invalid' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code</div>}
+              <button
+                className="btn w-full btn-lg"
+                style={{
+                  background: submitting ? '#8b85ff' : '#635bff',
+                  color: '#fff', fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem',
+                  opacity: submitting ? 0.8 : 1, cursor: submitting ? 'wait' : 'pointer',
+                }}
+                onClick={handleConfirmAndPay}
+                disabled={submitting}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                  {submitting
+                    ? <><Loader size={16} style={{ animation: 'spin 1s linear infinite' }} /> Processing…</>
+                    : <><Lock size={16} /> Confirm & Pay</>}
                 </div>
-                <div className="field">
-                  <label className="label">Note to Expert (optional)</label>
-                  <textarea
-                    className="textarea"
-                    placeholder="What do you want to focus on in this session?"
-                    style={{ minHeight: 70 }}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                  />
-                </div>
-                <div
-                  style={{
-                    borderTop: '1px solid rgba(255,155,81,.08)',
-                    paddingTop: 16,
-                    marginBottom: 20,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span
-                    style={{
-                      fontFamily: 'var(--fu)',
-                      fontWeight: 700,
-                      fontSize: '1rem',
-                      color: 'var(--gd)',
-                    }}
-                  >
-                    Total
-                  </span>
-                  <span
-                    style={{
-                      fontFamily: 'var(--fu)',
-                      fontWeight: 800,
-                      fontSize: '1.3rem',
-                      color: 'var(--gd)',
-                    }}
-                  >
-                    {sessionPrice}
-                  </span>
-                </div>
-                <button
-                  className="btn w-full btn-lg"
-                  style={{
-                    background: isProcessing ? '#8b85ff' : '#635bff',
-                    color: '#fff',
-                    fontFamily: 'var(--fu)',
-                    fontWeight: 700,
-                    fontSize: '1rem',
-                    opacity: isProcessing ? 0.8 : 1,
-                    cursor: isProcessing ? 'wait' : 'pointer',
-                  }}
-                  onClick={handlePayment}
-                  disabled={isProcessing}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                    {isProcessing ? (
-                      <><Loader size={16} style={{ animation: 'spin 1s linear infinite' }} /> Processing...</>
-                    ) : (
-                      <><Lock size={16} /> Pay & Book</>
-                    )}
-                  </div>
-                </button>
-                <p style={{ textAlign: 'center', fontSize: '.72rem', color: 'var(--mu)', marginTop: 12 }}>
-                  Secured by Stripe · 256-bit encryption
-                </p>
-              </>
+              </button>
+            )}
+
+            <p style={{ textAlign: 'center', fontSize: '.78rem', color: 'var(--mu)', marginTop: 12, lineHeight: 1.5 }}>
+              Your time slot is held for {HOLD_MINUTES} minutes while you complete
+              {isFreeCall ? ' booking.' : ' payment.'}
+            </p>
+            {!isFreeCall && (
+              <p style={{ textAlign: 'center', fontSize: '.72rem', color: 'var(--mu)', marginTop: 6 }}>
+                Secured by Stripe · 256-bit encryption
+              </p>
             )}
           </div>
         )}
