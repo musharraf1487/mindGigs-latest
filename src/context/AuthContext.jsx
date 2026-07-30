@@ -31,14 +31,31 @@ export function useAuth() {
 export function resolveActiveMode(data) {
   if (!data) return 'client';
   if (data.role === 'admin') return 'admin';
-  if (!data.isExpert) return 'client';
+  // Must go through isSellerAccount(), not a bare `data.isExpert` check —
+  // a doc scripts/backfillIsExpert.js hasn't reached has no isExpert field at
+  // all, and reading it directly pinned every existing expert to client mode
+  // with no way out of it.
+  if (!isSellerAccount(data)) return 'client';
   return data.activeMode === 'client' ? 'client' : 'expert';
 }
 
-/** Has this account set up a seller profile? Tolerates un-backfilled docs. */
+/** Has this account declared it sells? Tolerates un-backfilled docs. */
 export function isSellerAccount(data) {
   if (!data) return false;
   return data.isExpert === true || (data.isExpert === undefined && data.role === 'expert');
+}
+
+/**
+ * Is there a finished seller profile behind the expert dashboard?
+ *
+ * Distinct from isSellerAccount(): an account can have declared it sells (so it
+ * can switch modes at all) while the profile itself is still half-built — a
+ * signup that never finished the wizard, or a converted buyer who abandoned it.
+ * Showing them an expert dashboard with no offers, no bio and nothing to manage
+ * is a dead end, so those get routed to the wizard instead.
+ */
+export function hasCompleteExpertProfile(data) {
+  return isSellerAccount(data) && data?.onboardingComplete === true;
 }
 
 export function AuthProvider({ children }) {
@@ -378,6 +395,9 @@ export function AuthProvider({ children }) {
       // user is looking at, including docs the backfill hasn't reached.
       activeMode: resolveActiveMode(userData),
       isExpert: isSellerAccount(userData),
+      // Gate for actually entering the expert dashboard — see the note on
+      // hasCompleteExpertProfile.
+      expertProfileComplete: hasCompleteExpertProfile(userData),
       authLoading: loading,
       signup,
       login,

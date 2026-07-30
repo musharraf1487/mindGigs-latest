@@ -4,9 +4,16 @@
   min-height: 100vh;
 }
 
+/* Dark panel, matching the site's dark surface (--text-main, #0F172A).
+   The hover/active/footer rules below were always written for a dark sidebar
+   (white-alpha hovers, a near-black active state, a white-alpha footer rule)
+   but the background itself was --surface-color, i.e. #FFFFFF — so the panel
+   rendered white with white-on-white hover states and an invisible footer
+   divider. One shared sidebar now serves both dashboard modes and admin, so
+   this is fixed once here rather than per-dashboard. */
 .sidebar {
   width: 260px;
-  background: var(--surface-color);
+  background: var(--text-main);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -16,20 +23,17 @@
   bottom: 0;
   overflow-y: auto;
   z-index: 50;
-  border-right: 1px solid var(--card-border);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
 }
 
-.sidebar-admin {
-  background: var(--surface-color);
-}
-
+.sidebar-admin,
 .sidebar-aff {
-  background: var(--surface-color);
+  background: var(--text-main);
 }
 
 .sidebar-logo {
   padding: 24px 20px;
-  border-bottom: 1px solid var(--card-border);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -39,7 +43,7 @@
   font-family: var(--fu);
   font-size: 1.25rem;
   font-weight: 800;
-  color: var(--text-main);
+  color: #fff;
   letter-spacing: -0.02em;
 }
 
@@ -94,9 +98,8 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--mu);
+  color: rgba(255, 255, 255, 0.35);
   padding: 12px 8px 6px;
-  opacity: 0.6;
 }
 
 .nav-item {
@@ -109,7 +112,7 @@
   transition: all 0.2s;
   font-size: 0.875rem;
   font-weight: 500;
-  color: var(--mu);
+  color: rgba(255, 255, 255, 0.6);
   margin-bottom: 2px;
   border: none;
   background: none;
@@ -119,23 +122,26 @@
 
 .nav-item:hover {
   background: rgba(255, 255, 255, 0.06);
-  color: var(--gb);
+  color: #fff;
 }
 
+/* Teal wash rather than the old `background: #0F172A`, which was the same
+   colour as the sidebar itself and so read as no active state at all. */
 .nav-item.active {
-  background: #0F172A;
-  color: var(--gb);
+  background: rgba(26, 184, 160, 0.16);
+  color: #fff;
   font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--teal);
 }
 
-.nav-item-admin.active {
-  background: rgba(245, 158, 11, 0.1);
-  color: var(--gb);
-}
-
+/* Admin keeps its amber accent instead of the teal one. Text is white, not
+   --gb (#547792) — a slate blue that all but disappears against the dark
+   sidebar now that the panel is actually dark. */
+.nav-item-admin.active,
 .nav-item-aff.active {
-  background: rgba(245, 158, 11, 0.1);
-  color: var(--gb);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fff;
+  box-shadow: inset 2px 0 0 #f59e0b;
 }
 
 .nav-icon {

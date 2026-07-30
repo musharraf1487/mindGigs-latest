@@ -82,7 +82,7 @@ function MenuItem({ icon, label, sub, onClick, danger = false, accent = false })
 const DIVIDER = <div style={{ height: 1, background: 'rgba(0,0,0,0.05)', margin: '5px 0' }} />;
 
 export function ProfileMenu({ nav, notify, dark = false }) {
-  const { currentUser, userData, activeMode, isExpert, switchMode, logout } = useAuth();
+  const { currentUser, userData, activeMode, isExpert, expertProfileComplete, switchMode, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const dropRef = useRef(null);
@@ -113,10 +113,12 @@ export function ProfileMenu({ nav, notify, dark = false }) {
   const handleSwitchMode = async () => {
     const next = activeMode === 'expert' ? 'client' : 'expert';
     setOpen(false);
-    if (next === 'expert' && !isExpert) {
-      // No seller profile yet — the wizard is the only way in, so an abandoned
-      // switch can never publish an empty profile.
-      nav('onboarding', { becomingExpert: true });
+    if (next === 'expert' && !expertProfileComplete) {
+      // Either becoming an expert for the first time, or resuming a wizard
+      // that was never finished — same flow, different wording. Gating on the
+      // finished profile (not just `isExpert`) is what stops an expert landing
+      // on an empty dashboard with nothing to manage.
+      nav('onboarding', { becomingExpert: !isExpert });
       return;
     }
     await switchMode(next);
@@ -197,11 +199,18 @@ export function ProfileMenu({ nav, notify, dark = false }) {
                     sub="Book sessions and buy from experts"
                     onClick={handleSwitchMode}
                   />
-                ) : isExpert ? (
+                ) : expertProfileComplete ? (
                   <MenuItem
                     icon={<Briefcase />} accent
                     label="Switch to Expert"
                     sub="Manage your offers and bookings"
+                    onClick={handleSwitchMode}
+                  />
+                ) : isExpert ? (
+                  <MenuItem
+                    icon={<Briefcase />} accent
+                    label="Finish Your Expert Profile"
+                    sub="A few steps left before you can sell"
                     onClick={handleSwitchMode}
                   />
                 ) : (

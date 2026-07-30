@@ -73,12 +73,18 @@ const EXPERT_GROUPS = ['MAIN', 'MANAGEMENT', 'OFFERINGS', 'NETWORK', 'ACCOUNT'];
 
 /* ── Sidebar mode toggle ── */
 
-function ModeSwitch({ mode, isExpert, onSwitch }) {
+function ModeSwitch({ mode, isExpert, profileComplete, onSwitch }) {
   const toExpert = mode === 'client';
-  const label = toExpert ? (isExpert ? 'Switch to Selling' : 'Become an Expert') : 'Switch to Buying';
-  const sub = toExpert
-    ? (isExpert ? 'Manage your offers' : 'Set up a profile first')
-    : 'Book and buy from experts';
+  const label = !toExpert
+    ? 'Switch to Buying'
+    : profileComplete ? 'Switch to Selling'
+    : isExpert ? 'Finish Your Profile'
+    : 'Become an Expert';
+  const sub = !toExpert
+    ? 'Book and buy from experts'
+    : profileComplete ? 'Manage your offers'
+    : isExpert ? 'A few steps left before you can sell'
+    : 'Set up a profile first';
 
   return (
     <div style={{ padding: '14px 16px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
@@ -110,7 +116,7 @@ function ModeSwitch({ mode, isExpert, onSwitch }) {
 
 /* ── Sidebar ── */
 
-function Sidebar({ mode, isExpert, navItems, groups, active, setActive, nav, logout, onSwitchMode, user }) {
+function Sidebar({ mode, isExpert, profileComplete, navItems, groups, active, setActive, nav, logout, onSwitchMode, user }) {
   return (
     <div className="sidebar">
       <div className="sidebar-logo" onClick={() => nav('landingboard')} style={{ cursor: 'pointer' }}>
@@ -119,7 +125,7 @@ function Sidebar({ mode, isExpert, navItems, groups, active, setActive, nav, log
         <span className={`sidebar-role-badge role-${mode}`}>{mode === 'expert' ? 'Expert' : 'Client'}</span>
       </div>
 
-      <ModeSwitch mode={mode} isExpert={isExpert} onSwitch={onSwitchMode} />
+      <ModeSwitch mode={mode} isExpert={isExpert} profileComplete={profileComplete} onSwitch={onSwitchMode} />
 
       <nav className="sidebar-nav">
         {groups.map(group => (
@@ -169,8 +175,20 @@ function Sidebar({ mode, isExpert, navItems, groups, active, setActive, nav, log
 /* ── Main ── */
 
 export function Dashboard({ user, nav, logout, notify, initialSection }) {
-  const { currentUser, activeMode, isExpert, switchMode } = useAuth();
+  const { currentUser, activeMode, isExpert, expertProfileComplete, switchMode } = useAuth();
   const mode = activeMode === 'expert' ? 'expert' : 'client';
+
+  // An expert-mode session with an unfinished profile has nothing to show —
+  // no offers, no bookings, nothing to manage — so it goes to the wizard
+  // instead of rendering an empty dashboard. Covers a signup that never
+  // finished, a converted buyer who abandoned the wizard, and a stale
+  // activeMode left on the doc.
+  useEffect(() => {
+    if (mode === 'expert' && !expertProfileComplete) nav('onboarding');
+    // `nav` is a fresh closure every App render, so it's deliberately not a
+    // dependency — including it would re-fire this on every parent render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, expertProfileComplete]);
 
   const navItems = mode === 'expert' ? EXPERT_NAV : CLIENT_NAV;
   const groups = mode === 'expert' ? EXPERT_GROUPS : CLIENT_GROUPS;
@@ -240,10 +258,11 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
 
   const handleSwitchMode = async () => {
     const next = mode === 'expert' ? 'client' : 'expert';
-    if (next === 'expert' && !isExpert) {
-      // No seller profile yet — the wizard is the only way in, so an abandoned
-      // switch can never publish an empty profile.
-      nav('onboarding', { becomingExpert: true });
+    if (next === 'expert' && !expertProfileComplete) {
+      // Two cases, one destination. A buyer who has never sold (`!isExpert`)
+      // is becoming an expert; a seller whose wizard was never finished is
+      // just resuming it — same flow, different wording.
+      nav('onboarding', { becomingExpert: !isExpert });
       return;
     }
     await switchMode(next);
@@ -292,6 +311,7 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
         <Sidebar
           mode={mode}
           isExpert={isExpert}
+          profileComplete={expertProfileComplete}
           navItems={navItems}
           groups={groups}
           active={active}
