@@ -3,7 +3,7 @@ import { ProfIcon } from '../../../common/ProfIcon';
 import { useAuth } from '../../../../context/AuthContext';
 import { db } from '../../../../config/firebase';
 import { collection, addDoc } from 'firebase/firestore';
-import { getSellerCommissions, SCENARIO_LABELS } from '../../../../services/affiliateService';
+import { getSellerCommissions } from '../../../../services/affiliateService';
 
 const MIN_PAYOUT = 50;
 
@@ -33,12 +33,14 @@ export function Earnings({ user, notify }) {
       notify('No transactions to export', 'warn');
       return;
     }
-    const headers = ['Date', 'Sale Type', 'Scenario', 'Sale Amount', 'Your Cut'];
+    // No commission-channel column here on purpose: a seller's 70% is the same
+    // regardless of which referrers or coupons paid out on the sale, so listing
+    // them would only invite questions about money that was never theirs.
+    const headers = ['Date', 'Sale Type', 'Sale Price', 'Your Cut'];
     const rows = commissions.map((c) => [
       c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '',
       c.saleType || '',
-      SCENARIO_LABELS[c.scenario] || c.scenario,
-      `$${((c.saleAmount || 0) / 100).toFixed(2)}`,
+      `$${((c.listAmount ?? c.saleAmount ?? 0) / 100).toFixed(2)}`,
       `$${((c.sellerAmount || 0) / 100).toFixed(2)}`,
     ].map((v) => `"${v}"`).join(','));
     const csvContent = [headers.join(','), ...rows].join('\n');
@@ -121,7 +123,7 @@ export function Earnings({ user, notify }) {
               <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                 <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Date</th>
                 <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Sale Type</th>
-                <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Scenario</th>
+                <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Sale Price</th>
                 <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase', textAlign: 'right' }}>Your Cut</th>
               </tr>
             </thead>
@@ -131,7 +133,7 @@ export function Earnings({ user, notify }) {
                   <tr key={c.id} style={{ borderBottom: i === commissions.length - 1 ? 'none' : '1px solid rgba(0,0,0,0.02)' }}>
                     <td style={{ padding: '16px 24px', fontSize: '0.85rem', color: 'var(--sl)' }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
                     <td style={{ padding: '16px 24px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem', textTransform: 'capitalize' }}>{c.saleType || '—'}</td>
-                    <td style={{ padding: '16px 24px', fontSize: '0.82rem', color: 'var(--sl)' }}>{SCENARIO_LABELS[c.scenario] || `Scenario ${c.scenario}`}</td>
+                    <td style={{ padding: '16px 24px', fontSize: '0.82rem', color: 'var(--sl)' }}>${((c.listAmount ?? c.saleAmount ?? 0) / 100).toFixed(2)}</td>
                     <td style={{ padding: '16px 24px', textAlign: 'right', fontWeight: 700, color: 'var(--gb)', fontSize: '0.95rem' }}>+${((c.sellerAmount || 0) / 100).toFixed(2)}</td>
                   </tr>
                 ))

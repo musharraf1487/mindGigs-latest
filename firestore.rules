@@ -33,9 +33,15 @@ service cloud.firestore {
       // coupon resolution. It can be dropped once the backfill is confirmed
       // complete across all users. It never widens exposure: a buyer matches
       // neither disjunct.
+      // The last disjunct lets a referrer read the docs of people they referred,
+      // which is what powers the "People You Referred" table. `referredById` is
+      // the single lifetime attribution field that replaced the old pair
+      // (referredByExpertId / onboardedByAffiliateId) — those are kept here only
+      // until scripts/unifyReferralModel.js has run everywhere.
       allow read: if (request.auth != null && request.auth.uid == uid) ||
         (resource.data.role == 'expert') ||
         (resource.data.isExpert == true) ||
+        (request.auth != null && resource.data.referredById == request.auth.uid) ||
         (request.auth != null && resource.data.referredByExpertId == request.auth.uid) ||
         (request.auth != null && resource.data.onboardedByAffiliateId == request.auth.uid);
       allow create: if request.auth != null && request.auth.uid == uid &&
@@ -96,11 +102,20 @@ service cloud.firestore {
          resource.data.expertId == request.auth.uid);
     }
 
-    // Commissions — readable by the seller, or Person A / Person B (the
-    // onboarding affiliate / coupon-or-referral source) involved in the sale
+    // Commissions — readable by anyone who earned from the sale: the seller,
+    // either lifetime referrer (the seller's or the buyer's), or the owner of
+    // the coupon used at checkout. personAId/personBId are the retired names for
+    // the first two, kept readable until scripts/unifyReferralModel.js has
+    // rewritten every existing doc.
+    //
+    // Written exclusively by processCommissionSplit via the Admin SDK, so there
+    // is deliberately no create/update/delete rule.
     match /commissions/{id} {
       allow read: if request.auth != null &&
         (resource.data.sellerId == request.auth.uid ||
+         resource.data.sellerReferrerId == request.auth.uid ||
+         resource.data.buyerReferrerId == request.auth.uid ||
+         resource.data.couponOwnerId == request.auth.uid ||
          resource.data.personAId == request.auth.uid ||
          resource.data.personBId == request.auth.uid);
     }

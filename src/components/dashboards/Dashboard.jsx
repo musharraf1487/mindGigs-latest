@@ -211,9 +211,14 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
         // marked paid / created by stripeWebhook after Stripe confirms payment
         // — never by the "Book Now"/"Buy" click itself, so an abandoned
         // checkout never counts here.
+        //
+        // `chargedAmount` over `price` because a coupon makes them differ:
+        // `price` is what the session was listed at, `chargedAmount` is what
+        // actually left the buyer's card. Falls back for bookings paid before
+        // the discount existed, where the two were identical.
         const bookingsSpent = bookings
           .filter(b => b.paymentStatus === 'paid')
-          .reduce((sum, b) => sum + ((b.price || 0) / 100), 0);
+          .reduce((sum, b) => sum + ((b.chargedAmount ?? b.price ?? 0) / 100), 0);
         const purchasesSpent = purchases.reduce((sum, p) => sum + ((p.price || 0) / 100), 0);
         setTotalSpent(bookingsSpent + purchasesSpent);
       })

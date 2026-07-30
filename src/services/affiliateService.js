@@ -1,21 +1,29 @@
 /**
  * affiliateService.js
- * Core engine for the 8-scenario commission model.
+ * Read/write helpers for the referral + commission model.
  *
- * Two code types:
- *   Experts   — no separate coupon code. Their `handle` (public vanity URL)
- *               doubles as their coupon.
- *   Affiliates — no public profile. A system-generated 6-char code lives in
- *               the `affiliateCodes` collection.
+ * TWO INSTRUMENTS, different jobs — the distinction this whole file rests on:
+ *
+ *   REFERRAL LINK  — identity, used at SIGNUP. Writes users.referredById once,
+ *                    for life. That referrer earns 7.5% of everything the
+ *                    referred account ever buys OR sells.
+ *   COUPON CODE    — a discount, used at CHECKOUT. Gives the buyer 5% off
+ *                    (funded by the platform) and pays its owner 7.5%.
+ *
+ * A user's coupon code can be either of two things, and both resolve:
+ *   • their generated 6-char code in `affiliateCodes`
+ *   • their `handle`, if they sell — a vanity URL that doubles as a coupon
  *
  * Two earnings buckets on every user doc, never mixed:
  *   sellingEarnings   — this user's cut as the SELLER.
- *   affiliateEarnings — this user's cut for bringing in a sale (Person A/B),
- *                       never touched by their own direct sales.
+ *   affiliateEarnings — everything earned for bringing in a sale (either
+ *                       lifetime channel, or their coupon), never touched by
+ *                       their own direct sales.
  *
  * The actual split math lives server-side in functions/index.js
- * (processCommissionSplit / resolveCouponCode) — this file only mints/looks up
- * codes and reads back the resulting commissions for the dashboards.
+ * (processCommissionSplit / resolveCouponCode) — including the margin warning
+ * about fully-stacked sales. This file only mints/looks up codes and reads back
+ * the resulting commissions for the dashboards.
  */
 
 import {
@@ -32,18 +40,91 @@ import {
 import { db } from '../config/firebase';
 import { isHandleAvailable } from './handleService';
 
-// Shared scenario labels — used by expert/affiliate/admin dashboards so the
-// same commission doc always reads the same way everywhere.
-export const SCENARIO_LABELS = {
-  1: 'Direct',
-  2: 'Self-referral',
-  3: 'Expert referral',
-  4: 'Own coupon',
-  5: 'Expert coupon',
-  6: 'Affiliate coupon',
-  7: 'Onboarding lifetime',
-  8: 'Dual commission',
+/**
+ * The buyer's discount for applying someone's coupon at checkout, funded
+ * entirely out of the platform's cut. MUST stay in sync with
+ * COUPON_DISCOUNT_RATE in functions/index.js, which is the copy that actually
+ * charges the card — this one only drives what the UI promises.
+ */
+export const COUPON_DISCOUNT_RATE = 0.05;
+
+/** What a coupon takes off a list price, in cents. */
+export function couponDiscountCents(listCents) {
+  return Math.round((listCents || 0) * COUPON_DISCOUNT_RATE);
+}
+
+/**
+ * Can this buyer use this coupon code?
+ *
+ * Mirrors validateCheckoutCoupon() in functions/index.js — that's the
+ * authoritative copy (it decides both the charge and the commission), this one
+ * exists to give an accurate message before the buyer reaches Stripe.
+ *
+ * @returns {Promise<{status: 'empty'|'valid'|'invalid'|'self', ownerId: string|null}>}
+ */
+export async function validateCoupon(code, buyerUid) {
+  const trimmed = (code || '').trim();
+  if (!trimmed) return { status: 'empty', ownerId: null };
+
+  const resolved = await resolveCouponCode(trimmed);
+  if (!resolved) return { status: 'invalid', ownerId: null };
+
+  // Everyone has a coupon code, so without this a buyer could hand themselves
+  // 5% off every purchase forever, straight out of the platform's margin.
+  if (buyerUid && resolved.ownerId === buyerUid) return { status: 'self', ownerId: null };
+
+  return { status: 'valid', ownerId: resolved.ownerId };
+}
+
+/**
+ * The three channels that can pay out on one sale. They STACK — a coupon at
+ * checkout never displaces either lifetime referrer.
+ *
+ * Replaces the old 8-scenario matrix, which enumerated combinations of two
+ * mutually-exclusive slots. With three independent channels the combinations
+ * are just the channels themselves, so a commission doc now records each one's
+ * id and amount directly instead of a scenario number.
+ */
+export const COMMISSION_CHANNELS = {
+  sellerReferrer: {
+    key: 'sellerReferrer',
+    idField: 'sellerReferrerId',
+    amountField: 'sellerReferrerAmount',
+    label: 'Lifetime — seller',
+    blurb: 'You referred the seller, so you earn on every sale they make.',
+  },
+  buyerReferrer: {
+    key: 'buyerReferrer',
+    idField: 'buyerReferrerId',
+    amountField: 'buyerReferrerAmount',
+    label: 'Lifetime — buyer',
+    blurb: 'You referred the buyer, so you earn on everything they purchase.',
+  },
+  couponOwner: {
+    key: 'couponOwner',
+    idField: 'couponOwnerId',
+    amountField: 'couponOwnerAmount',
+    label: 'Coupon used',
+    blurb: 'Someone used your coupon code at checkout.',
+  },
 };
+
+/**
+ * Which channel earned `uid` money on a given commission doc, and how much.
+ * A single person can occupy more than one channel on the same sale (they
+ * referred both parties, say), so this returns every match.
+ */
+export function channelsForUser(commission, uid) {
+  if (!commission || !uid) return [];
+  return Object.values(COMMISSION_CHANNELS)
+    .filter((ch) => commission[ch.idField] === uid && (commission[ch.amountField] || 0) > 0)
+    .map((ch) => ({ ...ch, amount: commission[ch.amountField] || 0 }));
+}
+
+/** Total this user earned from one commission doc, across all channels. */
+export function earnedFromCommission(commission, uid) {
+  return channelsForUser(commission, uid).reduce((sum, ch) => sum + ch.amount, 0);
+}
 
 const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -134,13 +215,20 @@ export async function resolveCouponCode(code) {
   return null;
 }
 
-// ─── Expert-side ────────────────────────────────────────────────────────────
+// ─── Referrals ──────────────────────────────────────────────────────────────
 
-/** Buyers who signed up via this expert's public profile link (lifetime). */
-export async function getExpertReferrals(expertId) {
+/**
+ * Everyone who signed up through this user's referral link or code — the
+ * lifetime commission source, paying on everything they buy AND sell.
+ *
+ * One query where there used to be two (getExpertReferrals /
+ * getOnboardedExperts), because there is now one attribution field instead of
+ * a seller-side and a buyer-side one.
+ */
+export async function getReferredUsers(uid) {
   const q = query(
     collection(db, 'users'),
-    where('referredByExpertId', '==', expertId),
+    where('referredById', '==', uid),
     orderBy('createdAt', 'desc')
   );
   const snap = await getDocs(q);
@@ -158,45 +246,50 @@ export async function getSellerCommissions(sellerId) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-// ─── Affiliate-role earnings (Person A = lifetime onboarding, Person B = one-time coupon) ──
+// ─── Affiliate earnings, by channel ─────────────────────────────────────────
 
-/** Commissions where this user earned the lifetime "onboarded this seller" bonus. */
-export async function getPersonACommissions(uid) {
-  const q = query(
+function commissionsWhere(field, uid) {
+  return getDocs(query(
     collection(db, 'commissions'),
-    where('personAId', '==', uid),
+    where(field, '==', uid),
     orderBy('createdAt', 'desc')
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  )).then((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })));
 }
 
-/** Commissions where this user's coupon (or profile link) brought a one-time sale. */
-export async function getPersonBCommissions(uid) {
-  const q = query(
-    collection(db, 'commissions'),
-    where('personBId', '==', uid),
-    orderBy('createdAt', 'desc')
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+/** Sales made by a seller this user referred (lifetime). */
+export function getSellerReferrerCommissions(uid) {
+  return commissionsWhere('sellerReferrerId', uid);
 }
 
-/** Combined affiliate-role commission history (both Person A and Person B roles), newest first. */
+/** Purchases made by a buyer this user referred (lifetime). */
+export function getBuyerReferrerCommissions(uid) {
+  return commissionsWhere('buyerReferrerId', uid);
+}
+
+/** Sales where this user's coupon code was used at checkout (per sale). */
+export function getCouponCommissions(uid) {
+  return commissionsWhere('couponOwnerId', uid);
+}
+
+/**
+ * Every commission this user earned from, across all three channels, newest
+ * first and de-duplicated.
+ *
+ * The dedupe matters: one person can occupy several channels on the same sale
+ * (they referred both parties, or referred the seller and their coupon was
+ * used), which returns the same doc from more than one query. Summing the raw
+ * concatenation would double-count their earnings — use earnedFromCommission()
+ * on each doc to get what they actually made from it.
+ */
 export async function getAffiliateRoleCommissions(uid) {
-  const [asA, asB] = await Promise.all([getPersonACommissions(uid), getPersonBCommissions(uid)]);
-  return [...asA, ...asB].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-}
-
-/** Experts this affiliate onboarded at signup (lifetime commission source). */
-export async function getOnboardedExperts(affiliateId) {
-  const q = query(
-    collection(db, 'users'),
-    where('onboardedByAffiliateId', '==', affiliateId),
-    orderBy('createdAt', 'desc')
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const [asSellerRef, asBuyerRef, asCoupon] = await Promise.all([
+    getSellerReferrerCommissions(uid),
+    getBuyerReferrerCommissions(uid),
+    getCouponCommissions(uid),
+  ]);
+  const byId = new Map();
+  for (const c of [...asSellerRef, ...asBuyerRef, ...asCoupon]) byId.set(c.id, c);
+  return [...byId.values()].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
 
 // ─── Admin ──────────────────────────────────────────────────────────────────

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, increment } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { CreditCard, CheckCircle, Clock, DollarSign, Download, Send } from 'lucide-react';
-import { SCENARIO_LABELS } from '../../../../services/affiliateService';
 
 const PAYOUT_STATUSES = ['pending', 'processing', 'sent', 'confirmed'];
 const NEXT_STATUS = { pending: 'processing', processing: 'sent', sent: 'confirmed' };
@@ -18,7 +17,7 @@ export function Transactions({ user, adminData, notify }) {
   const [commissions, setCommissions] = useState([]);
   const [payouts, setPayouts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [scenarioFilter, setScenarioFilter] = useState('all');
+  const [channelFilter, setChannelFilter] = useState('all');
   const [updatingPayoutId, setUpdatingPayoutId] = useState(null);
 
   // Full commission audit trail — the single source of truth for every sale
@@ -44,7 +43,17 @@ export function Transactions({ user, adminData, notify }) {
     return () => unsubscribe();
   }, []);
 
-  const filtered = scenarioFilter === 'all' ? commissions : commissions.filter((c) => String(c.scenario) === scenarioFilter);
+  // Filters on which commission CHANNEL paid out, replacing the old scenario
+  // number — with three independent stacking channels there is no single
+  // scenario to filter by, and 'negative' surfaces the sales where the stack
+  // cost more than the platform collected.
+  const filtered = channelFilter === 'all'
+    ? commissions
+    : channelFilter === 'negative'
+      ? commissions.filter((c) => (c.platformAmount || 0) < 0)
+      : channelFilter === 'discounted'
+        ? commissions.filter((c) => (c.discountAmount || 0) > 0)
+        : commissions.filter((c) => (c[`${channelFilter}Amount`] || 0) > 0);
 
   const totalVolume = commissions.reduce((s, c) => s + (c.saleAmount || 0), 0) / 100;
   const totalPlatform = commissions.reduce((s, c) => s + (c.platformAmount || 0), 0) / 100;
@@ -60,16 +69,18 @@ export function Transactions({ user, adminData, notify }) {
   const handleExportCSV = () => {
     if (filtered.length === 0) { notify?.('No transactions to export', 'warn'); return; }
     const rows = [
-      ['Date', 'Booking ID', 'Sale Type', 'Sale Amount', 'Scenario', 'Seller Amount', 'Person A Amount', 'Person B Amount', 'mindGigs Amount', 'Status'],
+      ['Date', 'Booking ID', 'Sale Type', 'List Price', 'Discount', 'Charged', 'Seller', 'Seller Referrer', 'Buyer Referrer', 'Coupon Owner', 'mindGigs', 'Status'],
       ...filtered.map((c) => [
         c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '',
         c.bookingId || '',
         c.saleType || '',
-        `$${((c.saleAmount || 0) / 100).toFixed(2)}`,
-        SCENARIO_LABELS[c.scenario] || c.scenario,
+        `$${(((c.listAmount ?? c.saleAmount) || 0) / 100).toFixed(2)}`,
+        `$${((c.discountAmount || 0) / 100).toFixed(2)}`,
+        `$${(((c.chargedAmount ?? c.saleAmount) || 0) / 100).toFixed(2)}`,
         `$${((c.sellerAmount || 0) / 100).toFixed(2)}`,
-        `$${((c.personAAmount || 0) / 100).toFixed(2)}`,
-        `$${((c.personBAmount || 0) / 100).toFixed(2)}`,
+        `$${((c.sellerReferrerAmount || 0) / 100).toFixed(2)}`,
+        `$${((c.buyerReferrerAmount || 0) / 100).toFixed(2)}`,
+        `$${((c.couponOwnerAmount || 0) / 100).toFixed(2)}`,
         `$${((c.platformAmount || 0) / 100).toFixed(2)}`,
         c.status || '',
       ]),
@@ -142,12 +153,14 @@ export function Transactions({ user, adminData, notify }) {
 
       {/* Filter Bar */}
       <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
-        <select value={scenarioFilter} onChange={(e) => setScenarioFilter(e.target.value)}
+        <select value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)}
           style={{ padding: '9px 14px', border: '1.5px solid rgba(0,0,0,0.08)', borderRadius: '8px', background: '#fff', fontSize: '0.875rem', cursor: 'pointer', color: 'var(--ch)' }}>
-          <option value="all">All Scenarios</option>
-          {Object.entries(SCENARIO_LABELS).map(([num, label]) => (
-            <option key={num} value={num}>{num} — {label}</option>
-          ))}
+          <option value="all">All commissions</option>
+          <option value="sellerReferrer">Paid a seller's referrer</option>
+          <option value="buyerReferrer">Paid a buyer's referrer</option>
+          <option value="couponOwner">Paid a coupon owner</option>
+          <option value="discounted">Discounted (coupon used)</option>
+          <option value="negative">Loss-making (platform negative)</option>
         </select>
         <div style={{ flex: 1 }} />
         <div style={{ display: 'flex', alignItems: 'center', padding: '9px 14px', background: 'rgba(26,184,160,0.06)', borderRadius: '8px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--teal)' }}>
@@ -165,11 +178,12 @@ export function Transactions({ user, adminData, notify }) {
                   <th>Date</th>
                   <th>Booking ID</th>
                   <th>Sale Type</th>
-                  <th>Sale Amount</th>
-                  <th>Scenario</th>
+                  <th>List</th>
+                  <th>Discount</th>
                   <th>Seller</th>
-                  <th>Person A</th>
-                  <th>Person B</th>
+                  <th>Seller Ref</th>
+                  <th>Buyer Ref</th>
+                  <th>Coupon</th>
                   <th>mindGigs</th>
                   <th>Status</th>
                 </tr>
@@ -188,14 +202,15 @@ export function Transactions({ user, adminData, notify }) {
                         {c.saleType || '—'}
                       </span>
                     </td>
-                    <td style={{ fontWeight: 600 }}>${((c.saleAmount || 0) / 100).toFixed(2)}</td>
-                    <td title={SCENARIO_LABELS[c.scenario]} style={{ fontSize: '0.8rem', color: 'var(--sl)' }}>
-                      {c.scenario} — {SCENARIO_LABELS[c.scenario] || 'Unknown'}
-                    </td>
+                    <td style={{ fontWeight: 600 }}>${(((c.listAmount ?? c.saleAmount) || 0) / 100).toFixed(2)}</td>
+                    <td style={{ color: c.discountAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.discountAmount ? 700 : 400 }}>{c.discountAmount ? `−$${(c.discountAmount / 100).toFixed(2)}` : '—'}</td>
                     <td style={{ fontWeight: 700, color: 'var(--gb)' }}>${((c.sellerAmount || 0) / 100).toFixed(2)}</td>
-                    <td style={{ color: c.personAAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.personAAmount ? 700 : 400 }}>{c.personAAmount ? `$${(c.personAAmount / 100).toFixed(2)}` : '—'}</td>
-                    <td style={{ color: c.personBAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.personBAmount ? 700 : 400 }}>{c.personBAmount ? `$${(c.personBAmount / 100).toFixed(2)}` : '—'}</td>
-                    <td style={{ fontWeight: 800, color: 'var(--teal)' }}>${((c.platformAmount || 0) / 100).toFixed(2)}</td>
+                    <td style={{ color: c.sellerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.sellerReferrerAmount ? 700 : 400 }}>{c.sellerReferrerAmount ? `$${(c.sellerReferrerAmount / 100).toFixed(2)}` : '—'}</td>
+                    <td style={{ color: c.buyerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.buyerReferrerAmount ? 700 : 400 }}>{c.buyerReferrerAmount ? `$${(c.buyerReferrerAmount / 100).toFixed(2)}` : '—'}</td>
+                    <td style={{ color: c.couponOwnerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.couponOwnerAmount ? 700 : 400 }}>{c.couponOwnerAmount ? `$${(c.couponOwnerAmount / 100).toFixed(2)}` : '—'}</td>
+                    {/* Red when the stack cost more than was collected — see the
+                        margin warning in functions/index.js. */}
+                    <td style={{ fontWeight: 800, color: (c.platformAmount || 0) < 0 ? '#e84444' : 'var(--teal)' }}>${((c.platformAmount || 0) / 100).toFixed(2)}</td>
                     <td>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: c.status === 'paid' ? 'rgba(26,184,160,0.08)' : 'rgba(255,155,81,0.08)', color: c.status === 'paid' ? 'var(--teal)' : 'var(--gb)' }}>
                         {c.status === 'paid' ? <CheckCircle size={10} /> : <Clock size={10} />} {c.status || 'pending'}
@@ -212,7 +227,7 @@ export function Transactions({ user, adminData, notify }) {
               <CreditCard size={48} color="rgba(0,0,0,0.1)" />
             </div>
             <div style={{ fontFamily: 'var(--fu)', fontWeight: 600 }}>No commissions found</div>
-            <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>Try a different scenario filter, or wait for sales to come in</div>
+            <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>Try a different channel filter, or wait for sales to come in</div>
           </div>
         )}
       </div>

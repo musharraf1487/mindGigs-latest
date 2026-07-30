@@ -79,28 +79,27 @@ export function AuthProvider({ children }) {
 
     const { user } = await createUserWithEmailAndPassword(auth, email, password);
 
-    // Person A — set once, for life, only for a new EXPERT onboarded via a
-    // valid affiliate coupon at signup. `ownerRole === 'affiliate'` is a CODE
-    // TYPE ("generated non-expert coupon"), not the owner's user role — since
-    // the merge those codes belong to client accounts.
-    const onboardedByAffiliateId = (role === 'expert' && resolvedCoupon?.ownerRole === 'affiliate')
-      ? resolvedCoupon.ownerId
-      : null;
-
-    // referredByExpertId — set once, for life, from a coupon that resolved to
-    // an expert's handle, or from the profile-link signup context if no
-    // coupon was entered. The coupon wins if both are present. Never set if
-    // the new user is that expert.
+    // ── Lifetime referral attribution ─────────────────────────────────────────
+    // ONE field, set once, for life, for EVERY signup — expert or client alike.
     //
-    // EXPERT SIGNUPS ONLY. Lifetime attribution is the reward for onboarding a
-    // seller, never for bringing in a buyer — a buyer is not tied to whoever
-    // referred them for the rest of their life. Whoever brings in a buyer
-    // (client or expert alike) earns only when their coupon is used at
-    // checkout, one sale at a time.
-    const resolvedExpertId = resolvedCoupon?.ownerRole === 'expert' ? resolvedCoupon.ownerId : null;
-    const linkExpertId = signupContext.expertId || null;
-    const candidateExpertId = role === 'expert' ? (resolvedExpertId || linkExpertId) : null;
-    const referredByExpertId = (candidateExpertId && candidateExpertId !== user.uid) ? candidateExpertId : null;
+    // This replaces the old pair (`onboardedByAffiliateId` + `referredByExpertId`),
+    // which only ever applied to expert signups and split hairs between "you
+    // onboarded a seller" and "you brought in a buyer". With one account
+    // covering both sides, that distinction stopped meaning anything: whoever
+    // referred you earns 7.5% of everything you buy AND everything you sell,
+    // whichever side you turn out to be on.
+    //
+    // Two ways in, code wins over link if somehow both are present:
+    //   • a referral code typed at signup (a generated code or an expert handle)
+    //   • the profile/referral link they arrived through (signupContext.expertId)
+    //
+    // Never yourself. The coupon CODE is a separate instrument entirely — it
+    // gives a discount at checkout and pays per-transaction; it does not create
+    // attribution unless it was used here, at signup.
+    const referrerFromCode = resolvedCoupon?.ownerId || null;
+    const referrerFromLink = signupContext.expertId || null;
+    const candidateReferrer = referrerFromCode || referrerFromLink;
+    const referredById = (candidateReferrer && candidateReferrer !== user.uid) ? candidateReferrer : null;
 
     // EVERY account gets a referral code minted before the user doc is written,
     // so users.couponCode always points at an existing affiliateCodes doc.
@@ -128,11 +127,11 @@ export function AuthProvider({ children }) {
       name: additionalData.name || '',
       onboardingComplete: role !== 'expert',
       createdAt: new Date().toISOString(),
-      referredByExpertId,
+      referredById,
       couponCode: ownCouponCode,
       affiliateEarnings: 0,
       pendingPayout: 0,
-      ...(isExpert ? { onboardedByAffiliateId, sellingEarnings: 0 } : {}),
+      ...(isExpert ? { sellingEarnings: 0 } : {}),
       ...additionalData,
       // Never persist the raw, unclaimed handle here — claimHandle() below is
       // the only code path allowed to write `handle`, so users.handle can
@@ -229,15 +228,10 @@ export function AuthProvider({ children }) {
         }
       }
 
-      const onboardedByAffiliateId = (expectedRole === 'expert' && resolvedCoupon?.ownerRole === 'affiliate')
-        ? resolvedCoupon.ownerId
-        : null;
-      // Expert signups only — see the matching note in signup(). A buyer is
-      // never tied to a referrer for life; that channel is checkout coupons.
-      const resolvedExpertId = resolvedCoupon?.ownerRole === 'expert' ? resolvedCoupon.ownerId : null;
-      const linkExpertId = signupContext.expertId || null;
-      const candidateExpertId = expectedRole === 'expert' ? (resolvedExpertId || linkExpertId) : null;
-      const referredByExpertId = (candidateExpertId && candidateExpertId !== user.uid) ? candidateExpertId : null;
+      // One lifetime attribution field for every signup — see the long note in
+      // signup() for why the old expert-only pair collapsed into this.
+      const candidateReferrer = resolvedCoupon?.ownerId || signupContext.expertId || null;
+      const referredById = (candidateReferrer && candidateReferrer !== user.uid) ? candidateReferrer : null;
 
       // Minted for every account, expert included — see the matching note in signup().
       const ownCouponCode = await createAffiliateCoupon(user.uid);
@@ -256,11 +250,11 @@ export function AuthProvider({ children }) {
         onboardingComplete: !isExpert,
         createdAt: new Date().toISOString(),
         image: user.photoURL || '',
-        referredByExpertId,
+        referredById,
         couponCode: ownCouponCode,
         affiliateEarnings: 0,
         pendingPayout: 0,
-        ...(isExpert ? { onboardedByAffiliateId, sellingEarnings: 0 } : {}),
+        ...(isExpert ? { sellingEarnings: 0 } : {}),
       };
       await setDoc(docRef, userDoc);
 

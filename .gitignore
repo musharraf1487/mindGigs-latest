@@ -36,3 +36,7 @@ yarn-error.log*
 
 # Misc
 *.local
+
+# Local change notes — working documentation, deliberately not committed
+singleuserchanges.md
+affiliatesystem.md

@@ -18,7 +18,7 @@ import { ProfileMenu } from '../common/ProfileMenu';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
-import { resolveCouponCode } from '../../services/affiliateService';
+import { validateCoupon, couponDiscountCents, COUPON_DISCOUNT_RATE } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
 import { formatOfferPrice } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
@@ -107,6 +107,18 @@ export function OrderSummaryModal({
     ? (item.price ? `${formatOfferPrice(String(item.price).split('/')[0])}/mo` : '$—')
     : formatOfferPrice(item.price);
 
+  // A valid coupon takes 5% off what the buyer pays. Shown as its own line so
+  // the discount is visible before they're sent to Stripe rather than being a
+  // surprise on the payment page. For a subscription it applies to the first
+  // month only — the recurring price stays put (see functions/index.js).
+  const listCents = parsePriceCents(item.price);
+  const discountCents = couponStatus === 'valid' ? couponDiscountCents(listCents) : 0;
+  const totalCents = listCents - discountCents;
+  const fmt = (cents) => `$${(cents / 100).toFixed(2)}`;
+  const totalLabel = discountCents > 0
+    ? `${fmt(totalCents)}${type === 'subscription' ? ' first month' : ''}`
+    : priceLabel;
+
   return (
     <div
       style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
@@ -181,8 +193,9 @@ export function OrderSummaryModal({
               onBlur={onCouponBlur}
             />
             {couponStatus === 'checking' && <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>}
-            {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied</div>}
+            {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied — {Math.round(COUPON_DISCOUNT_RATE * 100)}% off</div>}
             {couponStatus === 'invalid' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code</div>}
+            {couponStatus === 'self' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>That's your own code — you can't use it on your own purchases.</div>}
           </div>
         )}
 
@@ -192,16 +205,35 @@ export function OrderSummaryModal({
             paddingTop: 16,
             marginTop: showCoupon ? 4 : 0,
             marginBottom: 20,
-            display: 'flex',
-            justifyContent: 'space-between',
           }}
         >
-          <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>
-            Total
-          </span>
-          <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
-            {priceLabel}
-          </span>
+          {discountCents > 0 && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ fontSize: '.85rem', color: 'var(--sl)' }}>Subtotal</span>
+                <span style={{ fontSize: '.85rem', color: 'var(--sl)' }}>{fmt(listCents)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                <span style={{ fontSize: '.85rem', color: 'var(--teal)', fontWeight: 600 }}>
+                  Coupon discount ({Math.round(COUPON_DISCOUNT_RATE * 100)}%)
+                </span>
+                <span style={{ fontSize: '.85rem', color: 'var(--teal)', fontWeight: 700 }}>−{fmt(discountCents)}</span>
+              </div>
+            </>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>
+              Total
+            </span>
+            <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
+              {totalLabel}
+            </span>
+          </div>
+          {discountCents > 0 && type === 'subscription' && (
+            <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6, textAlign: 'right' }}>
+              Then {priceLabel} — the discount applies to your first month.
+            </div>
+          )}
         </div>
 
         <button
@@ -301,20 +333,22 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // Coupon entry lives on the modal itself (like BookingFlow's checkout step),
   // not on the card — one active field at a time, reset whenever a new
   // purchase is opened.
-  // Opens pre-filled with a referral code if the buyer arrived via someone's
-  // link (?ref=CODE). Buyers aren't attributed for life at signup, so checkout
-  // is the only place their referrer gets paid — it can't depend on them
-  // having memorised a 6-char code. Editable and clearable as always.
+  // Opens pre-filled with a code if the buyer arrived via someone's link
+  // (?ref=CODE), so they don't have to have memorised a 6-char string.
+  // Editable and clearable as always.
+  //
+  // Note this is the COUPON instrument — it discounts this purchase and pays
+  // its owner. Lifetime attribution is a separate thing, set at signup from
+  // users.referredById, and it pays here regardless of what's typed below.
   const [couponCode, setCouponCode] = useState(() => getStoredReferralCode() || '');
-  const [couponStatus, setCouponStatus] = useState(null); // null | 'checking' | 'valid' | 'invalid'
+  const [couponStatus, setCouponStatus] = useState(null); // null | 'checking' | 'valid' | 'invalid' | 'self'
 
   const handleCouponBlur = async () => {
-    const trimmed = couponCode.trim();
-    if (!trimmed) { setCouponStatus(null); return; }
+    if (!couponCode.trim()) { setCouponStatus(null); return; }
     setCouponStatus('checking');
     try {
-      const resolved = await resolveCouponCode(trimmed);
-      setCouponStatus(resolved ? 'valid' : 'invalid');
+      const { status } = await validateCoupon(couponCode, currentUser?.uid);
+      setCouponStatus(status === 'empty' ? null : status);
     } catch {
       setCouponStatus(null);
     }
@@ -429,6 +463,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
     if (!pendingPurchase) return;
     if (couponStatus === 'invalid') {
       notify('That coupon code is invalid — fix it or clear it before continuing.', 'warn');
+      return;
+    }
+    if (couponStatus === 'self') {
+      notify("That's your own coupon code — clear it to continue.", 'warn');
       return;
     }
     const { type, item } = pendingPurchase;

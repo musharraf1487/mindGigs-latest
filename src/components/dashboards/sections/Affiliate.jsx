@@ -5,11 +5,12 @@ import { usePlatformConfig } from '../../../context/PlatformConfigContext';
 import { db } from '../../../config/firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import {
-  getPersonACommissions,
-  getPersonBCommissions,
-  getOnboardedExperts,
-  getExpertReferrals,
-  SCENARIO_LABELS,
+  getSellerReferrerCommissions,
+  getBuyerReferrerCommissions,
+  getCouponCommissions,
+  getReferredUsers,
+  earnedFromCommission,
+  channelsForUser,
 } from '../../../services/affiliateService';
 import { buildReferralLink, buildProfileReferralLink } from '../../../services/referralService';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
@@ -23,17 +24,22 @@ import { AffiliateProgramDisabled } from './AffiliateProgramGate';
  * seeing a different affiliate screen depending on which hat they were wearing
  * was the main thing the single-login merge had to kill.
  *
- * Every user has a generated `couponCode`. A user who also sells has a `handle`
- * that works as a second, memorable coupon — both are shown, both resolve
- * (see resolveCouponCode), and neither disappears when they switch modes.
+ * TWO INSTRUMENTS, and the UI has to keep them visibly distinct or nobody will
+ * understand what they're sharing:
  *
- * Reads affiliate-role money only: Person A (lifetime, from experts they
- * onboarded at signup) and Person B (one-time, from their code at checkout).
- * `sellingEarnings` — their 70% as the seller — is a different bucket entirely
- * and lives on the Earnings section; the two are never summed here.
+ *   REFERRAL LINK  — used at SIGNUP. Whoever joins through it is tied to you
+ *                    for life; you earn 7.5% of everything they buy or sell.
+ *   COUPON CODE    — used at CHECKOUT. Gives the buyer 5% off and pays you
+ *                    7.5% of the full pre-discount price, every time.
+ *
+ * Reads affiliate-channel money only — all three channels (seller's referrer,
+ * buyer's referrer, coupon owner). `sellingEarnings`, the user's own 70% as a
+ * seller, is a different bucket entirely and lives on the Earnings section; the
+ * two are never summed here.
  */
 
 const MIN_PAYOUT = 50;
+const DISCOUNT_PCT = 5;
 
 /* ── Small shared bits ── */
 
@@ -154,10 +160,13 @@ export function Affiliate({ user, notify }) {
   const { currentUser, isExpert } = useAuth();
   const { features } = usePlatformConfig();
 
-  const [lifetime, setLifetime] = useState([]);   // Person A — from onboarded experts
-  const [oneTime, setOneTime] = useState([]);     // Person B — from coupon at checkout
-  const [onboardedExperts, setOnboardedExperts] = useState([]);
-  const [profileSignups, setProfileSignups] = useState([]);
+  // One list per channel. They overlap — the same sale can appear in more than
+  // one when this user occupies several roles on it — so anything summed across
+  // them goes through the de-duplicated `history` below, never a raw concat.
+  const [fromSellers, setFromSellers] = useState([]);   // people I referred, selling
+  const [fromBuyers, setFromBuyers] = useState([]);     // people I referred, buying
+  const [fromCoupon, setFromCoupon] = useState([]);     // my code used at checkout
+  const [referredUsers, setReferredUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showInvite, setShowInvite] = useState(false);
   const [payoutRequested, setPayoutRequested] = useState(false);
@@ -169,36 +178,36 @@ export function Affiliate({ user, notify }) {
     if (!uid) { setLoading(false); return; }
     let cancelled = false;
 
-    // getExpertReferrals is seller-only — buyers who signed up through this
-    // user's PROFILE link, which only exists once they have a public profile.
-    // Skipped entirely for a buyer-only account so we don't fire a query that
-    // can only ever come back empty.
     Promise.all([
-      getPersonACommissions(uid),
-      getPersonBCommissions(uid),
-      getOnboardedExperts(uid),
-      isExpert ? getExpertReferrals(uid) : Promise.resolve([]),
+      getSellerReferrerCommissions(uid),
+      getBuyerReferrerCommissions(uid),
+      getCouponCommissions(uid),
+      getReferredUsers(uid),
     ])
-      .then(([a, b, onboarded, signups]) => {
+      .then(([sellers, buyers, coupon, referred]) => {
         if (cancelled) return;
-        setLifetime(a);
-        setOneTime(b);
-        setOnboardedExperts(onboarded);
-        setProfileSignups(signups);
+        setFromSellers(sellers);
+        setFromBuyers(buyers);
+        setFromCoupon(coupon);
+        setReferredUsers(referred);
       })
       .catch(console.error)
       .finally(() => { if (!cancelled) setLoading(false); });
 
     return () => { cancelled = true; };
-  }, [uid, isExpert]);
+  }, [uid]);
 
   const couponCode = user?.couponCode || null;
   const handle = isExpert ? (user?.handle || null) : null;
   const referralLink = buildReferralLink(couponCode);
   const profileLink = handle ? buildProfileReferralLink(handle) : null;
 
-  const lifetimeTotal = lifetime.reduce((s, c) => s + (c.personAAmount || 0), 0) / 100;
-  const oneTimeTotal = oneTime.reduce((s, c) => s + (c.personBAmount || 0), 0) / 100;
+  // Per-channel totals, each summing only its own channel's field, so a sale
+  // that paid this user twice contributes correctly to both.
+  const sellerRefTotal = fromSellers.reduce((s, c) => s + (c.sellerReferrerAmount || 0), 0) / 100;
+  const buyerRefTotal = fromBuyers.reduce((s, c) => s + (c.buyerReferrerAmount || 0), 0) / 100;
+  const couponTotal = fromCoupon.reduce((s, c) => s + (c.couponOwnerAmount || 0), 0) / 100;
+
   // Authoritative totals live on the user doc (kept in sync server-side by
   // processCommissionSplit). The commission lists above are only ever used for
   // the breakdown tables, never to derive these.
@@ -206,18 +215,21 @@ export function Affiliate({ user, notify }) {
   const pending = (user?.pendingPayout || 0) / 100;
   const withdrawn = Math.max(0, total - pending);
 
-  // Per-expert lifetime commission earned — only Person A entries count toward
-  // "what this expert has earned you".
-  const earningsByExpert = lifetime.reduce((acc, c) => {
-    if (!c.sellerId) return acc;
-    acc[c.sellerId] = (acc[c.sellerId] || 0) + (c.personAAmount || 0);
-    return acc;
-  }, {});
+  // What each person this user referred has earned them, across BOTH lifetime
+  // channels — their sales and their purchases both count toward "what this
+  // person is worth to you".
+  const earningsByReferee = {};
+  for (const c of fromSellers) {
+    if (c.sellerId) earningsByReferee[c.sellerId] = (earningsByReferee[c.sellerId] || 0) + (c.sellerReferrerAmount || 0);
+  }
+  for (const c of fromBuyers) {
+    if (c.buyerId) earningsByReferee[c.buyerId] = (earningsByReferee[c.buyerId] || 0) + (c.buyerReferrerAmount || 0);
+  }
 
-  // Buyers who redeemed this code at checkout. Each redemption is a one-time
-  // commission (the buyer isn't attached to the referrer the way an onboarded
-  // expert is), so the same person shows up once per purchase — collapsed here
-  // into one row each, with their redemption count and running total.
+  // Buyers who used this user's coupon at checkout. A coupon pays per sale (it
+  // creates no attachment the way a referral link does), so the same person
+  // appears once per purchase — collapsed here into one row each, with their
+  // redemption count and running total.
   //
   // buyerId/buyerName are denormalized onto the commission doc by
   // processCommissionSplit: a referrer can read the commission but not the
@@ -225,8 +237,8 @@ export function Affiliate({ user, notify }) {
   // Commissions written before that field existed have no buyerId — they still
   // count toward the total but group under a single "Unattributed" row rather
   // than silently disappearing.
-  const buyers = Object.values(
-    oneTime.reduce((acc, c) => {
+  const couponBuyers = Object.values(
+    fromCoupon.reduce((acc, c) => {
       const key = c.buyerId || '__unattributed__';
       if (!acc[key]) {
         acc[key] = {
@@ -239,7 +251,7 @@ export function Affiliate({ user, notify }) {
         };
       }
       acc[key].count += 1;
-      acc[key].earned += c.personBAmount || 0;
+      acc[key].earned += c.couponOwnerAmount || 0;
       if (c.createdAt && (!acc[key].lastAt || new Date(c.createdAt) > new Date(acc[key].lastAt))) {
         acc[key].lastAt = c.createdAt;
       }
@@ -247,10 +259,20 @@ export function Affiliate({ user, notify }) {
     }, {})
   ).sort((a, b) => b.earned - a.earned);
 
-  const history = [
-    ...lifetime.map((c) => ({ ...c, kind: 'Lifetime', amount: c.personAAmount })),
-    ...oneTime.map((c) => ({ ...c, kind: 'One-time', amount: c.personBAmount })),
-  ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  // De-duplicated: one row per SALE, showing every channel that paid on it and
+  // the user's combined take. Concatenating the three lists would show the same
+  // sale two or three times and imply they earned it more than once.
+  const history = (() => {
+    const byId = new Map();
+    for (const c of [...fromSellers, ...fromBuyers, ...fromCoupon]) byId.set(c.id, c);
+    return [...byId.values()]
+      .map((c) => ({
+        ...c,
+        channels: channelsForUser(c, uid),
+        amount: earnedFromCommission(c, uid),
+      }))
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  })();
 
   const copy = (value, label) => {
     if (!value) { notify?.('Your referral code has not been assigned yet.', 'warn'); return; }
@@ -288,74 +310,96 @@ export function Affiliate({ user, notify }) {
     <div>
       {showInvite && <InviteModal onClose={() => setShowInvite(false)} notify={notify} couponCode={couponCode} />}
 
-      <div style={{ marginBottom: 28 }}>
+      <div style={{ marginBottom: 24 }}>
         <h2 style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>Affiliate & Referrals</h2>
         <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>
           One referral identity for your whole account — it works the same whether you're buying or selling.
-          Earn <strong>7.5% lifetime</strong> on every sale an expert you onboarded ever makes,
-          plus <strong>7.5% one-time</strong> whenever your code is used at checkout.
         </p>
       </div>
 
-      {/* Codes — the one thing every visit to this tab is really for */}
-      <div style={{
-        marginBottom: 24, padding: '20px 24px', borderRadius: 12,
-        background: 'linear-gradient(135deg, rgba(26,184,160,0.06), rgba(84,119,146,0.04))',
-        border: '1.5px solid rgba(26,184,160,0.14)',
-      }}>
-        <CopyRow
-          label="Your Referral Code"
-          value={couponCode}
-          placeholder="Not assigned yet"
-          hint="Share it with experts to onboard them (7.5% lifetime), or with buyers at checkout (7.5% one-time)."
-          onCopy={() => copy(couponCode, 'Referral code')}
-        />
-
-        <div style={{ marginTop: 18, paddingTop: 18, borderTop: '1px solid rgba(0,0,0,0.06)' }}>
+      {/* The two instruments, side by side. Keeping them visually separate is
+          the point: people conflate "my link" and "my code" constantly, and
+          they do completely different things. */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 24 }}>
+        {/* ── Referral link — identity, used at signup ── */}
+        <div style={{
+          padding: '20px 22px', borderRadius: 12,
+          background: 'linear-gradient(135deg, rgba(26,184,160,0.07), rgba(84,119,146,0.04))',
+          border: '1.5px solid rgba(26,184,160,0.18)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <LinkIcon size={16} color="var(--teal)" />
+            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Referral Link</span>
+          </div>
+          <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
+            Share it to bring people in. Anyone who <strong>signs up</strong> through it is yours for life —
+            you earn <strong>7.5% of everything they buy or sell</strong>, forever.
+          </p>
           <CopyRow
-            label="Your Referral Link"
+            label="Your Link"
             value={referralLink}
             placeholder="Not assigned yet"
             mono={false}
-            buttonLabel="Copy Link"
+            buttonLabel="Copy"
             icon={<LinkIcon size={15} />}
-            hint="Anyone who signs up after following this link gets your code filled in for them — nothing to type or remember."
+            hint="Their signup form fills in automatically — nothing to type or remember."
             onCopy={() => copy(referralLink, 'Referral link')}
           />
-        </div>
-
-        {/* Seller-only: the handle is a second, memorable coupon and the
-            profile link doubles as a referral link. Shown only when there's a
-            public profile for it to point at. */}
-        {isExpert && (
-          <div style={{ marginTop: 18, paddingTop: 18, borderTop: '1px solid rgba(0,0,0,0.06)' }}>
-            <CopyRow
-              label="Your Username (also works as a coupon)"
-              value={handle}
-              placeholder="Set a username in Settings to get a second code"
-              hint="Buyers can type your username at checkout on any expert's page — it earns you the same 7.5% one-time."
-              onCopy={() => copy(handle, 'Coupon code')}
-            />
+          {isExpert && profileLink && (
             <div style={{ marginTop: 14 }}>
               <CopyRow
-                label="Your Profile Link"
+                label="Your Profile Link (does the same thing)"
                 value={profileLink}
-                placeholder="Set a username to get your profile link"
                 mono={false}
-                buttonLabel="Copy Link"
+                buttonLabel="Copy"
                 icon={<LinkIcon size={15} />}
-                hint="Opens your public profile and fills your code into their signup form automatically."
+                hint="Opens your public profile and still attributes anyone who signs up from it."
                 onCopy={() => copy(profileLink, 'Profile link')}
               />
             </div>
+          )}
+        </div>
+
+        {/* ── Coupon code — a discount, used at checkout ── */}
+        <div style={{
+          padding: '20px 22px', borderRadius: 12,
+          background: 'linear-gradient(135deg, rgba(255,155,81,0.07), rgba(255,178,122,0.04))',
+          border: '1.5px solid rgba(255,155,81,0.2)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <Copy size={16} color="var(--gl)" />
+            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Coupon Code</span>
           </div>
-        )}
+          <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
+            Share it for people to use <strong>at checkout</strong>. They get <strong>{DISCOUNT_PCT}% off</strong> and
+            you earn <strong>7.5%</strong> of the full price — every time, no signup needed.
+          </p>
+          <CopyRow
+            label="Your Code"
+            value={couponCode}
+            placeholder="Not assigned yet"
+            hint={`Works on any expert's session, product or subscription. You can't use it on your own purchases.`}
+            onCopy={() => copy(couponCode, 'Coupon code')}
+          />
+          {isExpert && (
+            <div style={{ marginTop: 14 }}>
+              <CopyRow
+                label="Your Username (works as a coupon too)"
+                value={handle}
+                placeholder="Set a username in Settings"
+                hint="Easier to remember than the six-character code, and pays exactly the same."
+                onCopy={() => copy(handle, 'Coupon code')}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Earnings split */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16, marginBottom: 16 }}>
-        <StatCard label="Lifetime Earnings" val={`$${lifetimeTotal.toFixed(2)}`} sub="From experts you onboarded at signup" color="var(--gb)" />
-        <StatCard label="One-Time Coupon Earnings" val={`$${oneTimeTotal.toFixed(2)}`} sub="From your code used at checkout" color="var(--gl)" />
+      {/* Earnings by channel */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 16 }}>
+        <StatCard label="From Their Sales" val={`$${sellerRefTotal.toFixed(2)}`} sub="People you referred, selling" color="var(--gb)" />
+        <StatCard label="From Their Purchases" val={`$${buyerRefTotal.toFixed(2)}`} sub="People you referred, buying" color="var(--teal)" />
+        <StatCard label="From Your Coupon" val={`$${couponTotal.toFixed(2)}`} sub="Your code used at checkout" color="var(--gl)" />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
@@ -407,40 +451,49 @@ export function Affiliate({ user, notify }) {
         </button>
       </div>
 
-      {/* Experts onboarded — lifetime source */}
+      {/* People referred — the lifetime source, both directions */}
       <div className="table-wrap">
         <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>
-              Experts Onboarded <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}>({onboardedExperts.length})</span>
+              People You Referred <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}>({referredUsers.length})</span>
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>
-              Experts who joined with your code — 7.5% of every sale they ever make, for life
+              Joined through your link — you earn 7.5% of everything they buy or sell, for life
             </div>
           </div>
           <button onClick={() => setShowInvite(true)}
             style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 18px', background: 'var(--teal)', color: '#fff', borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.82rem', cursor: 'pointer', flexShrink: 0 }}>
-            <Plus size={14} /> Invite an Expert
+            <Plus size={14} /> Invite Someone
           </button>
         </div>
-        {onboardedExperts.length > 0 ? (
+        {referredUsers.length > 0 ? (
           <table className="table">
             <thead>
-              <tr><th>Expert</th><th>Joined</th><th>Lifetime Earnings</th></tr>
+              <tr><th>Person</th><th>Joined As</th><th>Joined</th><th>Earned You</th></tr>
             </thead>
             <tbody>
-              {onboardedExperts.map((r) => (
+              {referredUsers.map((r) => (
                 <tr key={r.id}>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                         <User size={14} color="var(--teal)" />
                       </div>
-                      <span style={{ fontWeight: 600, color: 'var(--ch)' }}>{r.name || r.email || 'Expert'}</span>
+                      <span style={{ fontWeight: 600, color: 'var(--ch)' }}>{r.name || r.email || 'Referred user'}</span>
                     </div>
                   </td>
+                  <td>
+                    <span style={{
+                      padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600,
+                      background: r.isExpert ? 'rgba(255,155,81,0.1)' : 'rgba(26,184,160,0.1)',
+                      color: r.isExpert ? 'var(--gl)' : 'var(--teal)',
+                    }}>
+                      {r.isExpert ? 'Expert' : 'Client'}
+                    </span>
+                  </td>
                   <td style={{ color: 'var(--mu)' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>${((earningsByExpert[r.id] || 0) / 100).toFixed(2)}</td>
+                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>${((earningsByReferee[r.id] || 0) / 100).toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
@@ -449,29 +502,29 @@ export function Affiliate({ user, notify }) {
           <EmptyState
             icon={<Users size={22} color="var(--teal)" />}
             tint="rgba(26,184,160,0.08)"
-            title="No experts onboarded yet"
-            body="Share your referral code with an expert signing up to start earning."
+            title="Nobody referred yet"
+            body="Share your referral link — whoever signs up through it earns you 7.5% for life."
           />
         )}
       </div>
 
-      {/* Buyers who redeemed the code at checkout — one-time commissions */}
+      {/* Buyers who used the coupon at checkout — per-sale commissions */}
       <div className="table-wrap" style={{ marginTop: 20 }}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
           <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>
-            Referred Buyers <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}>({buyers.length})</span>
+            Coupon Redemptions <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}>({couponBuyers.length})</span>
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>
-            Buyers who entered your code at checkout — 7.5% one-time on each purchase
+            Buyers who entered your code at checkout — they saved {DISCOUNT_PCT}%, you earned 7.5% of the full price
           </div>
         </div>
-        {buyers.length > 0 ? (
+        {couponBuyers.length > 0 ? (
           <table className="table">
             <thead>
               <tr><th>Buyer</th><th>Purchases</th><th>Last Purchase</th><th>You Earned</th></tr>
             </thead>
             <tbody>
-              {buyers.map((b) => (
+              {couponBuyers.map((b) => (
                 <tr key={b.key}>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -498,31 +551,6 @@ export function Affiliate({ user, notify }) {
         )}
       </div>
 
-      {/* Seller-only: people who signed up through the public profile link. */}
-      {isExpert && profileSignups.length > 0 && (
-        <div className="table-wrap" style={{ marginTop: 20 }}>
-          <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-            <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>
-              Signed Up Via Your Profile <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}>({profileSignups.length})</span>
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>
-              Experts who joined from your profile link — attributed to you for life
-            </div>
-          </div>
-          <table className="table">
-            <thead><tr><th>User</th><th>Joined</th></tr></thead>
-            <tbody>
-              {profileSignups.slice(0, 20).map((r) => (
-                <tr key={r.id}>
-                  <td style={{ fontWeight: 600, color: 'var(--ch)' }}>{r.name || r.email || 'Referred user'}</td>
-                  <td style={{ color: 'var(--mu)' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
       {/* Commission history */}
       <div className="table-wrap" style={{ marginTop: 20 }}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
@@ -531,17 +559,31 @@ export function Affiliate({ user, notify }) {
         {history.length > 0 ? (
           <table className="table">
             <thead>
-              <tr><th>Date</th><th>Scenario</th><th>Type</th><th>Amount</th><th>Status</th></tr>
+              <tr><th>Date</th><th>Sale</th><th>Why You Earned</th><th>Amount</th><th>Status</th></tr>
             </thead>
             <tbody>
-              {history.slice(0, 20).map((c, i) => (
-                <tr key={`${c.id}-${c.kind}-${i}`}>
+              {/* One row per SALE, not per channel — a sale that paid this user
+                  through two channels shows both badges and one combined
+                  amount, rather than appearing twice. */}
+              {history.slice(0, 20).map((c) => (
+                <tr key={c.id}>
                   <td style={{ fontWeight: 500 }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
-                  <td style={{ color: 'var(--sl)' }}>{SCENARIO_LABELS[c.scenario] || `Scenario ${c.scenario}`}</td>
+                  <td style={{ color: 'var(--sl)', textTransform: 'capitalize' }}>
+                    {c.saleType || 'sale'}
+                    {c.listAmount ? <span style={{ color: 'var(--mu)' }}> · ${((c.listAmount) / 100).toFixed(2)}</span> : null}
+                  </td>
                   <td>
-                    <span style={{ padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600, background: c.kind === 'Lifetime' ? 'rgba(84,119,146,0.1)' : 'rgba(255,155,81,0.1)', color: c.kind === 'Lifetime' ? 'var(--gb)' : 'var(--gl)' }}>
-                      {c.kind}
-                    </span>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      {(c.channels || []).map((ch) => (
+                        <span key={ch.key} title={ch.blurb} style={{
+                          padding: '3px 10px', borderRadius: 100, fontSize: '0.7rem', fontWeight: 600,
+                          background: ch.key === 'couponOwner' ? 'rgba(255,155,81,0.1)' : 'rgba(84,119,146,0.1)',
+                          color: ch.key === 'couponOwner' ? 'var(--gl)' : 'var(--gb)',
+                        }}>
+                          {ch.label}
+                        </span>
+                      ))}
+                    </div>
                   </td>
                   <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+${((c.amount || 0) / 100).toFixed(2)}</td>
                   <td>
@@ -571,10 +613,11 @@ export function Affiliate({ user, notify }) {
       }}>
         <div style={{ marginTop: 2 }}><Lightbulb size={16} color="var(--teal)" /></div>
         <div>
-          <strong style={{ color: 'var(--teal)' }}>Pro Tip:</strong> your code{' '}
-          <strong style={{ fontFamily: 'monospace' }}>{couponCode || '—'}</strong> pays two different ways.
-          Given to an <em>expert</em> at signup it ties them to you for life. Given to a <em>buyer</em> it pays
-          once per purchase. Both work no matter which mode you're in.
+          <strong style={{ color: 'var(--teal)' }}>Which one to share?</strong> Send the <em>link</em> to
+          someone who hasn't joined yet — it ties them to you permanently, and pays on everything
+          they do from then on. Send the <em>code</em> to someone about to check out — it saves
+          them {DISCOUNT_PCT}% right now and still pays you. They stack, so someone you referred who
+          also uses your code at checkout earns you twice on the same sale.
         </div>
       </div>
     </div>

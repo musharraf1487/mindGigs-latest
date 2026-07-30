@@ -1,32 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
-import { SCENARIO_LABELS } from '../../../../services/affiliateService';
-
 export function Analytics({ user, adminData }) {
   const bars = adminData?.chartBars || [];
   const months = ['Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb'];
 
-  // Platform earnings by scenario — which channel makes mindGigs the most money.
-  const [scenarioBreakdown, setScenarioBreakdown] = useState([]);
+  // What the commission channels actually cost, and how often a sale ends up
+  // unprofitable. The old version grouped platform earnings by scenario number;
+  // with three independent stacking channels there is no scenario, and the
+  // number that actually matters is how much each channel pays out — plus the
+  // count of sales where the stack pushed the platform's margin negative.
+  const [channelCost, setChannelCost] = useState([]);
+  const [marginStats, setMarginStats] = useState({ total: 0, negative: 0, platform: 0, discount: 0 });
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, 'commissions'), (snap) => {
-      const sums = {};
+      const sums = { sellerReferrer: 0, buyerReferrer: 0, couponOwner: 0 };
+      let total = 0, negative = 0, platform = 0, discount = 0;
       snap.docs.forEach((d) => {
         const c = d.data();
-        sums[c.scenario] = (sums[c.scenario] || 0) + (c.platformAmount || 0);
+        sums.sellerReferrer += c.sellerReferrerAmount || 0;
+        sums.buyerReferrer += c.buyerReferrerAmount || 0;
+        sums.couponOwner += c.couponOwnerAmount || 0;
+        platform += c.platformAmount || 0;
+        discount += c.discountAmount || 0;
+        total += 1;
+        if ((c.platformAmount || 0) < 0) negative += 1;
       });
-      const total = Object.values(sums).reduce((s, v) => s + v, 0);
-      const rows = Object.entries(sums)
-        .map(([scenario, amount]) => ({
-          scenario: Number(scenario),
-          label: SCENARIO_LABELS[scenario] || `Scenario ${scenario}`,
-          amount: amount / 100,
-          pct: total > 0 ? (amount / total) * 100 : 0,
-        }))
-        .sort((a, b) => b.amount - a.amount);
-      setScenarioBreakdown(rows);
-    }, (err) => console.error('Scenario breakdown listener error:', err));
+      const paid = sums.sellerReferrer + sums.buyerReferrer + sums.couponOwner;
+      setChannelCost([
+        { key: 'sellerReferrer', label: 'Lifetime — referred seller sold', amount: sums.sellerReferrer / 100, pct: paid > 0 ? (sums.sellerReferrer / paid) * 100 : 0 },
+        { key: 'buyerReferrer', label: 'Lifetime — referred buyer bought', amount: sums.buyerReferrer / 100, pct: paid > 0 ? (sums.buyerReferrer / paid) * 100 : 0 },
+        { key: 'couponOwner', label: 'Coupon used at checkout', amount: sums.couponOwner / 100, pct: paid > 0 ? (sums.couponOwner / paid) * 100 : 0 },
+      ].sort((a, b) => b.amount - a.amount));
+      setMarginStats({ total, negative, platform: platform / 100, discount: discount / 100 });
+    }, (err) => console.error('Channel breakdown listener error:', err));
     return () => unsubscribe();
   }, []);
 
@@ -163,16 +170,56 @@ export function Analytics({ user, adminData }) {
         </div>
       </div>
 
-      {/* Platform earnings by scenario — which channel makes mindGigs the most money */}
+      {/* Margin health — the number to watch. Commission channels stack with no
+          floor, so a sale carrying both lifetime referrers AND a coupon leaves
+          the platform ~2.5% gross, which is less than Stripe's cut. This panel
+          exists to show how often that actually happens. */}
       <div className="stat-card" style={{ marginBottom: '24px' }}>
         <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)', marginBottom: '4px' }}>
-          Platform Earnings by Scenario
+          Margin Health
         </div>
-        <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginBottom: '18px' }}>Live from the commissions collection</div>
-        {scenarioBreakdown.length > 0 ? scenarioBreakdown.map((s) => (
-          <div key={s.scenario} style={{ marginBottom: '14px' }}>
+        <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginBottom: '18px' }}>
+          Live from the commissions collection
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 14, marginBottom: 20 }}>
+          <div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Platform Earnings</div>
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.2rem', color: marginStats.platform < 0 ? '#e84444' : 'var(--teal)' }}>
+              ${marginStats.platform.toFixed(2)}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Discounts Given</div>
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.2rem', color: 'var(--gl)' }}>
+              ${marginStats.discount.toFixed(2)}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Loss-Making Sales</div>
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.2rem', color: marginStats.negative > 0 ? '#e84444' : 'var(--gd)' }}>
+              {marginStats.negative}
+              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--mu)' }}> / {marginStats.total}</span>
+            </div>
+          </div>
+        </div>
+
+        {marginStats.negative > 0 && (
+          <div style={{
+            marginBottom: 18, padding: '10px 14px', borderRadius: 8,
+            background: 'rgba(232,68,68,0.06)', border: '1px solid rgba(232,68,68,0.18)',
+            fontSize: '0.78rem', color: 'var(--sl)',
+          }}>
+            <strong style={{ color: '#e84444' }}>{marginStats.negative}</strong> sale
+            {marginStats.negative === 1 ? '' : 's'} paid out more than the platform collected —
+            both lifetime referrers plus a coupon on the same sale. Consider a payout floor if this grows.
+          </div>
+        )}
+
+        <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 12 }}>Affiliate cost by channel</div>
+        {channelCost.some((c) => c.amount > 0) ? channelCost.map((s) => (
+          <div key={s.key} style={{ marginBottom: '14px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <span style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--sl)' }}>{s.scenario} — {s.label}</span>
+              <span style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--sl)' }}>{s.label}</span>
               <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--teal)' }}>${s.amount.toFixed(2)} ({s.pct.toFixed(1)}%)</span>
             </div>
             <div style={{ height: '8px', background: 'var(--gmt)', borderRadius: '100px', overflow: 'hidden' }}>

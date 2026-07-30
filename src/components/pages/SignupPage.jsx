@@ -209,36 +209,32 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
     return () => clearTimeout(t);
   }, [couponCode, fromLink]);
 
-  // Clients are handed a referral code at account creation. Surface it right
-  // away so the earning side of the account isn't something they only discover
-  // by wandering into the Referrals tab.
+  // Every account is handed a referral code at creation. Surface it right away
+  // so the earning side isn't something they only discover by wandering into
+  // the Affiliate tab.
   const announceReferralCode = (userDoc) => {
     if (!userDoc?.couponCode) return;
-    notify(`Your referral code: ${userDoc.couponCode} — share it to earn 7.5% commission on every expert you bring to mindGigs.`, 'success');
+    notify(`Your referral code: ${userDoc.couponCode} — share it to earn 7.5% of everything the people you refer buy or sell.`, 'success');
   };
 
-  // Only an expert signup consumes a referral code — it's what sets the
-  // lifetime onboarding link. Sending one on a buyer signup would achieve
-  // nothing and could fail the whole signup on a stale code, since signup()
-  // rejects a coupon it can't resolve.
-  const signupCoupon = () => (role === 'expert' ? couponCode.trim() || null : null);
+  // EVERY signup now consumes a referral code, not just experts. The code
+  // entered here is what sets lifetime attribution (users.referredById), and
+  // that attribution pays whether the new account ends up buying or selling —
+  // so a buyer signing up through someone's link matters exactly as much as an
+  // expert does.
+  const signupCoupon = () => couponCode.trim() || null;
 
-  // Expert: attribution is now permanent on the user doc, so drop the stored
-  // code — otherwise a later account in the same browser gets credited again.
-  // Buyer: keep it. Checkout is the only place their referral can pay out, and
-  // it stays valid for the rest of its 30-day window.
-  const consumeReferral = () => {
-    if (role === 'expert') clearStoredReferralCode();
-  };
+  // Attribution is permanent on the user doc once signup succeeds, so drop the
+  // stored code — otherwise a later account created in the same browser gets
+  // credited to the same referrer all over again.
+  const consumeReferral = () => clearStoredReferralCode();
 
   const handleSignup = async () => {
     if (!agreed) return notify('Please agree to terms first.', 'warn');
     if (!name || !email || !pass) return notify('Please fill all fields', 'warn');
     if (cfg.showHandle && !username) return notify('Please enter a username', 'warn');
-    // Same reasoning as the submit button: only an expert signup consumes the
-    // code, so only an expert signup can be held up by it.
-    if (role === 'expert' && couponStatus === 'invalid') return notify('That coupon code is invalid — fix it or clear it before continuing.', 'warn');
-    if (role === 'expert' && couponStatus === 'checking') return notify('Still checking your coupon code — one moment.', 'warn');
+    if (couponStatus === 'invalid') return notify('That referral code is invalid — fix it or clear it before continuing.', 'warn');
+    if (couponStatus === 'checking') return notify('Still checking your referral code — one moment.', 'warn');
 
     setLoading(true);
     try {
@@ -414,12 +410,10 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
         />
       </div>
 
-      {/* Expert signups only. A referral code entered by a BUYER changes
-          nothing at signup — buyers aren't attributed for life — so showing
-          them a field that silently does nothing would be a lie. Their
-          referral rides along to checkout instead, where it does pay out;
-          the banner below tells them so. */}
-      {role === 'expert' ? (
+      {/* Shown on EVERY signup now. A referral code entered here sets lifetime
+          attribution regardless of which side the account starts on — whoever
+          referred you earns 7.5% of everything you go on to buy or sell. It
+          used to be expert-only, back when buyers weren't attributed at all. */}
       <div className="field">
         <label className="label">Have a Referral Code? (Optional)</label>
         <input
@@ -444,19 +438,6 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
         {couponStatus === 'valid' && !fromLink && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied</div>}
         {couponStatus === 'invalid' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code — fix it or clear the field to continue.</div>}
       </div>
-      ) : fromLink && couponStatus === 'valid' ? (
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20,
-          padding: '10px 14px', borderRadius: 10,
-          background: 'rgba(26,184,160,0.07)', border: '1px solid rgba(26,184,160,0.2)',
-        }}>
-          <Gift size={16} color="var(--teal)" style={{ flexShrink: 0 }} />
-          <span style={{ fontSize: '.78rem', color: 'var(--sl)' }}>
-            You were referred by <strong style={{ fontFamily: 'monospace' }}>{couponCode}</strong> — the code will be applied
-            automatically on your first purchase.
-          </span>
-        </div>
-      ) : null}
 
       <label className="checkbox-row" style={{ marginBottom: 20 }}>
         <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
@@ -465,13 +446,13 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
           <a href="#" style={{ color: 'var(--gb)' }}>Privacy Policy</a>
         </span>
       </label>
-        {/* Coupon state only gates the button where the coupon is actually used
-            — on a buyer signup it's ignored, so a code still resolving in the
-            background must not hold up the button. */}
+        {/* Every signup consumes the code now, so an unresolved or invalid one
+            gates the button on both paths — submitting mid-check would either
+            drop the attribution or fail the whole signup. */}
         <button
           className="btn btn-gr w-full btn-lg"
           type="submit"
-          disabled={loading || (role === 'expert' && (couponStatus === 'invalid' || couponStatus === 'checking'))}
+          disabled={loading || couponStatus === 'invalid' || couponStatus === 'checking'}
         >
           {loading ? 'Creating Account...' : cfg.btnLabel}
         </button>

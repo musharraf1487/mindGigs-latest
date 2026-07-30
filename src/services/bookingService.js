@@ -40,8 +40,9 @@
  *   calendarLink    : string | null
  * }
  *
- * clientId is the source of truth the stripeWebhook uses to look up the
- * buyer's referredByExpertId for commission splitting — do not remove it.
+ * clientId is the source of truth the stripeWebhook uses to look up the buyer's
+ * referredById for commission splitting, and to reject a buyer's own coupon
+ * code at checkout — do not remove it.
  */
 
 import {

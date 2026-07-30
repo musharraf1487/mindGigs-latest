@@ -46,20 +46,57 @@ const db = getFirestore();
 
 setGlobalOptions({ region: 'us-central1' });
 
-// ─── Commission rates — 8 scenarios ────────────────────────────────────────────
-// Two people can earn a cut of a sale beyond the seller:
-//   Person A — the affiliate who onboarded the SELLER at signup (users.onboardedByAffiliateId).
-//              Lifetime: applies to every sale this seller ever makes.
-//   Person B — resolved from THIS transaction's coupon code (expert handle or
-//              affiliate code), or failing that, the BUYER's own signup-time
-//              expert referral (users.referredByExpertId). One-time (this sale only).
-// See resolveCouponCode() and processCommissionSplit() below for the full matrix
-// (1 Direct / 2 Self-referral / 3 Cross-expert referral / 4 Own coupon /
-//  5 Expert coupon / 6 Affiliate coupon / 7 Onboarding lifetime / 8 Dual commission).
+// ─── Commission model ─────────────────────────────────────────────────────────
 //
-// Experts don't have a separate generated coupon code — their `handle` doubles
-// as their coupon. Affiliates have no public profile; they get a system-generated
-// 6-char code in the `affiliateCodes` collection.
+// Every account has TWO distinct referral instruments, and they do different
+// jobs. Keeping them separate is the whole point of this model:
+//
+//   REFERRAL LINK  — an identity. Used at SIGNUP. Whoever's link brought you in
+//                    is written to users.referredById once, for life. They earn
+//                    7.5% of everything you ever buy OR sell.
+//
+//   COUPON CODE    — a discount. Used at CHECKOUT. It gives the BUYER 5% off,
+//                    funded entirely out of the platform's cut (the seller's
+//                    70% is untouched), and pays the code's owner 7.5%.
+//
+// Three commission channels can therefore fire on a single sale, and they
+// STACK — a coupon at checkout never displaces either lifetime referrer:
+//
+//   1. seller's referrer  — users.referredById of the SELLER   (lifetime)
+//   2. buyer's referrer   — users.referredById of the BUYER    (lifetime)
+//   3. coupon owner       — resolved from the checkout coupon  (per sale)
+//
+// Every percentage below is taken off the LIST price, never the discounted
+// price — including the coupon owner's 7.5% and the seller's 70%.
+//
+// ⚠️  MARGIN WARNING — this is deliberate, not a bug.
+// On a fully-stacked sale the platform nets NEGATIVE:
+//
+//   List $100 · 5% discount · all three channels firing
+//     buyer charged           95.00
+//     seller (70% of list)    70.00
+//     seller's referrer        7.50
+//     buyer's referrer         7.50
+//     coupon owner             7.50
+//     ─────────────────────────────
+//     platform                 2.50   ← 2.5% gross
+//     Stripe (2.9% + 30c)      3.06
+//     platform NET            −0.56   ← loses money
+//
+// The gap is structural (2.5% gross vs ~2.9% processing), so it holds at every
+// ticket size: −$4.30 on a $1,000 sale, −$43 on a $10,000 one. This was chosen
+// knowingly over a payout floor. Such sales are counted in
+// platformStats/earnings.negativeMarginSales and flagged on the commission doc
+// as `platformNegative` so the rate can be revisited with real numbers.
+//
+// Experts don't need a separate generated coupon code — their `handle` doubles
+// as one. Everyone also gets a system-generated 6-char code in the
+// `affiliateCodes` collection, so a user who switches sides keeps one stable
+// referral identity either way.
+const SELLER_RATE = 0.70;          // seller's cut of the list price
+const REFERRAL_RATE = 0.075;       // each lifetime referrer's cut of the list price
+const COUPON_RATE = 0.075;         // coupon owner's cut of the list price
+const COUPON_DISCOUNT_RATE = 0.05; // buyer's discount, funded by the platform
 
 // ─── Helper: resolve a checkout-time coupon code to its owner ─────────────────
 // Checks affiliateCodes (uppercase match) first, then falls back to an expert's
@@ -741,153 +778,236 @@ function setCors(res, req) {
   res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 }
 
+// ─── Helper: validate a checkout coupon ───────────────────────────────────────
+/**
+ * Decides whether a coupon entered at checkout is usable, and by extension
+ * whether the buyer gets their 5% off.
+ *
+ * The discount and the coupon owner's 7.5% are two halves of one decision, so
+ * they must be made from the same answer — if this says no, neither happens.
+ * The client validates too (for the error message), but this is the copy that
+ * actually moves money.
+ *
+ * @returns {{ ownerId: string|null, valid: boolean, reason: string }}
+ *   reason: 'none' | 'unknown' | 'self' | 'ok'
+ */
+async function validateCheckoutCoupon(couponCode, buyerUid) {
+  if (!couponCode) return { ownerId: null, valid: false, reason: 'none' };
+
+  const resolved = await resolveCouponCode(couponCode);
+  if (!resolved) return { ownerId: null, valid: false, reason: 'unknown' };
+
+  // Every account has a coupon code, so without this a buyer could apply their
+  // own and take 5% off everything, forever, out of the platform's cut. That's
+  // a price cut rather than a referral mechanic.
+  if (buyerUid && resolved.ownerId === buyerUid) {
+    return { ownerId: null, valid: false, reason: 'self' };
+  }
+
+  return { ownerId: resolved.ownerId, valid: true, reason: 'ok' };
+}
+
+/** List price → what the buyer actually pays. */
+function applyCouponDiscount(listAmount, couponValid) {
+  const discountAmount = couponValid ? Math.round(listAmount * COUPON_DISCOUNT_RATE) : 0;
+  return { discountAmount, chargedAmount: listAmount - discountAmount };
+}
+
+// A single reusable Stripe Coupon for subscriptions. Reducing `unit_amount`
+// would discount EVERY renewal forever, while commission is only processed on
+// the first payment — so subscriptions keep their full recurring price and take
+// the 5% off once, via this. Fixed ID so we create it at most once per account.
+const STRIPE_ONCE_COUPON_ID = 'mindgigs_referral_5pct_once';
+
+async function getOrCreateOnceCoupon(stripe) {
+  try {
+    return await stripe.coupons.retrieve(STRIPE_ONCE_COUPON_ID);
+  } catch (err) {
+    if (err?.statusCode !== 404 && err?.raw?.code !== 'resource_missing') throw err;
+    return await stripe.coupons.create({
+      id: STRIPE_ONCE_COUPON_ID,
+      percent_off: COUPON_DISCOUNT_RATE * 100,
+      duration: 'once',
+      name: 'mindGigs referral discount',
+    });
+  }
+}
+
 // ─── Helper: commission split ─────────────────────────────────────────────────
-// Person A — the affiliate who onboarded the seller (lifetime, every sale).
-// Person B — resolved from this transaction's coupon, or the buyer's own
-//            signup-time expert referral if no coupon was used (one-time).
-// See functions/index.js commit history / plan doc for the full 8-scenario matrix.
-async function processCommissionSplit(bookingId, sellerId, saleAmount, buyerUid, saleType, couponCode) {
+// Three stacking channels — see the commission model block at the top of this
+// file for the rates and the margin warning.
+//
+// `listAmount`   — the seller's advertised price. THE BASIS FOR EVERY PERCENTAGE.
+// `chargedAmount`— what Stripe actually collected (list minus any 5% coupon
+//                  discount). Only used to work out the platform's remainder,
+//                  which is what makes the discount come out of the platform's
+//                  cut rather than anyone else's.
+async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAmount, buyerUid, saleType, couponCode) {
   const sellerDoc = await db.collection('users').doc(sellerId).get();
   const seller = sellerDoc.data() || {};
-  const personAId = seller.onboardedByAffiliateId || null;
 
   let buyer = {};
   if (buyerUid) {
     const buyerDoc = await db.collection('users').doc(buyerUid).get();
     buyer = buyerDoc.data() || {};
   }
-  const referredByExpertId = buyer.referredByExpertId || null;
 
-  // Resolve Person B — coupon wins over the buyer's lifetime referral.
-  let personBId = null;
-  let personBRole = null;
+  // ── Channel 1 & 2: lifetime referrers ──────────────────────────────────────
+  // One field for both sides now. Before the single-login merge these were two
+  // separate fields that only ever applied to expert signups; with one account
+  // covering both roles, "who referred this person" is a single fact and it
+  // pays whether they turn up as the buyer or the seller.
+  //
+  // Guarded against self-attribution: signup never writes your own uid here,
+  // but a hand-edited doc shouldn't be able to mint free money either.
+  let sellerReferrerId = seller.referredById || null;
+  if (sellerReferrerId === sellerId) sellerReferrerId = null;
+
+  let buyerReferrerId = buyer.referredById || null;
+  if (buyerReferrerId === buyerUid) buyerReferrerId = null;
+
+  // ── Channel 3: checkout coupon ─────────────────────────────────────────────
+  let couponOwnerId = null;
   if (couponCode) {
     const resolved = await resolveCouponCode(couponCode);
-    if (resolved) {
-      personBId = resolved.ownerId;
-      personBRole = resolved.ownerRole;
-    }
-  } else if (referredByExpertId) {
-    personBId = referredByExpertId;
-    personBRole = 'expert';
+    if (resolved) couponOwnerId = resolved.ownerId;
+  }
+  // A buyer cannot use their own code. Rejected at checkout too (that's where
+  // the discount is decided, so the discount and the commission stay in sync) —
+  // this is the backstop for a request that bypassed the client.
+  if (couponOwnerId && couponOwnerId === buyerUid) couponOwnerId = null;
+
+  // Note there is deliberately NO guard for couponOwnerId === sellerId. An
+  // expert's handle IS their coupon, so a buyer typing the seller's own handle
+  // is the ordinary "found them via their profile" case — the seller earns the
+  // 7.5% into affiliateEarnings (never sellingEarnings), and the buyer still
+  // gets their 5% off. Likewise sellerReferrerId === buyerUid is legitimate:
+  // you referred this seller, so you earn on their sales, including your own
+  // purchases from them.
+
+  // ── Amounts — every one off the LIST price ─────────────────────────────────
+  const sellerAmount = Math.round(listAmount * SELLER_RATE);
+  const sellerReferrerAmount = sellerReferrerId ? Math.round(listAmount * REFERRAL_RATE) : 0;
+  const buyerReferrerAmount = buyerReferrerId ? Math.round(listAmount * REFERRAL_RATE) : 0;
+  const couponOwnerAmount = couponOwnerId ? Math.round(listAmount * COUPON_RATE) : 0;
+
+  // Derived from what Stripe actually charged rather than recomputed, so the
+  // ledger can never disagree with the money that moved.
+  const discountAmount = Math.max(0, listAmount - chargedAmount);
+
+  // The platform takes the remainder rather than a computed percentage, so the
+  // independent Math.round() calls above can never lose or gain a cent — and so
+  // the coupon discount lands squarely on the platform. CAN BE NEGATIVE on a
+  // fully-stacked sale; see the margin warning at the top of this file.
+  const platformAmount = chargedAmount
+    - sellerAmount - sellerReferrerAmount - buyerReferrerAmount - couponOwnerAmount;
+  const platformNegative = platformAmount < 0;
+
+  if (platformNegative) {
+    console.warn(
+      `[commission] NEGATIVE platform margin on ${saleType} ${bookingId || '(no booking)'} — ` +
+      `list ${listAmount}, charged ${chargedAmount}, platform ${platformAmount}. ` +
+      `Channels: sellerRef=${!!sellerReferrerId} buyerRef=${!!buyerReferrerId} coupon=${!!couponOwnerId}`
+    );
   }
 
-  // Prevent self-deal: buyer can't earn commission on their own purchase.
-  // Before the affiliate/client merge this was unreachable — clients had no
-  // coupon code of their own. Now every client account ships with one, so a
-  // buyer entering their own code at checkout would otherwise resolve to
-  // Person B and kick 7.5% of their own purchase back to themselves.
-  if (personBId === buyerUid) {
-    personBId = null;
-    personBRole = null;
-  }
-
-  // Determine scenario
-  let scenario;
-  if (personAId && personBId) scenario = 8;
-  else if (personAId) scenario = 7;
-  else if (personBId === sellerId) scenario = couponCode ? 4 : 2;
-  else if (personBId && personBRole === 'expert') scenario = couponCode ? 5 : 3;
-  else if (personBId && personBRole === 'affiliate') scenario = 6;
-  else scenario = 1;
-
-  // Calculate split
-  const seventy = Math.round(saleAmount * 0.70);
-  const sevenHalf = Math.round(saleAmount * 0.075);
-
-  let sellerAmount = seventy;
-  let sellerAffiliateBonus = 0;
-  let personAAmount = 0;
-  let personBAmount = 0;
-
-  if (scenario === 8) {
-    personAAmount = sevenHalf;
-    personBAmount = sevenHalf;
-  } else if (scenario === 7) {
-    personAAmount = sevenHalf;
-  } else if (scenario === 2 || scenario === 4) {
-    sellerAffiliateBonus = sevenHalf;
-  } else if ([3, 5, 6].includes(scenario)) {
-    personBAmount = sevenHalf;
-  }
-  // Platform always gets the remainder rather than a computed percentage, so
-  // the independent Math.round() calls above can never lose or gain a cent.
-  const platformAmount = saleAmount - sellerAmount - sellerAffiliateBonus - personAAmount - personBAmount;
-
-  // Write commission record.
-  //
+  // ── Ledger ────────────────────────────────────────────────────────────────
   // buyerName is denormalized alongside buyerId on purpose. A referrer can read
-  // this commission doc (personBId == them) but NOT the buyer's users/ doc —
-  // firestore.rules only opens a user doc to its owner, to onboarded experts,
-  // and to whoever that user was referred/onboarded by. A coupon-using buyer is
-  // attached to none of those, so a bare uid would be unresolvable in the UI.
-  // Email is deliberately left off: the referrer has no prior relationship with
-  // this buyer, and a display name is all the Referrals list needs.
+  // this commission doc (they're one of the id fields) but NOT the buyer's
+  // users/ doc — firestore.rules only opens a user doc to its owner and to
+  // whoever referred them. A coupon-using buyer is attached to neither, so a
+  // bare uid would be unresolvable in the UI. Email is deliberately left off:
+  // the referrer has no prior relationship with this buyer, and a display name
+  // is all the Referrals list needs.
   await db.collection('commissions').add({
     bookingId: bookingId || null,
     saleType,
-    saleAmount,
-    scenario,
+    // `saleAmount` is kept as an alias of listAmount so existing admin volume
+    // totals and CSV exports keep working — before the discount existed the two
+    // were always equal.
+    saleAmount: listAmount,
+    listAmount,
+    chargedAmount,
+    discountAmount,
+    couponCode: couponCode || null,
     buyerId: buyerUid || null,
     buyerName: buyer.name || null,
     sellerId,
-    sellerAmount: sellerAmount + sellerAffiliateBonus,
-    personAId,
-    personAAmount,
-    personBId: (personBId !== sellerId) ? personBId : null,
-    personBAmount: (personBId !== sellerId) ? personBAmount : 0,
+    sellerAmount,
+    sellerReferrerId,
+    sellerReferrerAmount,
+    buyerReferrerId,
+    buyerReferrerAmount,
+    couponOwnerId,
+    couponOwnerAmount,
     platformAmount,
+    platformNegative,
     status: 'pending',
     createdAt: new Date().toISOString(),
   });
 
-  // Seller: 70% → sellingEarnings, self-coupon/self-referral bonus → affiliateEarnings
-  const sellerUpdates = {
-    sellingEarnings: FieldValue.increment(sellerAmount),
-    pendingPayout: FieldValue.increment(sellerAmount + sellerAffiliateBonus),
+  // ── Balances ──────────────────────────────────────────────────────────────
+  // Accumulated per uid before writing, because one person can legitimately
+  // occupy several roles on the same sale — the seller's referrer may also be
+  // the buyer's referrer, or the coupon owner may be the seller. Summing first
+  // means exactly one update per user and no double-increment, which the old
+  // pairwise `!==` chain got wrong as soon as a third channel existed.
+  const credits = new Map();
+  const credit = (uid, kind, amount) => {
+    if (!uid || amount <= 0) return;
+    const cur = credits.get(uid) || { selling: 0, affiliate: 0 };
+    cur[kind] += amount;
+    credits.set(uid, cur);
   };
-  if (sellerAffiliateBonus > 0) {
-    sellerUpdates.affiliateEarnings = FieldValue.increment(sellerAffiliateBonus);
-  }
-  await db.collection('users').doc(sellerId).update(sellerUpdates);
 
-  // Person A — affiliateEarnings only, never sellingEarnings
-  if (personAId && personAAmount > 0) {
-    const inc = (personAId === personBId) ? personAAmount + personBAmount : personAAmount;
-    await db.collection('users').doc(personAId).update({
-      affiliateEarnings: FieldValue.increment(inc),
-      pendingPayout: FieldValue.increment(inc),
-    });
-  }
+  credit(sellerId, 'selling', sellerAmount);
+  credit(sellerReferrerId, 'affiliate', sellerReferrerAmount);
+  credit(buyerReferrerId, 'affiliate', buyerReferrerAmount);
+  credit(couponOwnerId, 'affiliate', couponOwnerAmount);
 
-  // Person B — affiliateEarnings only (skip if same as A or the seller, both handled above)
-  if (personBId && personBAmount > 0 && personBId !== personAId && personBId !== sellerId) {
-    await db.collection('users').doc(personBId).update({
-      affiliateEarnings: FieldValue.increment(personBAmount),
-      pendingPayout: FieldValue.increment(personBAmount),
-    });
+  for (const [uid, c] of credits) {
+    const updates = { pendingPayout: FieldValue.increment(c.selling + c.affiliate) };
+    if (c.selling > 0) updates.sellingEarnings = FieldValue.increment(c.selling);
+    if (c.affiliate > 0) updates.affiliateEarnings = FieldValue.increment(c.affiliate);
+    try {
+      await db.collection('users').doc(uid).update(updates);
+    } catch (err) {
+      // A deleted account shouldn't abort the whole split — the commission doc
+      // is already written, so the money is still accounted for and auditable.
+      console.error(`[commission] Failed to credit ${uid}:`, err.message);
+    }
   }
 
-  // Platform earnings ledger — the fast aggregate the admin dashboard reads,
-  // so it never needs to sum every commission doc on load.
-  const totalAffiliatePaid = personAAmount + ((personBId !== sellerId) ? personBAmount : 0) + sellerAffiliateBonus;
+  // Platform earnings ledger — the fast aggregate the admin dashboard reads, so
+  // it never needs to sum every commission doc on load.
+  const totalAffiliatePaid = sellerReferrerAmount + buyerReferrerAmount + couponOwnerAmount;
   await db.collection('platformStats').doc('earnings').set({
-    totalRevenue: FieldValue.increment(saleAmount),
+    totalRevenue: FieldValue.increment(chargedAmount),
+    totalListVolume: FieldValue.increment(listAmount),
+    totalDiscountGiven: FieldValue.increment(discountAmount),
     totalPlatformEarnings: FieldValue.increment(platformAmount),
     totalSellerPayouts: FieldValue.increment(sellerAmount),
     totalAffiliatePayouts: FieldValue.increment(totalAffiliatePaid),
     totalTransactions: FieldValue.increment(1),
+    // How often the fully-stacked loss case actually fires — the number to
+    // watch before deciding whether the rates need a floor.
+    negativeMarginSales: FieldValue.increment(platformNegative ? 1 : 0),
     updatedAt: new Date().toISOString(),
   }, { merge: true });
 
   if (bookingId) {
-    await db.collection('bookings').doc(bookingId).update({
-      commissionPaid: true,
-      commissionScenario: scenario,
-    });
+    await db.collection('bookings').doc(bookingId).update({ commissionPaid: true });
   }
 
-  return { scenario, sellerAmount: sellerAmount + sellerAffiliateBonus, personAAmount, personBAmount, platformAmount };
+  return {
+    sellerAmount,
+    sellerReferrerAmount,
+    buyerReferrerAmount,
+    couponOwnerAmount,
+    discountAmount,
+    platformAmount,
+    platformNegative,
+  };
 }
 
 // ─── 1. createCheckoutSession ─────────────────────────────────────────────────
@@ -969,6 +1089,13 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       if (!bookingSnap.exists) return res.status(404).json({ error: 'Booking not found' });
       const booking = bookingSnap.data();
 
+      // Coupon is entered and saved on the booking doc itself (BookingFlow),
+      // not re-sent by the client here — that doc is the source of truth, same
+      // as every other field derived from `booking`. The buyer is its clientId.
+      const bookingCoupon = booking.couponCode || '';
+      const coupon = await validateCheckoutCoupon(bookingCoupon, booking.clientId || null);
+      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid);
+
       sessionConfig = {
         ...paymentMethodConfig,
         mode: 'payment',
@@ -980,7 +1107,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
               name: booking.sessionTitle || 'Expert Session',
               description: `with ${booking.expertName || 'Expert'} on ${booking.date || ''} at ${booking.time || ''}`,
             },
-            unit_amount: amount,
+            unit_amount: chargedAmount,
           },
           quantity: 1,
         }],
@@ -988,10 +1115,13 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           bookingId,
           saleType: 'booking',
           expertId: booking.expertId || expertId || '',
-          // Coupon is entered and saved on the booking doc itself (BookingFlow),
-          // not re-sent by the client here — this is the source of truth the
-          // webhook reads from, same as every other field derived from `booking`.
-          couponCode: booking.couponCode || '',
+          // The LIST price, carried through so the webhook can take every
+          // percentage off it rather than off the discounted charge.
+          listAmount: String(amount),
+          // Only a coupon that actually applied is passed on — a rejected one
+          // (unknown code, or the buyer's own) must not pay a commission after
+          // failing to produce a discount.
+          couponCode: coupon.valid ? bookingCoupon : '',
         },
         success_url: `${clientUrl}?payment=success&bookingId=${bookingId}`,
         cancel_url:  `${clientUrl}?payment=cancelled`,
@@ -999,6 +1129,8 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
 
     } else if (saleType === 'subscription') {
       if (!expertId || !title) return res.status(400).json({ error: 'expertId and title are required for subscription payments' });
+
+      const coupon = await validateCheckoutCoupon(couponCode, buyerId || null);
 
       sessionConfig = {
         ...paymentMethodConfig,
@@ -1008,17 +1140,26 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           price_data: {
             currency: 'usd',
             product_data: { name: title },
+            // Full list price. Unlike the one-off paths, the discount is NOT
+            // baked into unit_amount here — that would take 5% off every
+            // renewal forever, while commission is only ever processed on the
+            // first payment. A duration:'once' Stripe coupon discounts the
+            // first invoice and leaves renewals at full price.
             unit_amount: amount,
             recurring: { interval: 'month' },
           },
           quantity: 1,
         }],
+        ...(coupon.valid
+          ? { discounts: [{ coupon: (await getOrCreateOnceCoupon(stripe)).id }] }
+          : {}),
         metadata: {
           saleType: 'subscription',
           expertId,
           itemTitle: title,
           buyerId: buyerId || '',
-          couponCode: couponCode || '',
+          listAmount: String(amount),
+          couponCode: coupon.valid ? (couponCode || '') : '',
         },
         success_url: `${clientUrl}?payment=success`,
         cancel_url:  `${clientUrl}?payment=cancelled`,
@@ -1026,6 +1167,9 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
 
     } else if (saleType === 'product') {
       if (!expertId || !title) return res.status(400).json({ error: 'expertId and title are required for product payments' });
+
+      const coupon = await validateCheckoutCoupon(couponCode, buyerId || null);
+      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid);
 
       sessionConfig = {
         ...paymentMethodConfig,
@@ -1035,7 +1179,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           price_data: {
             currency: 'usd',
             product_data: { name: title },
-            unit_amount: amount,
+            unit_amount: chargedAmount,
           },
           quantity: 1,
         }],
@@ -1045,7 +1189,8 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           itemTitle: title,
           deliveryLink: deliveryLink || '',
           buyerId: buyerId || '',
-          couponCode: couponCode || '',
+          listAmount: String(amount),
+          couponCode: coupon.valid ? (couponCode || '') : '',
         },
         success_url: `${clientUrl}?payment=success`,
         cancel_url:  `${clientUrl}?payment=cancelled`,
@@ -1110,13 +1255,25 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
   }
 
   const session = event.data.object;
-  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, buyerId, couponCode } = session.metadata || {};
-  const saleAmount = session.amount_total;
+  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, buyerId, couponCode, listAmount: listAmountMeta } = session.metadata || {};
 
-  if (saleAmount == null) {
+  // What Stripe actually collected — already net of any 5% coupon discount.
+  const chargedAmount = session.amount_total;
+
+  if (chargedAmount == null) {
     console.error('[stripeWebhook] Missing amount_total on session', session.id);
     return res.status(200).json({ received: true });
   }
+
+  // The advertised price, and the basis for every commission percentage. Falls
+  // back to the charged amount for sessions created before listAmount existed
+  // (and for any path that doesn't discount), where the two are identical.
+  const listAmount = Number(listAmountMeta) || chargedAmount;
+
+  // The buyer's own records (purchases, subscriptions, receipt email) store what
+  // they were actually CHARGED — that's what "Total Spent" in their dashboard
+  // has to add up to. Only the commission ledger works off the list price.
+  const saleAmount = chargedAmount;
 
   // Bank transfer chose but funds haven't landed yet — record the pending
   // state (booking type only; product/subscription have no pre-existing doc
@@ -1160,6 +1317,11 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
         paidAt: new Date().toISOString(),
         stripeSessionId: session.id,
         stripePaymentIntent: session.payment_intent || null,
+        // `price` stays the LIST price (it's what the session was advertised
+        // at). These record what the buyer actually paid after any coupon, so
+        // "Total Spent" in their dashboard adds up to real money.
+        chargedAmount,
+        discountAmount: Math.max(0, listAmount - chargedAmount),
       });
 
       // ── 1a. Promote the temporary slot hold to a permanent booking ─────────
@@ -1314,10 +1476,17 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
     // for bookings, or from the buyerId metadata for subscriptions/products.
     const buyerUid = saleType === 'booking' ? (confirmedBookingData?.clientId || null) : (buyerId || null);
 
-    const { scenario, sellerAmount, personAAmount, personBAmount, platformAmount } =
-      await processCommissionSplit(bookingId || null, expertId, saleAmount, buyerUid, saleType, couponCode || null);
+    const split = await processCommissionSplit(
+      bookingId || null, expertId, listAmount, chargedAmount, buyerUid, saleType, couponCode || null
+    );
 
-    console.log(`[stripeWebhook] ${saleType} processed (session ${session.id}). Scenario ${scenario} — Seller: ${sellerAmount}, Person A: ${personAAmount}, Person B: ${personBAmount}, Platform: ${platformAmount}`);
+    console.log(
+      `[stripeWebhook] ${saleType} processed (session ${session.id}). ` +
+      `List ${listAmount}, charged ${chargedAmount}, discount ${split.discountAmount} — ` +
+      `Seller: ${split.sellerAmount}, SellerRef: ${split.sellerReferrerAmount}, ` +
+      `BuyerRef: ${split.buyerReferrerAmount}, Coupon: ${split.couponOwnerAmount}, ` +
+      `Platform: ${split.platformAmount}${split.platformNegative ? ' (NEGATIVE)' : ''}`
+    );
     return res.status(200).json({ received: true });
   } catch (err) {
     console.error('[stripeWebhook] Error processing payment:', err);

@@ -12,7 +12,7 @@ import {
   HOLD_MINUTES,
 } from '../../services/bookingService';
 import { initiatePayment } from '../../services/stripeService';
-import { resolveCouponCode } from '../../services/affiliateService';
+import { validateCoupon, couponDiscountCents, COUPON_DISCOUNT_RATE } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../config/firebase';
@@ -22,6 +22,8 @@ import { formatTime12hr } from '../../utils/bookingConfig';
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
 const STEPS = ['Pick a time', 'Your details', 'Confirm & pay'];
+// Display-only. The rate itself lives in affiliateService (mirrored server-side).
+const DISCOUNT_PCT = Math.round(COUPON_DISCOUNT_RATE * 100);
 // Calendar renders Monday-first, so the JS day index (0 = Sunday) is rotated.
 const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -225,29 +227,39 @@ export function BookingFlow({ nav, notify, expert, session }) {
   );
   const durationLabel = `${durationMinutes} min`;
 
+  // A valid coupon takes 5% off what the buyer pays, funded by the platform —
+  // the expert's cut is calculated from the full list price either way, so a
+  // discount here never reduces what they earn.
+  const listCents = parsePriceCents(sessionPrice);
+  const discountCents = couponStatus === 'valid' ? couponDiscountCents(listCents) : 0;
+  const chargedCents = listCents - discountCents;
+
   // ── Coupon validation ──
-  const validateCoupon = async () => {
-    const trimmed = couponCode.trim();
-    if (!trimmed) {
+  const checkCoupon = async () => {
+    if (!couponCode.trim()) {
       setCouponStatus(null);
       setCouponOwnerName('');
       return;
     }
     setCouponStatus('checking');
     try {
-      const resolved = await resolveCouponCode(trimmed);
-      if (!resolved) {
-        setCouponStatus('invalid');
+      const { status, ownerId } = await validateCoupon(couponCode, currentUser?.uid);
+      if (status !== 'valid') {
+        // 'self' is its own state — the buyer typed their own code, which gets
+        // neither the discount nor a commission. Telling them "invalid" would
+        // send them hunting for a typo in a code that's perfectly real.
+        setCouponStatus(status === 'empty' ? null : status);
         setCouponOwnerName('');
         return;
       }
       setCouponStatus('valid');
-      // Best-effort display name. An affiliate code belongs to a client account,
-      // and firestore.rules only opens a user doc to its owner (and to experts) —
-      // so this read is EXPECTED to be denied for those. The code is already
-      // confirmed valid at this point, so a missing name changes nothing.
+      // Best-effort display name. A generated code belongs to an account with
+      // no public profile, and firestore.rules only opens a user doc to its
+      // owner (and to sellers) — so this read is EXPECTED to be denied for
+      // those. The code is already confirmed valid, so a missing name changes
+      // nothing.
       try {
-        const snap = await getDoc(doc(db, 'users', resolved.ownerId));
+        const snap = await getDoc(doc(db, 'users', ownerId));
         setCouponOwnerName(snap.exists() ? (snap.data().name || '') : '');
       } catch {
         setCouponOwnerName('');
@@ -291,7 +303,11 @@ export function BookingFlow({ nav, notify, expert, session }) {
       return;
     }
     if (couponStatus === 'invalid') {
-      notify('That referral code is invalid — fix it or clear it before continuing.', 'warn');
+      notify('That coupon code is invalid — fix it or clear it before continuing.', 'warn');
+      return;
+    }
+    if (couponStatus === 'self') {
+      notify("That's your own coupon code — clear it to continue.", 'warn');
       return;
     }
     setStep(2);
@@ -620,24 +636,29 @@ export function BookingFlow({ nav, notify, expert, session }) {
 
             {!isFreeCall && (
               <div className="field">
-                <label className="label">Referral code (optional)</label>
+                <label className="label">Coupon code (optional)</label>
                 <input
                   className="input"
-                  placeholder="Have a referral code?"
+                  placeholder={`Have a coupon code? Save ${DISCOUNT_PCT}%`}
                   value={couponCode}
                   onChange={(e) => { setCouponCode(e.target.value); setCouponStatus(null); setCouponOwnerName(''); }}
-                  onBlur={validateCoupon}
+                  onBlur={checkCoupon}
                 />
                 {couponStatus === 'checking' && (
                   <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>
                 )}
                 {couponStatus === 'valid' && (
                   <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>
-                    ✓ Code applied{couponOwnerName ? ` — ${couponOwnerName}` : ''}
+                    ✓ Code applied — {DISCOUNT_PCT}% off{couponOwnerName ? ` (${couponOwnerName})` : ''}
                   </div>
                 )}
                 {couponStatus === 'invalid' && (
                   <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code</div>
+                )}
+                {couponStatus === 'self' && (
+                  <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>
+                    That's your own code — you can't use it on your own bookings.
+                  </div>
                 )}
               </div>
             )}
@@ -688,17 +709,27 @@ export function BookingFlow({ nav, notify, expert, session }) {
                   <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--gd)', textAlign: 'right' }}>{value}</span>
                 </div>
               ))}
-              {couponStatus === 'valid' && couponCode.trim() && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-                  <span style={{ fontSize: '.82rem', color: 'var(--mu)' }}>Referral</span>
-                  <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--teal)' }}>
-                    {couponCode.trim()} ✓
-                  </span>
-                </div>
+              {discountCents > 0 && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+                    <span style={{ fontSize: '.82rem', color: 'var(--mu)' }}>Subtotal</span>
+                    <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--gd)' }}>${(listCents / 100).toFixed(2)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+                    <span style={{ fontSize: '.82rem', color: 'var(--teal)' }}>
+                      Coupon {couponCode.trim()} ({DISCOUNT_PCT}% off)
+                    </span>
+                    <span style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--teal)' }}>
+                      −${(discountCents / 100).toFixed(2)}
+                    </span>
+                  </div>
+                </>
               )}
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, paddingTop: 14 }}>
                 <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>Total</span>
-                <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>{sessionPrice}</span>
+                <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
+                  {discountCents > 0 ? `$${(chargedCents / 100).toFixed(2)}` : sessionPrice}
+                </span>
               </div>
             </div>
 
