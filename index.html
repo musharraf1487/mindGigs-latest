@@ -23,9 +23,14 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://www.mindgigs.com">
 
-  <!-- Favicon -->
+  <!-- Favicon. Google requires a SQUARE icon and prefers a multiple of 48px;
+       favicon.svg was 1050x912 and got rejected in favour of the default globe
+       in search results. All three are square now, so whichever a given client
+       picks renders the same mark. -->
 <link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="144x144" href="/favicon-144.png">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/favicon-144.png">
   <style>
     /* Spinner animation for loading states */
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

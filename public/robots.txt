@@ -1,0 +1,36 @@
+# mindGigs — https://www.mindgigs.com
+#
+# Without this file the SPA catch-all in public/.htaccess answered /robots.txt
+# with index.html (HTTP 200, text/html). Crawlers ignore what they can't parse,
+# so nothing was actually blocked — but there was also no way to declare the
+# sitemap. The `!-f` condition on the rewrite means a real file here is served
+# directly and never hits the rewrite.
+
+User-agent: *
+Allow: /
+
+# Signed-in app screens. These are client-side routes: every one of them
+# returns the same index.html shell, so letting them be crawled just produces a
+# pile of URLs with identical title/description and nothing behind them. The
+# names match RESERVED_HANDLES in src/services/handleService.js — they can
+# never be a real expert's vanity URL, so none of these patterns can shadow a
+# profile page.
+Disallow: /login
+Disallow: /signup
+Disallow: /onboarding
+Disallow: /dashboard
+Disallow: /admin-dashboard
+Disallow: /expert-dashboard
+Disallow: /client-dashboard
+Disallow: /affiliate-dashboard
+Disallow: /booking
+Disallow: /public-profile
+
+# Strip referral/payment params so a shared link with tracking on it isn't
+# indexed as a separate URL from the clean one.
+Disallow: /*?ref=
+Disallow: /*?payment=
+Disallow: /*?calendarConnected=
+Disallow: /*?calendarError=
+
+Sitemap: https://www.mindgigs.com/sitemap.xml
