@@ -2,7 +2,6 @@
 
 **mindGigs** is a marketplace platform connecting clients with domain experts for 1-on-1 sessions, subscriptions, and digital products. It supports four user roles — **Expert**, **Client**, **Affiliate**, and **Admin** — each with a dedicated dashboard and onboarding flow.
 
-Built with React 18 + Vite, Firebase on the backend, and a custom vanilla CSS design system.
 
 ---
 

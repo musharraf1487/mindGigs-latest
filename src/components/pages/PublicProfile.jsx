@@ -369,7 +369,26 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
     const unsub = onSnapshot(
       doc(db, 'users', expertId),
       (snap) => {
-        if (snap.exists()) setExpert({ ...snap.data(), id: snap.id });
+        if (!snap.exists()) return;
+        setExpert({ ...snap.data(), id: snap.id });
+
+        // Auto-track referral — visiting an expert's profile
+        // sets them as the referrer for 30 days
+        const expertId = snap.id || expertProp?.id || expertProp?.uid;
+        const expertHandle = snap.data()?.handle;
+
+        if (expertId && !String(expertId).startsWith('showcase-')) {
+          try {
+            localStorage.setItem('mg_referrer', expertId);
+            if (expertHandle) {
+              localStorage.setItem('mg_referrer_handle', expertHandle);
+            }
+            localStorage.setItem('mg_referrer_expiry',
+              String(Date.now() + 30 * 24 * 60 * 60 * 1000));
+          } catch (e) {
+            // localStorage unavailable (private browsing etc)
+          }
+        }
       },
       (err) => console.error('PublicProfile: failed to load live expert data', err)
     );

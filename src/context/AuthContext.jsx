@@ -115,7 +115,24 @@ export function AuthProvider({ children }) {
     // attribution unless it was used here, at signup.
     const referrerFromCode = resolvedCoupon?.ownerId || null;
     const referrerFromLink = signupContext.expertId || null;
-    const candidateReferrer = referrerFromCode || referrerFromLink;
+
+    // Check for automatic profile-visit referral. Lowest priority of the three:
+    // it's implied by a page view rather than chosen, so an explicitly typed
+    // code or an explicitly followed referral link always outranks it.
+    let autoReferrerId = null;
+    try {
+      const storedReferrer = localStorage.getItem('mg_referrer');
+      const storedExpiry = localStorage.getItem('mg_referrer_expiry');
+      if (storedReferrer && storedExpiry &&
+          Number(storedExpiry) > Date.now()) {
+        // Don't self-refer
+        if (storedReferrer !== user.uid) {
+          autoReferrerId = storedReferrer;
+        }
+      }
+    } catch (e) {}
+
+    const candidateReferrer = referrerFromCode || referrerFromLink || autoReferrerId;
     const referredById = (candidateReferrer && candidateReferrer !== user.uid) ? candidateReferrer : null;
 
     // EVERY account gets a referral code minted before the user doc is written,
@@ -157,6 +174,16 @@ export function AuthProvider({ children }) {
     };
 
     await setDoc(doc(db, 'users', user.uid), userDoc);
+
+    // Attribution is on the doc for life now — drop the stored visit so the
+    // next account created in this browser isn't credited to the same expert.
+    if (autoReferrerId) {
+      try {
+        localStorage.removeItem('mg_referrer');
+        localStorage.removeItem('mg_referrer_handle');
+        localStorage.removeItem('mg_referrer_expiry');
+      } catch (e) {}
+    }
 
     if (claimsHandle && requestedHandle) {
       try {
@@ -245,9 +272,24 @@ export function AuthProvider({ children }) {
         }
       }
 
+      // Check for automatic profile-visit referral — same three-way precedence
+      // as signup(): typed code, then followed link, then profile visit.
+      let autoReferrerId = null;
+      try {
+        const storedReferrer = localStorage.getItem('mg_referrer');
+        const storedExpiry = localStorage.getItem('mg_referrer_expiry');
+        if (storedReferrer && storedExpiry &&
+            Number(storedExpiry) > Date.now()) {
+          // Don't self-refer
+          if (storedReferrer !== user.uid) {
+            autoReferrerId = storedReferrer;
+          }
+        }
+      } catch (e) {}
+
       // One lifetime attribution field for every signup — see the long note in
       // signup() for why the old expert-only pair collapsed into this.
-      const candidateReferrer = resolvedCoupon?.ownerId || signupContext.expertId || null;
+      const candidateReferrer = resolvedCoupon?.ownerId || signupContext.expertId || autoReferrerId || null;
       const referredById = (candidateReferrer && candidateReferrer !== user.uid) ? candidateReferrer : null;
 
       // Minted for every account, expert included — see the matching note in signup().
@@ -274,6 +316,15 @@ export function AuthProvider({ children }) {
         ...(isExpert ? { sellingEarnings: 0 } : {}),
       };
       await setDoc(docRef, userDoc);
+
+      // Consumed — see the matching note in signup().
+      if (autoReferrerId) {
+        try {
+          localStorage.removeItem('mg_referrer');
+          localStorage.removeItem('mg_referrer_handle');
+          localStorage.removeItem('mg_referrer_expiry');
+        } catch (e) {}
+      }
 
       if (claimsHandle && fallbackHandle) {
         try {

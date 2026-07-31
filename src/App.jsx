@@ -81,6 +81,16 @@ export default function App() {
   useEffect(() => {
     const captured = captureReferralFromUrl();
     if (!captured) return;
+    // Also mirror it into the shared mg_referrer_* keys the profile-visit
+    // tracker writes, so both systems feed the same 30-day window. Only the
+    // handle is known here — resolving it to a uid needs a Firestore lookup,
+    // and PublicProfile's onSnapshot overwrites both keys with the real uid
+    // the moment the visitor lands on the profile itself.
+    try {
+      localStorage.setItem('mg_referrer_handle', captured);
+      localStorage.setItem('mg_referrer_expiry',
+        String(Date.now() + 30 * 24 * 60 * 60 * 1000));
+    } catch (e) {}
     // Strip ?ref= so the address bar (and anything the visitor copies out of
     // it) stops carrying someone else's referral around. The code lives in
     // localStorage from here on.
