@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Trash2, Users, Check, RefreshCw, AlertTriangle, X } from 'lucide-react';
+import { Trash2, Users, Check, RefreshCw, AlertTriangle, X, ExternalLink } from 'lucide-react';
 import { usePlatformConfig } from '../../../../context/PlatformConfigContext';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -10,6 +10,7 @@ import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { renderFormattedText } from '../../../../utils/richText';
 import { formatOfferPrice } from '../../../../utils/price';
+import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
 
 const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
 
@@ -20,6 +21,11 @@ const EMPTY_SUB = {
   subscribers: 0,
   active: true,
   imageUrl: null,
+  // Optional. When set, the plan is a signpost to a subscription the expert
+  // runs elsewhere (Substack, Patreon, a private community) and the public
+  // profile's Subscribe button opens it instead of starting a Stripe checkout.
+  // Blank means the plan is sold through mindGigs as before.
+  link: '',
   benefits: ['', '', ''], // Start with 3 empty benefits
 };
 
@@ -85,9 +91,17 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
     setForm(p => ({ ...p, imageUrl: null }));
   };
 
+  // Shown inline under the link field. Blank is fine — the field is optional —
+  // so only a non-empty value that won't normalize counts as wrong.
+  const linkInvalid = !isBlankOrSafeUrl(form.link);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.title.trim() || !form.price.trim()) return;
+    if (linkInvalid) {
+      notify && notify('Enter a valid https:// link, or clear the field to sell through mindGigs.', 'warn');
+      return;
+    }
     setUploading(true);
     try {
       let imageUrl = form.imageUrl || null;
@@ -96,7 +110,9 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
         await uploadBytes(imageRef, imageFile);
         imageUrl = await getDownloadURL(imageRef);
       }
-      onSave({ ...form, imageUrl });
+      // Stored normalized ("substack.com/x" -> "https://substack.com/x") so the
+      // public profile never has to re-derive a scheme at click time.
+      onSave({ ...form, imageUrl, link: safeExternalUrl(form.link) || '' });
     } catch (err) {
       console.error('Failed to upload subscription image:', err);
       notify && notify('Failed to upload image. Please try again.', 'error');
@@ -195,6 +211,28 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Monthly Price *</label>
             <input className="input" type="text" value={form.price} onChange={e => setForm(p => ({ ...p, price: e.target.value }))} placeholder="e.g. $199/mo" required style={{ width: '100%' }} />
+          </div>
+
+          <div style={{ marginBottom: 20 }}>
+            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
+              External Subscription Link <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(optional)</span>
+            </label>
+            <input
+              className="input"
+              type="url"
+              value={form.link || ''}
+              onChange={e => setForm(p => ({ ...p, link: e.target.value }))}
+              placeholder="https://yourname.substack.com"
+              style={{ width: '100%' }}
+            />
+            <div style={{
+              fontSize: '0.75rem', marginTop: 6, lineHeight: 1.5,
+              color: linkInvalid ? '#e84444' : 'var(--mu)',
+            }}>
+              {linkInvalid
+                ? 'That doesn’t look like a valid web address. Use a full https:// link.'
+                : 'Leave blank to sell this plan through mindGigs. If you add a link, Subscribe sends visitors straight there — no checkout, and no commission is earned on it.'}
+            </div>
           </div>
 
           <div style={{ marginBottom: 20 }}>
@@ -434,6 +472,15 @@ export function Subscriptions({ user, expertData, notify }) {
                   <div style={{ fontSize: '2rem', fontWeight: '800', color: 'var(--gb)' }}>
                     {formatOfferPrice(sub.price)}
                   </div>
+                  {/* Worth stating plainly on the card: this plan's Subscribe
+                      button leaves mindGigs, so no payment or commission runs
+                      through the platform for it. */}
+                  {safeExternalUrl(sub.link) && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: '0.72rem', color: 'var(--mu)', overflowWrap: 'anywhere' }}>
+                      <ExternalLink size={12} style={{ flexShrink: 0 }} />
+                      <span>Sold externally — {safeExternalUrl(sub.link)}</span>
+                    </div>
+                  )}
                 </div>
               </div>
               {/* Column layout so the Edit button can be pinned to the bottom

@@ -357,6 +357,24 @@ export function AuthProvider({ children }) {
         // routing, dashboards and AccountSwitcher all switch on userData.role,
         // and there is no affiliate portal left for it to point at.
         const data = { ...snap.data(), role: effectiveRole(snap.data().role) };
+
+        // Reconcile a completed email change. Settings uses
+        // verifyBeforeUpdateEmail(), which only swaps the Auth email once the
+        // user clicks the link in their NEW inbox — possibly days later, on
+        // another device, with this app never running. So Firestore can't be
+        // written at request time; it catches up here instead, on the first
+        // load after the change actually took effect. users.email feeds payout
+        // requests, the account switcher and booking emails, so leaving it
+        // stale is not cosmetic.
+        const authEmail = auth.currentUser?.email;
+        if (authEmail && data.email && authEmail !== data.email) {
+          data.email = authEmail;
+          // Fire-and-forget: showing the right address now matters more than
+          // persisting it, and the next load retries anyway.
+          updateDoc(doc(db, 'users', uid), { email: authEmail })
+            .catch((err) => console.error('Failed to sync changed email to Firestore:', err));
+        }
+
         setUserRole(data.role);
         setUserData(data);
         saveAccountToStorage(uid, data.name, auth.currentUser?.email || data.email, data.role);

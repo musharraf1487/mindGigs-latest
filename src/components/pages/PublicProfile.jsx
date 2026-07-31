@@ -12,6 +12,7 @@ import {
   Award,
   User,
   Lock,
+  ExternalLink,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -20,6 +21,7 @@ import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
 import { validateCoupon, couponDiscountCents, COUPON_DISCOUNT_RATE } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
+import { safeExternalUrl } from '../../utils/externalUrl';
 import { formatOfferPrice } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
 import { getBookPurchaseFlags } from '../../utils/book';
@@ -424,6 +426,15 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   };
 
   const handleSubscribe = async (sub) => {
+    // An externally-sold plan is just an outbound link — no account needed, no
+    // self-purchase to block, and nothing for Stripe to do. Checked before the
+    // sign-in gate on purpose: making a visitor create an account only to be
+    // sent to Substack would be pure friction.
+    const externalUrl = safeExternalUrl(sub.link);
+    if (externalUrl) {
+      window.open(externalUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (!currentUser) {
       goToSignup();
       return;
@@ -1057,8 +1068,11 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                     className="btn btn-gr"
                     disabled={checkoutLoading === `sub-${sub.title}`}
                     onClick={() => handleSubscribe(sub)}
+                    style={safeExternalUrl(sub.link) ? { display: 'flex', alignItems: 'center', gap: 6 } : undefined}
                   >
-                    {checkoutLoading === `sub-${sub.title}` ? 'Redirecting...' : 'Subscribe →'}
+                    {safeExternalUrl(sub.link)
+                      ? (<>Subscribe <ExternalLink size={14} /></>)
+                      : checkoutLoading === `sub-${sub.title}` ? 'Redirecting...' : 'Subscribe →'}
                   </button>
                   <a href="#" className="affiliate-link" style={{ display: 'block', fontSize: '0.72rem' }} onClick={(e) => { e.preventDefault(); nav('signup', { role: 'client' }); }}>
                     Start earning referral commissions

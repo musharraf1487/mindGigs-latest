@@ -17,6 +17,7 @@ import { getClientSubscriptions } from '../../../services/subscriptionService';
 import { isSessionJoinable } from '../../../services/availabilityService';
 import { submitReview } from '../../../services/reviewService';
 import { formatOfferPrice } from '../../../utils/price';
+import { ChangeEmailModal } from '../../common/ChangeEmailModal';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
@@ -481,6 +482,7 @@ export function ClientSettings({ notify, user }) {
     const [newPass, setNewPass] = useState('');
     const [confirmPass, setConfirmPass] = useState('');
     const [passLoading, setPassLoading] = useState(false);
+    const [showEmailModal, setShowEmailModal] = useState(false);
 
     useEffect(() => {
         setName(user?.name || '');
@@ -529,6 +531,10 @@ export function ClientSettings({ notify, user }) {
 
     return (
         <div style={{ maxWidth: 560 }}>
+            {showEmailModal && (
+                <ChangeEmailModal onClose={() => setShowEmailModal(false)} notify={notify} />
+            )}
+
             <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', fontSize: '1.05rem', marginBottom: 24 }}>
                 Account Settings
             </div>
@@ -541,9 +547,18 @@ export function ClientSettings({ notify, user }) {
                     <label className="label">Full Name</label>
                     <input className="input" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" />
                 </div>
+                {/* Read-only here on purpose: the email is an Auth credential,
+                    not a profile field, so it can't ride along with Save
+                    Changes — it needs reauthentication and a confirmation link
+                    to the new address. Same flow the expert Settings uses. */}
                 <div className="field">
                     <label className="label">Email Address</label>
-                    <input className="input" type="email" value={user?.email || ''} disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} />
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <input className="input" type="email" value={currentUser?.email || user?.email || ''} disabled style={{ flex: 1, minWidth: 180, opacity: 0.6, cursor: 'not-allowed' }} />
+                        <button type="button" className="btn btn-gh" style={{ flexShrink: 0 }} onClick={() => setShowEmailModal(true)}>
+                            Change
+                        </button>
+                    </div>
                 </div>
                 <div className="field">
                     <label className="label">Phone Number</label>

@@ -6,6 +6,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, deleteUser } from 'firebase/auth';
 import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, Camera, CalendarClock, CheckCircle2, Download } from 'lucide-react';
 import { generateQRCodeSVG, downloadQRCode } from '../../../../utils/qrCode';
+import { ChangeEmailModal } from '../../../common/ChangeEmailModal';
 import { claimHandle, normalizeHandle, validateHandleFormat, isHandleAvailable } from '../../../../services/handleService';
 import { EXPERT_CATEGORIES, detectCategory, normalizeCategory, offerTitlesFromProfile } from '../../../../data/categories';
 import { BookingConfigFields } from '../../../common/BookingConfigFields';
@@ -76,6 +77,11 @@ export function Settings({ user, notify, logout, nav }) {
   // Password Change State
   const [showPassModal, setShowPassModal] = useState(false);
   const [passForm, setPassForm] = useState({ current: '', newPass: '', confirm: '' });
+
+  // Email Change State. The flow itself lives in common/ChangeEmailModal —
+  // client Settings offers the same thing, and a duplicated reauthentication
+  // path would only diverge.
+  const [showEmailModal, setShowEmailModal] = useState(false);
 
   // Delete Account State
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -351,7 +357,11 @@ export function Settings({ user, notify, logout, nav }) {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Email Address <span style={{ color: 'var(--mu)', fontWeight: 400, fontSize: '0.75rem' }}>(Cannot be changed)</span></label>
+              {/* Still read-only HERE: the email is an Auth credential, not a
+                  profile field, so it can't ride along with Save Changes —
+                  changing it needs reauthentication and a confirmation link.
+                  The Security section below owns that flow. */}
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Email Address</label>
               <input
                 type="email"
                 className="input"
@@ -359,6 +369,9 @@ export function Settings({ user, notify, logout, nav }) {
                 disabled
                 style={{ width: '100%', background: 'rgba(0,0,0,0.02)', cursor: 'not-allowed' }}
               />
+              <span style={{ display: 'block', marginTop: '6px', fontSize: '0.75rem', color: 'var(--mu)' }}>
+                Change this under Security below.
+              </span>
             </div>
           </div>
 
@@ -549,8 +562,18 @@ export function Settings({ user, notify, logout, nav }) {
           <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--gd)' }}>Security</h3>
         </div>
         <div style={{ padding: '24px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ minWidth: 200 }}>
+              <div style={{ fontWeight: '600', color: 'var(--gd)', marginBottom: '4px' }}>Email Address</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--mu)', overflowWrap: 'anywhere' }}>
+                {currentUser?.email || user?.email || '—'} — used to sign in and to receive booking notifications.
+              </div>
+            </div>
+            <button className="btn btn-gh btn-sm" onClick={() => setShowEmailModal(true)}>Change Email</button>
+          </div>
+
+          <div style={{ borderTop: '1px solid rgba(0,0,0,0.06)', marginTop: 20, paddingTop: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ minWidth: 200 }}>
               <div style={{ fontWeight: '600', color: 'var(--gd)', marginBottom: '4px' }}>Password</div>
               <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Update your password to keep your account secure.</div>
             </div>
@@ -647,6 +670,10 @@ export function Settings({ user, notify, logout, nav }) {
       </div>
 
       {/* MODALS */}
+      {showEmailModal && (
+        <ChangeEmailModal onClose={() => setShowEmailModal(false)} notify={notify} />
+      )}
+
       {showPassModal && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }} onClick={e => e.target === e.currentTarget && setShowPassModal(false)}>
           <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', padding: 30 }}>
