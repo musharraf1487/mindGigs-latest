@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Users, DollarSign, Copy, Mail, Plus, Lightbulb, User, Link as LinkIcon, Clock, CheckCircle } from 'lucide-react';
+import { Users, DollarSign, Copy, Mail, Plus, Lightbulb, User, Link as LinkIcon, Clock, CheckCircle, Download, Printer } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { usePlatformConfig } from '../../../context/PlatformConfigContext';
 import { db } from '../../../config/firebase';
@@ -13,6 +13,7 @@ import {
   channelsForUser,
 } from '../../../services/affiliateService';
 import { buildReferralLink, buildProfileReferralLink } from '../../../services/referralService';
+import { generateQRCodeSVG, downloadQRCode } from '../../../utils/qrCode';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
 
 /**
@@ -171,6 +172,8 @@ export function Affiliate({ user, notify }) {
   const [showInvite, setShowInvite] = useState(false);
   const [payoutRequested, setPayoutRequested] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState(null);
+  const [qrLoading, setQrLoading] = useState(true);
 
   const uid = currentUser?.uid;
 
@@ -201,6 +204,53 @@ export function Affiliate({ user, notify }) {
   const handle = isExpert ? (user?.handle || null) : null;
   const referralLink = buildReferralLink(couponCode);
   const profileLink = handle ? buildProfileReferralLink(handle) : null;
+
+  // Deliberately the bare profile URL, not profileLink — no ?ref= needed, since
+  // landing on the profile is what sets the referral now. Keyed on the SAVED
+  // handle, so renaming in Settings regenerates it on the next render.
+  useEffect(() => {
+    if (!handle) { setQrDataUrl(null); setQrLoading(false); return; }
+    let cancelled = false;
+    setQrLoading(true);
+    generateQRCodeSVG(`https://mindgigs.com/${handle}`, 280)
+      .then((dataUrl) => { if (!cancelled) setQrDataUrl(dataUrl); })
+      .finally(() => { if (!cancelled) setQrLoading(false); });
+    return () => { cancelled = true; };
+  }, [handle]);
+
+  // Opened from the Print button. Popup blockers return null from
+  // window.open(), which the naive version dereferenced straight into a
+  // TypeError — surface it as a warning instead.
+  const printQRCode = () => {
+    if (!qrDataUrl) return;
+    const w = window.open('', '_blank');
+    if (!w) {
+      notify?.('Your browser blocked the print window — allow popups for mindgigs.com and try again.', 'warn');
+      return;
+    }
+    w.document.write(`
+      <html>
+      <head><title>mindGigs QR — ${handle}</title></head>
+      <body style="display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#fff;">
+        <div style="text-align:center;">
+          <img src="${qrDataUrl}" style="width:300px;height:300px;" />
+          <p style="font-family:sans-serif;font-size:14px;color:#64748B;margin-top:16px;">
+            mindgigs.com/${handle}
+          </p>
+        </div>
+      </body></html>
+    `);
+    w.document.close();
+    // Wait for the image to decode — printing immediately can produce a blank
+    // sheet, since the data URL hasn't painted in the new window yet.
+    const img = w.document.querySelector('img');
+    if (img && !img.complete) {
+      img.onload = () => w.print();
+      img.onerror = () => w.print();
+    } else {
+      w.print();
+    }
+  };
 
   // Per-channel totals, each summing only its own channel's field, so a sale
   // that paid this user twice contributes correctly to both.
@@ -394,6 +444,69 @@ export function Affiliate({ user, notify }) {
           )}
         </div>
       </div>
+
+      {/* QR code — experts only: it encodes a public profile URL, and only
+          experts have one. A client's referral link has no page behind it. */}
+      {handle && (
+        <div className="card" style={{
+          marginBottom: 28, padding: 24,
+          display: 'flex', gap: 24,
+          alignItems: 'center', flexWrap: 'wrap',
+        }}>
+          {/* QR code image */}
+          <div style={{
+            width: 160, height: 160, flexShrink: 0,
+            borderRadius: 12, overflow: 'hidden',
+            background: '#fff',
+            border: '1px solid rgba(0,0,0,0.06)',
+            display: 'flex', alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+            {qrLoading ? (
+              <span style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
+                Generating...
+              </span>
+            ) : qrDataUrl ? (
+              <img src={qrDataUrl} alt="Profile QR Code"
+                style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 8 }} />
+            ) : (
+              <span style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
+                QR unavailable
+              </span>
+            )}
+          </div>
+
+          {/* Info + buttons */}
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div style={{
+              fontSize: '0.8rem', fontWeight: 700,
+              color: 'var(--mu)', textTransform: 'uppercase',
+              letterSpacing: '0.06em', marginBottom: 8,
+            }}>
+              Your QR Code
+            </div>
+            <p style={{ fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.5, marginBottom: 16 }}>
+              Print it on your business card, add it to presentations, or display it at
+              events. Anyone who scans it lands on your profile and is automatically
+              tracked as your referral.
+            </p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button className="btn btn-gr btn-sm"
+                disabled={!qrDataUrl}
+                onClick={() => downloadQRCode(qrDataUrl, `mindgigs-${handle}.png`)}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Download size={14} /> Download PNG
+              </button>
+              <button className="btn btn-gh btn-sm"
+                disabled={!qrDataUrl}
+                onClick={printQRCode}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Printer size={14} /> Print
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Earnings by channel */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 16 }}>

@@ -4,7 +4,8 @@ import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, auth, storage } from '../../../../config/firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, deleteUser } from 'firebase/auth';
-import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, Camera, CalendarClock, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, Camera, CalendarClock, CheckCircle2, Download } from 'lucide-react';
+import { generateQRCodeSVG, downloadQRCode } from '../../../../utils/qrCode';
 import { claimHandle, normalizeHandle, validateHandleFormat, isHandleAvailable } from '../../../../services/handleService';
 import { EXPERT_CATEGORIES, detectCategory, normalizeCategory, offerTitlesFromProfile } from '../../../../data/categories';
 import { BookingConfigFields } from '../../../common/BookingConfigFields';
@@ -57,6 +58,20 @@ export function Settings({ user, notify, logout, nav }) {
   const [handle, setHandle] = useState(user?.handle || '');
   const [handleStatus, setHandleStatus] = useState(null); // null | 'checking' | 'available' | 'taken' | 'invalid'
   const [savingHandle, setSavingHandle] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState(null);
+
+  // Keyed on the SAVED handle (user?.handle), never the `handle` input state —
+  // otherwise every keystroke in the username field would render a QR for a URL
+  // that isn't claimed yet. Regenerates once the claim goes through and
+  // refreshUserData() lands the new handle.
+  useEffect(() => {
+    const saved = user?.handle;
+    if (!saved) { setQrDataUrl(null); return; }
+    let cancelled = false;
+    generateQRCodeSVG(`https://mindgigs.com/${saved}`, 200)
+      .then((dataUrl) => { if (!cancelled) setQrDataUrl(dataUrl); });
+    return () => { cancelled = true; };
+  }, [user?.handle]);
 
   // Password Change State
   const [showPassModal, setShowPassModal] = useState(false);
@@ -499,6 +514,31 @@ export function Settings({ user, notify, logout, nav }) {
               {savingHandle ? 'Saving...' : 'Save Username'}
             </button>
           </div>
+
+          {/* Quick access to the same QR code the Affiliate section offers —
+              image and download only, no explainer copy. */}
+          {qrDataUrl && (
+            <div style={{ borderTop: '1px solid rgba(0,0,0,0.06)', marginTop: 24, paddingTop: 20, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+              <div style={{
+                width: 120, height: 120, flexShrink: 0,
+                borderRadius: 10, overflow: 'hidden', background: '#fff',
+                border: '1px solid rgba(0,0,0,0.06)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <img src={qrDataUrl} alt="Profile QR Code" style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 6 }} />
+              </div>
+              <div>
+                <div style={{ fontWeight: 600, color: 'var(--gd)', marginBottom: 8, fontSize: '0.9rem' }}>Profile QR Code</div>
+                <button
+                  className="btn btn-gh btn-sm"
+                  onClick={() => downloadQRCode(qrDataUrl, `mindgigs-${user?.handle || 'qr'}.png`)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Download size={14} /> Download PNG
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
