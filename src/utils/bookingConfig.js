@@ -14,6 +14,9 @@
  *                     wall-clock time IN this zone, never UTC)
  * }
  *
+ * The IANA id is what's stored and what the server reads. It is NOT what the
+ * expert sees — see TIMEZONE_GROUPS / formatTimezoneLabel below.
+ *
  * The timezone is load-bearing, not decorative: the Cloud Function runs in UTC,
  * so without it a 09:00 start would be generated as 09:00 UTC and a Karachi
  * expert would find their calendar opening at 2pm local.
@@ -63,43 +66,206 @@ export const TIME_OPTIONS = (() => {
 })();
 
 /**
- * Common IANA zones grouped by region. Deliberately a short curated list rather
- * than the full ~600-entry tz database — the browser pre-fills the expert's own
- * zone, so this only has to cover "that guess was wrong, pick the right one".
+ * Selectable timezones, grouped by region.
+ *
+ * `id` is an IANA identifier and stays the stored value — it's load-bearing
+ * (see the header note), so nothing here may change what gets written to
+ * users.bookingConfig.timezone. `cities` is display only.
+ *
+ * The dropdown used to render these raw IDs, which put Dubai, Riyadh,
+ * Jerusalem and Istanbul under "Asia/" — correct as a tz database path,
+ * meaningless as a label, and wrong-looking to anyone in those places. IANA
+ * prefixes are continent buckets in a filesystem, not the regions people
+ * recognise, so they're never shown now: formatTimezoneLabel() renders
+ * "(GMT+04:00) Gulf Standard Time — Dubai, Abu Dhabi" instead, matching how
+ * Google Calendar and Windows present the same choice.
+ *
+ * Still a curated list rather than all ~600 zones — the browser pre-fills the
+ * expert's own zone, so this only has to cover "that guess was wrong". Coverage
+ * is one entry per distinct offset per region, with the alternates folded into
+ * `cities` so searching for a city still finds the right row.
  */
 export const TIMEZONE_GROUPS = [
   {
-    region: 'Americas',
+    region: 'North America',
     zones: [
-      'America/Los_Angeles', 'America/Denver', 'America/Chicago', 'America/New_York',
-      'America/Toronto', 'America/Mexico_City', 'America/Bogota', 'America/Sao_Paulo',
-      'America/Argentina/Buenos_Aires',
+      { id: 'Pacific/Honolulu', cities: 'Honolulu' },
+      { id: 'America/Anchorage', cities: 'Anchorage' },
+      { id: 'America/Los_Angeles', cities: 'Los Angeles, Vancouver, Seattle' },
+      { id: 'America/Phoenix', cities: 'Phoenix' },
+      { id: 'America/Denver', cities: 'Denver, Calgary' },
+      { id: 'America/Chicago', cities: 'Chicago, Dallas, Winnipeg' },
+      { id: 'America/Mexico_City', cities: 'Mexico City, Guatemala City' },
+      { id: 'America/New_York', cities: 'New York, Toronto, Miami' },
+      { id: 'America/Halifax', cities: 'Halifax' },
+      { id: 'America/St_Johns', cities: "St John's" },
     ],
   },
   {
-    region: 'Europe & Africa',
+    region: 'South America & Caribbean',
     zones: [
-      'Europe/London', 'Europe/Dublin', 'Europe/Lisbon', 'Europe/Madrid', 'Europe/Paris',
-      'Europe/Berlin', 'Europe/Amsterdam', 'Europe/Stockholm', 'Europe/Warsaw',
-      'Europe/Athens', 'Europe/Istanbul', 'Europe/Moscow',
-      'Africa/Casablanca', 'Africa/Lagos', 'Africa/Cairo', 'Africa/Johannesburg', 'Africa/Nairobi',
+      { id: 'America/Bogota', cities: 'Bogotá, Lima, Panama City' },
+      { id: 'America/Caracas', cities: 'Caracas' },
+      { id: 'America/La_Paz', cities: 'La Paz' },
+      { id: 'America/Santiago', cities: 'Santiago' },
+      { id: 'America/Sao_Paulo', cities: 'São Paulo, Rio de Janeiro' },
+      { id: 'America/Argentina/Buenos_Aires', cities: 'Buenos Aires, Montevideo' },
     ],
   },
   {
-    region: 'Middle East & Asia',
+    region: 'Europe',
     zones: [
-      'Asia/Jerusalem', 'Asia/Dubai', 'Asia/Riyadh', 'Asia/Tehran', 'Asia/Karachi',
-      'Asia/Kolkata', 'Asia/Colombo', 'Asia/Dhaka', 'Asia/Bangkok', 'Asia/Jakarta',
-      'Asia/Singapore', 'Asia/Hong_Kong', 'Asia/Shanghai', 'Asia/Manila',
-      'Asia/Seoul', 'Asia/Tokyo',
+      { id: 'Atlantic/Reykjavik', cities: 'Reykjavík' },
+      { id: 'Europe/London', cities: 'London, Edinburgh' },
+      { id: 'Europe/Dublin', cities: 'Dublin' },
+      { id: 'Europe/Lisbon', cities: 'Lisbon' },
+      { id: 'Europe/Madrid', cities: 'Madrid, Barcelona' },
+      { id: 'Europe/Paris', cities: 'Paris, Brussels' },
+      { id: 'Europe/Amsterdam', cities: 'Amsterdam' },
+      { id: 'Europe/Berlin', cities: 'Berlin, Frankfurt, Munich' },
+      { id: 'Europe/Zurich', cities: 'Zurich, Geneva' },
+      { id: 'Europe/Rome', cities: 'Rome, Milan' },
+      { id: 'Europe/Vienna', cities: 'Vienna' },
+      { id: 'Europe/Prague', cities: 'Prague' },
+      { id: 'Europe/Stockholm', cities: 'Stockholm, Oslo, Copenhagen' },
+      { id: 'Europe/Warsaw', cities: 'Warsaw' },
+      { id: 'Europe/Budapest', cities: 'Budapest' },
+      { id: 'Europe/Athens', cities: 'Athens' },
+      { id: 'Europe/Helsinki', cities: 'Helsinki' },
+      { id: 'Europe/Bucharest', cities: 'Bucharest' },
+      { id: 'Europe/Kyiv', cities: 'Kyiv' },
+      { id: 'Europe/Istanbul', cities: 'Istanbul, Ankara' },
+      { id: 'Europe/Moscow', cities: 'Moscow' },
+    ],
+  },
+  {
+    region: 'Africa',
+    zones: [
+      { id: 'Africa/Casablanca', cities: 'Casablanca' },
+      { id: 'Africa/Accra', cities: 'Accra' },
+      { id: 'Africa/Lagos', cities: 'Lagos, Kinshasa' },
+      { id: 'Africa/Algiers', cities: 'Algiers, Tunis' },
+      { id: 'Africa/Cairo', cities: 'Cairo' },
+      { id: 'Africa/Johannesburg', cities: 'Johannesburg, Cape Town' },
+      { id: 'Africa/Nairobi', cities: 'Nairobi, Addis Ababa' },
+    ],
+  },
+  {
+    // Split out of the old "Middle East & Asia" bucket. These are the zones the
+    // raw IANA "Asia/" prefix mislabelled most visibly.
+    region: 'Middle East',
+    zones: [
+      { id: 'Asia/Jerusalem', cities: 'Jerusalem, Tel Aviv' },
+      { id: 'Asia/Beirut', cities: 'Beirut' },
+      { id: 'Asia/Amman', cities: 'Amman' },
+      { id: 'Asia/Baghdad', cities: 'Baghdad' },
+      { id: 'Asia/Riyadh', cities: 'Riyadh, Kuwait City, Doha' },
+      { id: 'Asia/Dubai', cities: 'Dubai, Abu Dhabi, Muscat' },
+      { id: 'Asia/Tehran', cities: 'Tehran' },
+    ],
+  },
+  {
+    region: 'Asia',
+    zones: [
+      { id: 'Asia/Kabul', cities: 'Kabul' },
+      { id: 'Asia/Karachi', cities: 'Karachi, Lahore, Islamabad' },
+      { id: 'Asia/Tashkent', cities: 'Tashkent' },
+      { id: 'Asia/Kolkata', cities: 'Mumbai, Delhi, Bengaluru' },
+      { id: 'Asia/Kathmandu', cities: 'Kathmandu' },
+      { id: 'Asia/Colombo', cities: 'Colombo' },
+      { id: 'Asia/Dhaka', cities: 'Dhaka' },
+      { id: 'Asia/Yangon', cities: 'Yangon' },
+      { id: 'Asia/Bangkok', cities: 'Bangkok, Hanoi' },
+      { id: 'Asia/Jakarta', cities: 'Jakarta' },
+      { id: 'Asia/Singapore', cities: 'Singapore, Kuala Lumpur' },
+      { id: 'Asia/Hong_Kong', cities: 'Hong Kong' },
+      { id: 'Asia/Shanghai', cities: 'Shanghai, Beijing' },
+      { id: 'Asia/Taipei', cities: 'Taipei' },
+      { id: 'Asia/Manila', cities: 'Manila' },
+      { id: 'Asia/Seoul', cities: 'Seoul' },
+      { id: 'Asia/Tokyo', cities: 'Tokyo, Osaka' },
     ],
   },
   {
     region: 'Oceania',
-    zones: ['Australia/Perth', 'Australia/Brisbane', 'Australia/Sydney', 'Pacific/Auckland'],
+    zones: [
+      { id: 'Australia/Perth', cities: 'Perth' },
+      { id: 'Australia/Adelaide', cities: 'Adelaide' },
+      { id: 'Australia/Brisbane', cities: 'Brisbane' },
+      { id: 'Australia/Sydney', cities: 'Sydney, Melbourne, Canberra' },
+      { id: 'Pacific/Auckland', cities: 'Auckland, Wellington' },
+      { id: 'Pacific/Fiji', cities: 'Suva' },
+    ],
   },
-  { region: 'Other', zones: ['UTC'] },
+  {
+    region: 'Universal',
+    zones: [{ id: 'UTC', cities: 'Coordinated Universal Time' }], // name === cities, printed once
+  },
 ];
+
+/**
+ * Zones where ICU's own name is misleading, because it names the zone after a
+ * larger country sharing the same offset. Kept deliberately tiny — everything
+ * else comes from Intl so it stays correct across DST and tzdata updates.
+ */
+const ZONE_NAME_OVERRIDES = {
+  'Asia/Colombo': 'Sri Lanka Standard Time',
+  'Africa/Casablanca': 'Morocco Time',
+  'Asia/Amman': 'Jordan Time',
+  UTC: 'Coordinated Universal Time',
+};
+
+/** Flat id -> cities map, for labelling a zone that isn't in a group. */
+const ZONE_CITIES = Object.fromEntries(
+  TIMEZONE_GROUPS.flatMap((g) => g.zones.map((z) => [z.id, z.cities]))
+);
+
+/**
+ * One Intl part for a zone, e.g. ('Asia/Dubai', 'longOffset') -> 'GMT+04:00'.
+ * Returns '' for anything Intl won't accept, so a bad or unsupported zone
+ * degrades to a plainer label instead of throwing inside a render.
+ */
+function zonePart(zone, style, at) {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: style })
+      .formatToParts(at)
+      .find((p) => p.type === 'timeZoneName')?.value || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Human label for a zone: "(GMT+05:00) Pakistan Standard Time — Karachi, Lahore".
+ *
+ * Both the offset and the standard-time name come from Intl at call time rather
+ * than being written down here, because both move: half the world shifts an
+ * hour twice a year, and a hardcoded table is wrong for weeks at a stretch
+ * after each transition. `at` is injectable so the label can be checked for a
+ * specific date in tests.
+ */
+export function formatTimezoneLabel(zone, cities = ZONE_CITIES[zone], at = new Date()) {
+  const offset = zonePart(zone, 'longOffset', at);
+  const place = cities || String(zone).split('/').pop().replace(/_/g, ' ');
+  // ICU names some zones after a bigger neighbour that shares their offset —
+  // Colombo comes back as "India Standard Time", which reads as an error to a
+  // Sri Lankan. An explicit override wins where that happens.
+  const name = ZONE_NAME_OVERRIDES[zone] ?? zonePart(zone, 'long', at);
+
+  // Intl returns the offset again as the "long" name for zones it has no
+  // localized name for (Casablanca, Amman) — treat that as "no name" rather
+  // than printing "(GMT+01:00) GMT+01:00" or leaving a dangling dash.
+  const named = name && name !== offset;
+  const body = !named ? place : (place === name ? name : `${name} — ${place}`);
+  return offset ? `(${offset}) ${body}` : body;
+}
+
+/** Sort key: eastward from UTC-12, so a region's list reads in offset order. */
+export function timezoneOffsetMinutes(zone, at = new Date()) {
+  const m = /GMT([+-])(\d{2}):(\d{2})/.exec(zonePart(zone, 'longOffset', at));
+  if (!m) return 0;
+  return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+}
 
 /** The browser's own zone, falling back to UTC where Intl is unavailable. */
 export function detectTimezone() {

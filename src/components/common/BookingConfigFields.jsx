@@ -6,6 +6,8 @@ import {
   SESSION_DURATIONS,
   SESSION_GAPS,
   TIMEZONE_GROUPS,
+  formatTimezoneLabel,
+  timezoneOffsetMinutes,
 } from '../../utils/bookingConfig';
 
 /**
@@ -22,6 +24,30 @@ import {
 export function BookingConfigFields({ config, onChange }) {
   const toggleDay = (day) =>
     onChange('availableDays', { ...config.availableDays, [day]: !config.availableDays[day] });
+
+  // Labels are derived from Intl (offset + standard-time name), which means
+  // ~2 DateTimeFormat constructions per zone — done once per mount rather than
+  // on every keystroke elsewhere in the form. Sorted west-to-east inside each
+  // region so the list reads in offset order instead of alphabetically.
+  const zoneGroups = React.useMemo(
+    () =>
+      TIMEZONE_GROUPS.map((group) => ({
+        region: group.region,
+        zones: group.zones
+          .map((z) => ({
+            id: z.id,
+            label: formatTimezoneLabel(z.id, z.cities),
+            offset: timezoneOffsetMinutes(z.id),
+          }))
+          .sort((a, b) => a.offset - b.offset),
+      })),
+    []
+  );
+
+  const listedZones = React.useMemo(
+    () => new Set(zoneGroups.flatMap((g) => g.zones.map((z) => z.id))),
+    [zoneGroups]
+  );
 
   return (
     <>
@@ -135,16 +161,22 @@ export function BookingConfigFields({ config, onChange }) {
           onChange={(e) => onChange('timezone', e.target.value)}
           style={{ width: '100%' }}
         >
-          {/* The detected zone may not be in the curated list below (it's a short
+          {/* The current zone may not be in the curated list below (it's a short
               list, not the whole tz database) — keep it selectable so a valid
-              pre-filled value can never silently reset to something else. */}
-          {!TIMEZONE_GROUPS.some((g) => g.zones.includes(config.timezone)) && (
-            <option value={config.timezone}>{config.timezone} (detected)</option>
+              value can never silently reset to something else. Covers both a
+              browser-detected zone and one saved before this list changed, so
+              it's labelled "current" rather than "detected". Runs through the
+              same formatter, so it doesn't stand out as the one raw IANA
+              string in the menu. */}
+          {!listedZones.has(config.timezone) && (
+            <option value={config.timezone}>
+              {formatTimezoneLabel(config.timezone)} — current
+            </option>
           )}
-          {TIMEZONE_GROUPS.map((group) => (
+          {zoneGroups.map((group) => (
             <optgroup key={group.region} label={group.region}>
               {group.zones.map((z) => (
-                <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>
+                <option key={z.id} value={z.id}>{z.label}</option>
               ))}
             </optgroup>
           ))}
