@@ -267,6 +267,188 @@ export function timezoneOffsetMinutes(zone, at = new Date()) {
   return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
 }
 
+/* ── Full timezone list ─────────────────────────────────────────────────────
+ *
+ * Every zone the platform knows about, not the curated subset above. The
+ * curated groups are still the source of nicer city labels and of the Middle
+ * East regrouping, but they no longer decide what's *selectable* — an expert in
+ * Almaty, Reunion or Newfoundland was previously stuck with whatever the
+ * browser detected, or with a neighbouring zone that happened to share an
+ * offset today and won't after the next rule change.
+ */
+
+/** IANA continent prefix -> the region people would actually look under. */
+const REGION_BY_PREFIX = {
+  Africa: 'Africa',
+  America: 'Americas',
+  Asia: 'Asia',
+  Europe: 'Europe',
+  Australia: 'Oceania',
+  Pacific: 'Oceania',
+  Atlantic: 'Atlantic',
+  Indian: 'Indian Ocean',
+  Antarctica: 'Antarctica',
+  Arctic: 'Arctic',
+};
+
+/**
+ * Zones the IANA "Asia/" prefix files under the wrong heading for a human.
+ * This is the original complaint: Dubai and Riyadh are not somewhere you look
+ * for under Asia.
+ */
+const MIDDLE_EAST_ZONES = new Set([
+  'Asia/Amman', 'Asia/Baghdad', 'Asia/Bahrain', 'Asia/Beirut', 'Asia/Damascus',
+  'Asia/Dubai', 'Asia/Gaza', 'Asia/Hebron', 'Asia/Jerusalem', 'Asia/Kuwait',
+  'Asia/Muscat', 'Asia/Nicosia', 'Asia/Qatar', 'Asia/Riyadh', 'Asia/Tehran',
+  'Asia/Aden', 'Asia/Tel_Aviv', 'Asia/Istanbul',
+]);
+
+const REGION_ORDER = [
+  'Americas', 'Europe', 'Africa', 'Middle East', 'Asia', 'Oceania',
+  'Atlantic', 'Indian Ocean', 'Antarctica', 'Arctic', 'Other', 'Universal',
+];
+
+function regionForZone(id) {
+  if (id === 'UTC' || id === 'GMT') return 'Universal';
+  if (MIDDLE_EAST_ZONES.has(id)) return 'Middle East';
+  return REGION_BY_PREFIX[String(id).split('/')[0]] || 'Other';
+}
+
+/**
+ * "America/Argentina/Buenos_Aires" -> "Buenos Aires, Argentina".
+ * Curated labels win where we have them — they list the alternate cities that
+ * share the zone, which is what people actually search for.
+ */
+function citiesForZone(id) {
+  if (ZONE_CITIES[id]) return ZONE_CITIES[id];
+  const parts = String(id).split('/').map((p) => p.replace(/_/g, ' '));
+  if (parts.length >= 3) return `${parts[2]}, ${parts[1]}`;
+  return parts[parts.length - 1] || id;
+}
+
+/**
+ * Every selectable zone, decorated for display and search.
+ *
+ * Built once and cached: labelling all ~420 zones costs ~80ms of Intl work,
+ * which is fine on first open of the picker but not on every render. The cache
+ * means a tab left open across a DST transition shows the old offset until
+ * reload — an acceptable trade against re-deriving 840 formatters repeatedly.
+ */
+let _timezoneCache = null;
+
+export function listTimezones() {
+  if (_timezoneCache) return _timezoneCache;
+
+  let ids;
+  try {
+    // The authoritative list, straight from the platform's own tz database —
+    // so it stays current as browsers ship tzdata updates, with no list here
+    // to go stale.
+    ids = Intl.supportedValuesOf('timeZone');
+  } catch {
+    // Pre-2022 browsers have no supportedValuesOf. Fall back to the curated
+    // groups rather than rendering an empty picker.
+    ids = TIMEZONE_GROUPS.flatMap((g) => g.zones.map((z) => z.id));
+  }
+
+  // Merge in the curated ids and collapse aliases.
+  //
+  // Which spelling of a zone counts as "canonical" depends on how old the
+  // running engine's ICU data is: some return Asia/Kolkata, others still
+  // return the legacy Asia/Calcutta for the same zone. That split matters
+  // because the stored value in Firestore is the modern name — on an engine
+  // that lists only the legacy one, an Indian expert's saved zone would be
+  // absent from its own picker, and re-picking would silently rewrite their
+  // config to the legacy id. Grouping by each engine's own canonical form and
+  // then preferring OUR spelling makes the list identical everywhere.
+  const canonical = (id) => {
+    try {
+      return new Intl.DateTimeFormat('en-US', { timeZone: id }).resolvedOptions().timeZone;
+    } catch {
+      return null;
+    }
+  };
+
+  const preferred = new Map(); // canonical zone -> id we'll actually show
+  for (const id of ['UTC', ...ids, ...Object.keys(ZONE_CITIES)]) {
+    const key = canonical(id);
+    if (!key) continue; // engine doesn't know this zone at all
+    const held = preferred.get(key);
+    // Curated ids win: they carry the better city label and match what's stored.
+    if (!held || (ZONE_CITIES[id] && !ZONE_CITIES[held])) preferred.set(key, id);
+  }
+
+  _timezoneCache = [...preferred.values()]
+    .map((id) => {
+      const cities = citiesForZone(id);
+      const label = formatTimezoneLabel(id, cities);
+      return {
+        id,
+        label,
+        cities,
+        region: regionForZone(id),
+        offset: timezoneOffsetMinutes(id),
+        // Everything a query can match on, lowercased once up front: the
+        // rendered label (carries the country via "Pakistan Standard Time"),
+        // the raw IANA id, and the id with separators flattened so "new york"
+        // finds America/New_York.
+        haystack: `${label} ${id} ${String(id).replace(/[_/]/g, ' ')}`.toLowerCase(),
+      };
+    })
+    .sort((a, b) => {
+      const ra = REGION_ORDER.indexOf(a.region);
+      const rb = REGION_ORDER.indexOf(b.region);
+      if (ra !== rb) return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb);
+      if (a.offset !== b.offset) return a.offset - b.offset;
+      return a.cities.localeCompare(b.cities);
+    });
+
+  return _timezoneCache;
+}
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * How well one zone answers one search term.
+ *
+ * Plain substring matching ranked "Knox, Indiana" above "India Standard Time"
+ * for the query "india", which is the opposite of what anyone means. A whole
+ * word beats a word-prefix beats a bare substring, so India outranks Indiana
+ * while both stay findable.
+ */
+function termScore(zone, term) {
+  const t = escapeRe(term);
+  if (new RegExp(`\\b${t}\\b`).test(zone.haystack)) return 100;
+  if (new RegExp(`\\b${t}`).test(zone.haystack)) return 40;
+  return zone.haystack.includes(term) ? 10 : 0;
+}
+
+/**
+ * Filters and ranks the full list. An empty query returns everything with the
+ * region grouping intact; a query returns a flat list, best match first.
+ */
+export function searchTimezones(query) {
+  const all = listTimezones();
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return all;
+
+  // Every whitespace-separated term must hit, so "australian sydney" narrows
+  // rather than widening the way a plain OR would.
+  const terms = q.split(/\s+/);
+  const scored = [];
+  for (const z of all) {
+    let total = 0;
+    for (const term of terms) {
+      const s = termScore(z, term);
+      if (!s) { total = 0; break; }
+      total += s;
+    }
+    if (total) scored.push({ z, total });
+  }
+  // Stable within a score band: preserves the region/offset ordering built above.
+  return scored.sort((a, b) => b.total - a.total).map((s) => s.z);
+}
+
 /** The browser's own zone, falling back to UTC where Intl is unavailable. */
 export function detectTimezone() {
   try {
