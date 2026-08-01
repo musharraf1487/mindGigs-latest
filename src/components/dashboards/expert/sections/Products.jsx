@@ -7,6 +7,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { X } from 'lucide-react';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { formatOfferPrice } from '../../../../utils/price';
+import { formatMoney } from '../../../../utils/currency';
 
 const ICONS = ['package', 'file', 'chart', 'bot', 'palette', 'dollar'];
 const ICON_LABELS = { package: 'Template', file: 'Document', chart: 'Spreadsheet', bot: 'AI Tool', palette: 'Design', dollar: 'Finance' };
@@ -24,7 +25,7 @@ const EMPTY_PRODUCT = {
   deliveryLink: '',
   sales: 0,
   views: 0,
-  revenue: '$0',
+  revenue: '0',
   active: true,
 };
 
@@ -55,7 +56,7 @@ function ProductImageThumb({ imageUrl, icon, size = 64 }) {
 
 /* ── UPLOAD / EDIT MODAL ── */
 function ProductModal({ product, onSave, onClose, onDelete, notify }) {
-  const { currentUser } = useAuth();
+  const { currentUser, currency } = useAuth();
   const isNew = !product;
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
@@ -122,7 +123,10 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
       // Auto-compute revenue for new products based on price × sales
       const price = parseFloat(form.price.replace(/[^0-9.]/g, '')) || 0;
       const rev = (price * (form.sales || 0)).toFixed(0);
-      onSave({ ...form, fileUrl, imageUrl, revenue: `$${rev}` });
+      // Stored bare — the symbol is resolved at render from users.currency, so
+      // a later currency switch re-labels it instead of leaving a stale symbol
+      // baked into the stored string.
+      onSave({ ...form, fileUrl, imageUrl, revenue: String(rev) });
     } catch (err) {
       console.error('Failed to upload product file:', err);
       notify && notify('Failed to upload product file. Please try again.', 'error');
@@ -176,7 +180,7 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
           {/* Price */}
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
-            <input className="input" type="text" value={form.price} onChange={e => set('price', e.target.value)} placeholder="e.g. $79" required style={{ width: '100%' }} />
+            <input className="input" type="text" value={form.price} onChange={e => set('price', e.target.value)} placeholder={`e.g. ${currency.symbol}79`} required style={{ width: '100%' }} />
           </div>
 
           {/* Description */}
@@ -318,6 +322,8 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
 
 /* ── STATS MODAL ── */
 function StatsModal({ product, onClose }) {
+  // Own-dashboard view, so the signed-in account's currency is the right one.
+  const { currency } = useAuth();
   const price = parseFloat((product.price || '0').replace(/[^0-9.]/g, '')) || 0;
   const sales = product.sales || 0;
   const views = product.views || Math.floor(Math.random() * 400 + 80);
@@ -326,7 +332,7 @@ function StatsModal({ product, onClose }) {
 
   const stats = [
     { label: 'Total Sales', val: sales, icon: '🛒', color: 'var(--gb)' },
-    { label: 'Total Revenue', val: `$${revenue.toLocaleString()}`, icon: '💰', color: 'var(--teal)' },
+    { label: 'Total Revenue', val: formatMoney(revenue, currency, { decimals: 0 }), icon: '💰', color: 'var(--teal)' },
     { label: 'Page Views', val: views, icon: '👁️', color: 'var(--gd)' },
     { label: 'Conversion Rate', val: `${convRate}%`, icon: '📈', color: '#8b5cf6' },
   ];
@@ -394,7 +400,7 @@ function StatsModal({ product, onClose }) {
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1, padding: '14px 18px', borderRadius: 10, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.05)' }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--mu)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>Price</div>
-              <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--gb)' }}>{formatOfferPrice(product.price)}</div>
+              <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--gb)' }}>{formatOfferPrice(product.price, currency)}</div>
             </div>
             <div style={{ flex: 1, padding: '14px 18px', borderRadius: 10, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.05)' }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--mu)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>Status</div>
@@ -422,7 +428,7 @@ export function Products({ user, expertData, notify }) {
     id: p.id || Math.random().toString(36).slice(2),
     views: p.views ?? Math.floor(Math.random() * 400 + 80),
     sales: p.sales ?? 0,
-    revenue: `$${((parseFloat((p.price || '0').replace(/[^0-9.]/g, '')) || 0) * (p.sales || 0)).toFixed(0)}`,
+    revenue: formatMoney((parseFloat((p.price || '0').replace(/[^0-9.]/g, '')) || 0) * (p.sales || 0), user, { decimals: 0 }),
     active: p.active ?? true,
   }));
 
@@ -455,7 +461,7 @@ export function Products({ user, expertData, notify }) {
 
   const handleUpload = async (form) => {
     const previous = products;
-    const newProduct = { ...form, id: Date.now().toString(36), sales: 0, views: 0, revenue: '$0' };
+    const newProduct = { ...form, id: Date.now().toString(36), sales: 0, views: 0, revenue: '0' };
     const updated = [newProduct, ...products];
     setProducts(updated);
     setShowUpload(false);
@@ -533,7 +539,7 @@ export function Products({ user, expertData, notify }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
                   <h3 style={{ fontSize: '0.95rem', fontWeight: '700', color: 'var(--gd)', lineHeight: 1.4, flex: 1 }}>{product.title}</h3>
                   <div style={{ fontSize: '1.1rem', fontWeight: '800', color: 'var(--gb)', marginLeft: 8, whiteSpace: 'nowrap' }}>
-                    {formatOfferPrice(product.price)}
+                    {formatOfferPrice(product.price, user)}
                   </div>
                 </div>
 

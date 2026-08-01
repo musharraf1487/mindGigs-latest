@@ -55,50 +55,57 @@ setGlobalOptions({ region: 'us-central1' });
 //
 //   REFERRAL LINK  — an identity. Used at SIGNUP. Whoever's link brought you in
 //                    is written to users.referredById once, for life. They earn
-//                    7.5% of everything you ever buy OR sell.
+//                    7.5% of everything you ever buy OR sell. EVERY account has
+//                    one, buyer or seller.
 //
-//   COUPON CODE    — a discount. Used at CHECKOUT. It gives the BUYER 5% off,
-//                    funded entirely out of the platform's cut (the seller's
-//                    70% is untouched), and pays the code's owner 7.5%.
+//   COUPON CODE    — a discount, and EXPERTS ONLY. Used at CHECKOUT, and only
+//                    against that expert's OWN items. The expert chooses the
+//                    percentage themselves (users.discountPercent) and funds it
+//                    out of their own cut.
 //
-// Three commission channels can therefore fire on a single sale, and they
-// STACK — a coupon at checkout never displaces either lifetime referrer:
+// ── Why a coupon only works on its owner's items ─────────────────────────────
+// The discount now comes off the price BEFORE the split, so whoever sells the
+// item pays for it. Letting expert A's code discount expert B's product would
+// make B fund a markdown A chose. So resolveCouponCode must land on the seller
+// of the thing being bought, or the code simply doesn't apply.
 //
-//   1. seller's referrer  — users.referredById of the SELLER   (lifetime)
-//   2. buyer's referrer   — users.referredById of the BUYER    (lifetime)
-//   3. coupon owner       — resolved from the checkout coupon  (per sale)
+// This also retires the old third channel. The coupon owner used to earn 7.5%
+// on any sale their code touched; now the owner IS the seller, and paying them
+// a commission on their own sale is money moving between their own pockets.
 //
-// Every percentage below is taken off the LIST price, never the discounted
-// price — including the coupon owner's 7.5% and the seller's 70%.
+// ── The split ────────────────────────────────────────────────────────────────
+// Everything is a percentage of the CHARGED amount (list minus the expert's
+// discount), not of the list price. The expert set the discount, so the expert
+// shares its cost:
 //
-// ⚠️  MARGIN WARNING — this is deliberate, not a bug.
-// On a fully-stacked sale the platform nets NEGATIVE:
+//   charged     = list × (1 − expert's discount%)
+//   seller      = 70% of charged
+//   platform    = 30% of charged  ← and the referrers are paid OUT OF this
+//     − seller's referrer  7.5% of charged
+//     − buyer's referrer   7.5% of charged
 //
-//   List $100 · 5% discount · all three channels firing
-//     buyer charged           95.00
-//     seller (70% of list)    70.00
-//     seller's referrer        7.50
-//     buyer's referrer         7.50
-//     coupon owner             7.50
+//   List 100 · expert set 10% off · both referrers firing
+//     buyer charged           90.00
+//     seller (70%)            63.00
+//     seller's referrer        6.75   ┐ out of the
+//     buyer's referrer         6.75   ┘ platform's 27.00
 //     ─────────────────────────────
-//     platform                 2.50   ← 2.5% gross
-//     Stripe (2.9% + 30c)      3.06
-//     platform NET            −0.56   ← loses money
+//     platform NET            13.50   ← 15% of charged
 //
-// The gap is structural (2.5% gross vs ~2.9% processing), so it holds at every
-// ticket size: −$4.30 on a $1,000 sale, −$43 on a $10,000 one. This was chosen
-// knowingly over a payout floor. Such sales are counted in
-// platformStats/earnings.negativeMarginSales and flagged on the commission doc
-// as `platformNegative` so the rate can be revisited with real numbers.
+// The platform can no longer go negative: the two referral channels total 15%
+// of charged against a 30% cut, and platformAmount is floored at 0 regardless
+// (see processCommissionSplit) so a future rate change can't silently invert
+// it. `platformNegative` and negativeMarginSales are kept on the ledger, now as
+// a tripwire for exactly that rather than an expected outcome.
 //
 // Experts don't need a separate generated coupon code — their `handle` doubles
 // as one. Everyone also gets a system-generated 6-char code in the
-// `affiliateCodes` collection, so a user who switches sides keeps one stable
-// referral identity either way.
-const SELLER_RATE = 0.70;          // seller's cut of the list price
-const REFERRAL_RATE = 0.075;       // each lifetime referrer's cut of the list price
-const COUPON_RATE = 0.075;         // coupon owner's cut of the list price
-const COUPON_DISCOUNT_RATE = 0.05; // buyer's discount, funded by the platform
+// `affiliateCodes` collection; for a buyer that code is purely the token in
+// their referral link, and is never valid as a discount at checkout.
+const SELLER_RATE = 0.70;           // seller's cut of the CHARGED amount
+const REFERRAL_RATE = 0.075;        // each lifetime referrer's cut of the CHARGED amount
+const DEFAULT_DISCOUNT_PERCENT = 0; // an expert who has never set one gives no discount
+const MAX_DISCOUNT_PERCENT = 50;    // ceiling, so a typo can't zero out a sale
 
 // ─── Helper: resolve a checkout-time coupon code to its owner ─────────────────
 // Checks affiliateCodes (uppercase match) first, then falls back to an expert's
@@ -827,6 +834,42 @@ async function requireAdmin(req, res) {
   return { uid: decoded.uid, data: snap.data(), token: decoded };
 }
 
+// ─── Helper: the expert's selling currency ────────────────────────────────────
+/**
+ * Every currency the platform sells in, as Stripe's lowercase ISO codes.
+ * Deliberately duplicated from src/utils/currency.js rather than shared —
+ * functions/ has its own package.json and can't import from the Vite app.
+ * KEEP THE TWO LISTS IN SYNC.
+ */
+const SUPPORTED_STRIPE_CURRENCIES = new Set(['usd', 'gbp', 'eur', 'sar', 'aed']);
+const DEFAULT_STRIPE_CURRENCY = 'usd';
+
+/**
+ * Which currency an expert sells in, resolved server-side from their user doc.
+ *
+ * Never taken from the request body: the currency decides what the buyer's card
+ * is actually charged, so a tampered client must not be able to turn a
+ * "SR 700" listing into a 700 USD charge. An expert with no `currency` field —
+ * i.e. every account created before multi-currency — is USD, which is what
+ * their existing prices have always meant.
+ *
+ * @returns {Promise<string>} a lowercase Stripe currency code
+ */
+async function expertStripeCurrency(expertId) {
+  if (!expertId) return DEFAULT_STRIPE_CURRENCY;
+  try {
+    const snap = await db.collection('users').doc(expertId).get();
+    const raw = snap.exists ? snap.data().currency : null;
+    const code = String(raw || '').toLowerCase();
+    return SUPPORTED_STRIPE_CURRENCIES.has(code) ? code : DEFAULT_STRIPE_CURRENCY;
+  } catch (err) {
+    // A lookup failure must not block a sale; USD matches how every price on
+    // the platform behaved before this existed.
+    console.error('[expertStripeCurrency] lookup failed, defaulting to USD:', err);
+    return DEFAULT_STRIPE_CURRENCY;
+  }
+}
+
 // ─── Helper: validate a checkout coupon ───────────────────────────────────────
 /**
  * Decides whether a coupon entered at checkout is usable, and by extension
@@ -840,44 +883,89 @@ async function requireAdmin(req, res) {
  * @returns {{ ownerId: string|null, valid: boolean, reason: string }}
  *   reason: 'none' | 'unknown' | 'self' | 'ok'
  */
-async function validateCheckoutCoupon(couponCode, buyerUid) {
-  if (!couponCode) return { ownerId: null, valid: false, reason: 'none' };
+async function validateCheckoutCoupon(couponCode, buyerUid, sellerId) {
+  if (!couponCode) return { ownerId: null, valid: false, reason: 'none', discountPercent: 0 };
 
   const resolved = await resolveCouponCode(couponCode);
-  if (!resolved) return { ownerId: null, valid: false, reason: 'unknown' };
+  if (!resolved) return { ownerId: null, valid: false, reason: 'unknown', discountPercent: 0 };
 
-  // Every account has a coupon code, so without this a buyer could apply their
-  // own and take 5% off everything, forever, out of the platform's cut. That's
-  // a price cut rather than a referral mechanic.
+  // Every account has a code, so without this a buyer could apply their own and
+  // mark down everything they buy, forever.
   if (buyerUid && resolved.ownerId === buyerUid) {
-    return { ownerId: null, valid: false, reason: 'self' };
+    return { ownerId: null, valid: false, reason: 'self', discountPercent: 0 };
   }
 
-  return { ownerId: resolved.ownerId, valid: true, reason: 'ok' };
+  // A coupon discounts its owner's OWN goods and nothing else — the discount
+  // comes out of the seller's cut now, so anyone else's code would spend money
+  // that isn't the code owner's to spend. This is also what stops a buyer
+  // hunting for the most generous expert's code and using it site-wide.
+  if (!sellerId || resolved.ownerId !== sellerId) {
+    return { ownerId: null, valid: false, reason: 'not-seller', discountPercent: 0 };
+  }
+
+  // The rate lives on the expert's own doc and is read fresh at checkout, so
+  // changing it in the dashboard takes effect on the next sale rather than
+  // being frozen into codes already shared.
+  const discountPercent = await expertDiscountPercent(resolved.ownerId);
+  if (discountPercent <= 0) {
+    return { ownerId: null, valid: false, reason: 'no-discount', discountPercent: 0 };
+  }
+
+  return { ownerId: resolved.ownerId, valid: true, reason: 'ok', discountPercent };
 }
 
-/** List price → what the buyer actually pays. */
-function applyCouponDiscount(listAmount, couponValid) {
-  const discountAmount = couponValid ? Math.round(listAmount * COUPON_DISCOUNT_RATE) : 0;
+/**
+ * How much this expert takes off their own prices, as a whole percentage.
+ * Clamped to [0, MAX_DISCOUNT_PERCENT] and never trusted from the client — it
+ * decides real money, so it's read from the user doc server-side.
+ */
+async function expertDiscountPercent(expertId) {
+  if (!expertId) return DEFAULT_DISCOUNT_PERCENT;
+  try {
+    const snap = await db.collection('users').doc(expertId).get();
+    if (!snap.exists) return DEFAULT_DISCOUNT_PERCENT;
+    const raw = Number(snap.data().discountPercent);
+    if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_DISCOUNT_PERCENT;
+    return Math.min(Math.round(raw), MAX_DISCOUNT_PERCENT);
+  } catch (err) {
+    // Never block a sale over this — no discount is the safe direction.
+    console.error('[expertDiscountPercent] lookup failed, defaulting to none:', err);
+    return DEFAULT_DISCOUNT_PERCENT;
+  }
+}
+
+/** List price → what the buyer actually pays, at the expert's own rate. */
+function applyCouponDiscount(listAmount, couponValid, discountPercent = 0) {
+  const pct = couponValid ? Math.min(Math.max(Number(discountPercent) || 0, 0), MAX_DISCOUNT_PERCENT) : 0;
+  const discountAmount = Math.round(listAmount * (pct / 100));
   return { discountAmount, chargedAmount: listAmount - discountAmount };
 }
 
-// A single reusable Stripe Coupon for subscriptions. Reducing `unit_amount`
-// would discount EVERY renewal forever, while commission is only processed on
-// the first payment — so subscriptions keep their full recurring price and take
-// the 5% off once, via this. Fixed ID so we create it at most once per account.
-const STRIPE_ONCE_COUPON_ID = 'mindgigs_referral_5pct_once';
+// Reusable Stripe Coupons for subscriptions. Reducing `unit_amount` would
+// discount EVERY renewal forever, while commission is only processed on the
+// first payment — so subscriptions keep their full recurring price and take the
+// discount once, via one of these.
+//
+// One Stripe Coupon object per percentage rather than one overall, now that
+// each expert picks their own rate. The ID is derived from the percentage, so
+// two experts on 10% share a single reusable object and we create at most one
+// per distinct rate per Stripe account (bounded by MAX_DISCOUNT_PERCENT).
+function onceCouponId(percent) {
+  return `mindgigs_discount_${percent}pct_once`;
+}
 
-async function getOrCreateOnceCoupon(stripe) {
+async function getOrCreateOnceCoupon(stripe, percent) {
+  const pct = Math.min(Math.max(Math.round(Number(percent) || 0), 1), MAX_DISCOUNT_PERCENT);
+  const id = onceCouponId(pct);
   try {
-    return await stripe.coupons.retrieve(STRIPE_ONCE_COUPON_ID);
+    return await stripe.coupons.retrieve(id);
   } catch (err) {
     if (err?.statusCode !== 404 && err?.raw?.code !== 'resource_missing') throw err;
     return await stripe.coupons.create({
-      id: STRIPE_ONCE_COUPON_ID,
-      percent_off: COUPON_DISCOUNT_RATE * 100,
+      id,
+      percent_off: pct,
       duration: 'once',
-      name: 'mindGigs referral discount',
+      name: `mindGigs ${pct}% expert discount`,
     });
   }
 }
@@ -891,7 +979,10 @@ async function getOrCreateOnceCoupon(stripe) {
 //                  discount). Only used to work out the platform's remainder,
 //                  which is what makes the discount come out of the platform's
 //                  cut rather than anyone else's.
-async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAmount, buyerUid, saleType, couponCode) {
+// `currency`     — the seller's Stripe currency code. Every amount on the
+//                  resulting doc is in it, and amounts from different sellers
+//                  are NOT comparable — see groupByCurrency in the frontend.
+async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAmount, buyerUid, saleType, couponCode, currency = DEFAULT_STRIPE_CURRENCY) {
   const sellerDoc = await db.collection('users').doc(sellerId).get();
   const seller = sellerDoc.data() || {};
 
@@ -915,48 +1006,45 @@ async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAm
   let buyerReferrerId = buyer.referredById || null;
   if (buyerReferrerId === buyerUid) buyerReferrerId = null;
 
-  // ── Channel 3: checkout coupon ─────────────────────────────────────────────
-  let couponOwnerId = null;
-  if (couponCode) {
-    const resolved = await resolveCouponCode(couponCode);
-    if (resolved) couponOwnerId = resolved.ownerId;
-  }
-  // A buyer cannot use their own code. Rejected at checkout too (that's where
-  // the discount is decided, so the discount and the commission stay in sync) —
-  // this is the backstop for a request that bypassed the client.
-  if (couponOwnerId && couponOwnerId === buyerUid) couponOwnerId = null;
+  // ── The retired third channel ──────────────────────────────────────────────
+  // Coupons are expert-only and only work on their owner's own items, so the
+  // coupon owner is always the seller and is already being paid as the seller.
+  // The field is still written to the ledger, permanently 0/null, because the
+  // Affiliate and admin screens read it and historical docs carry real values.
+  const couponOwnerId = null;
+  const couponOwnerAmount = 0;
 
-  // Note there is deliberately NO guard for couponOwnerId === sellerId. An
-  // expert's handle IS their coupon, so a buyer typing the seller's own handle
-  // is the ordinary "found them via their profile" case — the seller earns the
-  // 7.5% into affiliateEarnings (never sellingEarnings), and the buyer still
-  // gets their 5% off. Likewise sellerReferrerId === buyerUid is legitimate:
-  // you referred this seller, so you earn on their sales, including your own
-  // purchases from them.
-
-  // ── Amounts — every one off the LIST price ─────────────────────────────────
-  const sellerAmount = Math.round(listAmount * SELLER_RATE);
-  const sellerReferrerAmount = sellerReferrerId ? Math.round(listAmount * REFERRAL_RATE) : 0;
-  const buyerReferrerAmount = buyerReferrerId ? Math.round(listAmount * REFERRAL_RATE) : 0;
-  const couponOwnerAmount = couponOwnerId ? Math.round(listAmount * COUPON_RATE) : 0;
+  // ── Amounts — every one off the CHARGED amount ─────────────────────────────
+  // The expert chose the discount, so the expert shares its cost: their 70% is
+  // 70% of what the buyer actually paid, not of the list price.
+  const sellerAmount = Math.round(chargedAmount * SELLER_RATE);
+  const sellerReferrerAmount = sellerReferrerId ? Math.round(chargedAmount * REFERRAL_RATE) : 0;
+  const buyerReferrerAmount = buyerReferrerId ? Math.round(chargedAmount * REFERRAL_RATE) : 0;
 
   // Derived from what Stripe actually charged rather than recomputed, so the
   // ledger can never disagree with the money that moved.
   const discountAmount = Math.max(0, listAmount - chargedAmount);
 
-  // The platform takes the remainder rather than a computed percentage, so the
-  // independent Math.round() calls above can never lose or gain a cent — and so
-  // the coupon discount lands squarely on the platform. CAN BE NEGATIVE on a
-  // fully-stacked sale; see the margin warning at the top of this file.
-  const platformAmount = chargedAmount
-    - sellerAmount - sellerReferrerAmount - buyerReferrerAmount - couponOwnerAmount;
-  const platformNegative = platformAmount < 0;
+  // The platform takes the remainder rather than a computed 30%, so the
+  // independent Math.round() calls above can never lose or gain a cent. The two
+  // referral channels come out of that remainder, which is what makes them
+  // "paid from the platform's 30%".
+  //
+  // Floored at 0. With SELLER_RATE 70% and two referrers at 7.5% the worst case
+  // is 85% of charged, so this can't bite today — it's a tripwire against a
+  // future rate change quietly inverting the model, and platformNegative still
+  // records that it happened.
+  const rawPlatformAmount = chargedAmount
+    - sellerAmount - sellerReferrerAmount - buyerReferrerAmount;
+  const platformNegative = rawPlatformAmount < 0;
+  const platformAmount = Math.max(0, rawPlatformAmount);
 
   if (platformNegative) {
-    console.warn(
+    console.error(
       `[commission] NEGATIVE platform margin on ${saleType} ${bookingId || '(no booking)'} — ` +
-      `list ${listAmount}, charged ${chargedAmount}, platform ${platformAmount}. ` +
-      `Channels: sellerRef=${!!sellerReferrerId} buyerRef=${!!buyerReferrerId} coupon=${!!couponOwnerId}`
+      `list ${listAmount}, charged ${chargedAmount}, raw platform ${rawPlatformAmount} (floored to 0). ` +
+      `Channels: sellerRef=${!!sellerReferrerId} buyerRef=${!!buyerReferrerId}. ` +
+      `This should be unreachable — check SELLER_RATE / REFERRAL_RATE.`
     );
   }
 
@@ -978,6 +1066,9 @@ async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAm
     listAmount,
     chargedAmount,
     discountAmount,
+    // Every amount on this doc is in this currency. Absent on docs written
+    // before multi-currency, which are all USD.
+    currency,
     couponCode: couponCode || null,
     buyerId: buyerUid || null,
     buyerName: buyer.name || null,
@@ -1030,7 +1121,18 @@ async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAm
   // Platform earnings ledger — the fast aggregate the admin dashboard reads, so
   // it never needs to sum every commission doc on load.
   const totalAffiliatePaid = sellerReferrerAmount + buyerReferrerAmount + couponOwnerAmount;
-  await db.collection('platformStats').doc('earnings').set({
+
+  // Mirrored per currency under byCurrency.<code>, because the flat totals
+  // below add up amounts from every seller on the platform and those are no
+  // longer the same unit — a SAR sale and a USD sale both land in
+  // `totalRevenue` as bare integers.
+  //
+  // The flat fields are KEPT and still incremented: they predate multi-currency,
+  // other readers and any historical export depend on them, and while the
+  // platform is USD-only the two agree exactly. Treat them as a transaction
+  // counter's worth of signal once a second currency is in use — the admin
+  // dashboard reads byCurrency and renders each separately.
+  const perCurrency = {
     totalRevenue: FieldValue.increment(chargedAmount),
     totalListVolume: FieldValue.increment(listAmount),
     totalDiscountGiven: FieldValue.increment(discountAmount),
@@ -1038,9 +1140,14 @@ async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAm
     totalSellerPayouts: FieldValue.increment(sellerAmount),
     totalAffiliatePayouts: FieldValue.increment(totalAffiliatePaid),
     totalTransactions: FieldValue.increment(1),
+    negativeMarginSales: FieldValue.increment(platformNegative ? 1 : 0),
+  };
+
+  await db.collection('platformStats').doc('earnings').set({
+    ...perCurrency,
+    byCurrency: { [currency]: perCurrency },
     // How often the fully-stacked loss case actually fires — the number to
     // watch before deciding whether the rates need a floor.
-    negativeMarginSales: FieldValue.increment(platformNegative ? 1 : 0),
     updatedAt: new Date().toISOString(),
   }, { merge: true });
 
@@ -1117,8 +1224,38 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       return res.status(400).json({ error: 'amount and email are required' });
     }
 
-    const isBankTransferEligible = saleType !== 'subscription' && amount >= BANK_TRANSFER_MIN_CENTS;
-    const paymentMethodConfig = isBankTransferEligible ? bankTransferOptions : { payment_method_types: ['card'] };
+    // A booking carries its expert on the doc, and that outranks anything in
+    // the request body. Load it up front so the currency — and therefore which
+    // payment methods the session may offer — is decided from the same source
+    // the charge itself is built from.
+    let booking = null;
+    if (saleType === 'booking') {
+      if (!bookingId) return res.status(400).json({ error: 'bookingId is required for booking payments' });
+      const bookingSnap = await db.collection('bookings').doc(bookingId).get();
+      if (!bookingSnap.exists) return res.status(404).json({ error: 'Booking not found' });
+      booking = bookingSnap.data();
+    }
+
+    // The seller's own currency drives the whole session, resolved from their
+    // user doc rather than the request body — see expertStripeCurrency.
+    const sellerId = booking?.expertId || expertId || null;
+    const stripeCurrency = await expertStripeCurrency(sellerId);
+
+    // Bank transfer stays USD-only, on two independent counts: us_bank_transfer
+    // issues a virtual account denominated in USD, and Stripe silently drops
+    // customer_balance from any session with adaptive pricing enabled. So a
+    // non-USD expert is card-only — and in exchange their buyers get adaptive
+    // pricing, which is the better trade for an overseas seller anyway.
+    const isBankTransferEligible = saleType !== 'subscription' &&
+      amount >= BANK_TRANSFER_MIN_CENTS &&
+      stripeCurrency === DEFAULT_STRIPE_CURRENCY;
+
+    // Enabled explicitly rather than left to the Stripe Dashboard default, so
+    // the behaviour is the same in test and live and doesn't change under us if
+    // someone toggles the account-level setting.
+    const paymentMethodConfig = isBankTransferEligible
+      ? bankTransferOptions
+      : { payment_method_types: ['card'], adaptive_pricing: { enabled: true } };
 
     // customer_balance (bank transfer) needs funding instructions attached to
     // a real Customer at session-creation time — customer_creation: 'always'
@@ -1132,18 +1269,12 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
     let sessionConfig;
 
     if (saleType === 'booking') {
-      if (!bookingId) return res.status(400).json({ error: 'bookingId is required for booking payments' });
-
-      const bookingSnap = await db.collection('bookings').doc(bookingId).get();
-      if (!bookingSnap.exists) return res.status(404).json({ error: 'Booking not found' });
-      const booking = bookingSnap.data();
-
       // Coupon is entered and saved on the booking doc itself (BookingFlow),
       // not re-sent by the client here — that doc is the source of truth, same
       // as every other field derived from `booking`. The buyer is its clientId.
       const bookingCoupon = booking.couponCode || '';
-      const coupon = await validateCheckoutCoupon(bookingCoupon, booking.clientId || null);
-      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid);
+      const coupon = await validateCheckoutCoupon(bookingCoupon, booking.clientId || null, sellerId);
+      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon.discountPercent);
 
       sessionConfig = {
         ...paymentMethodConfig,
@@ -1151,7 +1282,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
         ...customerParam,
         line_items: [{
           price_data: {
-            currency: 'usd',
+            currency: stripeCurrency,
             product_data: {
               name: booking.sessionTitle || 'Expert Session',
               description: `with ${booking.expertName || 'Expert'} on ${booking.date || ''} at ${booking.time || ''}`,
@@ -1167,6 +1298,9 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           // The LIST price, carried through so the webhook can take every
           // percentage off it rather than off the discounted charge.
           listAmount: String(amount),
+          // The seller's currency, carried to the webhook so purchase and
+          // commission docs record what the stored numbers actually mean.
+          currency: stripeCurrency,
           // Only a coupon that actually applied is passed on — a rejected one
           // (unknown code, or the buyer's own) must not pay a commission after
           // failing to produce a discount.
@@ -1179,7 +1313,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
     } else if (saleType === 'subscription') {
       if (!expertId || !title) return res.status(400).json({ error: 'expertId and title are required for subscription payments' });
 
-      const coupon = await validateCheckoutCoupon(couponCode, buyerId || null);
+      const coupon = await validateCheckoutCoupon(couponCode, buyerId || null, sellerId);
 
       sessionConfig = {
         ...paymentMethodConfig,
@@ -1187,7 +1321,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
         ...customerParam,
         line_items: [{
           price_data: {
-            currency: 'usd',
+            currency: stripeCurrency,
             product_data: { name: title },
             // Full list price. Unlike the one-off paths, the discount is NOT
             // baked into unit_amount here — that would take 5% off every
@@ -1200,7 +1334,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           quantity: 1,
         }],
         ...(coupon.valid
-          ? { discounts: [{ coupon: (await getOrCreateOnceCoupon(stripe)).id }] }
+          ? { discounts: [{ coupon: (await getOrCreateOnceCoupon(stripe, coupon.discountPercent)).id }] }
           : {}),
         metadata: {
           saleType: 'subscription',
@@ -1208,6 +1342,9 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           itemTitle: title,
           buyerId: buyerId || '',
           listAmount: String(amount),
+          // The seller's currency, carried to the webhook so purchase and
+          // commission docs record what the stored numbers actually mean.
+          currency: stripeCurrency,
           couponCode: coupon.valid ? (couponCode || '') : '',
         },
         success_url: `${clientUrl}?payment=success`,
@@ -1217,8 +1354,8 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
     } else if (saleType === 'product') {
       if (!expertId || !title) return res.status(400).json({ error: 'expertId and title are required for product payments' });
 
-      const coupon = await validateCheckoutCoupon(couponCode, buyerId || null);
-      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid);
+      const coupon = await validateCheckoutCoupon(couponCode, buyerId || null, sellerId);
+      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon.discountPercent);
 
       sessionConfig = {
         ...paymentMethodConfig,
@@ -1226,7 +1363,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
         ...customerParam,
         line_items: [{
           price_data: {
-            currency: 'usd',
+            currency: stripeCurrency,
             product_data: { name: title },
             unit_amount: chargedAmount,
           },
@@ -1239,6 +1376,9 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           deliveryLink: deliveryLink || '',
           buyerId: buyerId || '',
           listAmount: String(amount),
+          // The seller's currency, carried to the webhook so purchase and
+          // commission docs record what the stored numbers actually mean.
+          currency: stripeCurrency,
           couponCode: coupon.valid ? (couponCode || '') : '',
         },
         success_url: `${clientUrl}?payment=success`,
@@ -1304,10 +1444,37 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
   }
 
   const session = event.data.object;
-  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, buyerId, couponCode, listAmount: listAmountMeta } = session.metadata || {};
+  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, buyerId, couponCode, listAmount: listAmountMeta, currency: currencyMeta } = session.metadata || {};
 
-  // What Stripe actually collected — already net of any 5% coupon discount.
-  const chargedAmount = session.amount_total;
+  // The seller's currency — what every stored amount below is denominated in.
+  // Sessions created before multi-currency carry no metadata.currency and were
+  // all USD.
+  const currency = (currencyMeta || DEFAULT_STRIPE_CURRENCY).toLowerCase();
+
+  // What Stripe collected, IN THE SELLER'S CURRENCY.
+  //
+  // Adaptive Pricing (on for every card-only session — see createCheckoutSession)
+  // lets the buyer pay in their own currency, and when it converts, Stripe
+  // rewrites the TOP-LEVEL session fields to the presentment currency: a UK
+  // buyer paying for a $200 listing comes back as currency 'gbp',
+  // amount_total 15800. Taking that at face value would compute every
+  // commission percentage against £158 while listAmount says 20000, quietly
+  // corrupting the split and the platform remainder.
+  //
+  // `currency_conversion.amount_total` is the same charge expressed in the
+  // ORIGINAL (seller's) currency, which is the only figure comparable to
+  // listAmount. It's absent when no conversion happened, in which case the
+  // top-level total already is the seller's currency.
+  const chargedAmount = session.currency_conversion?.amount_total ?? session.amount_total;
+
+  if (session.currency_conversion) {
+    console.log(
+      `[stripeWebhook] Adaptive pricing on session ${session.id}: buyer paid ` +
+      `${session.amount_total} ${session.currency}, seller currency ` +
+      `${session.currency_conversion.source_currency} ${chargedAmount} ` +
+      `(fx ${session.currency_conversion.fx_rate})`
+    );
+  }
 
   if (chargedAmount == null) {
     console.error('[stripeWebhook] Missing amount_total on session', session.id);
@@ -1371,6 +1538,7 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
         // "Total Spent" in their dashboard adds up to real money.
         chargedAmount,
         discountAmount: Math.max(0, listAmount - chargedAmount),
+        currency,
       });
 
       // ── 1a. Promote the temporary slot hold to a permanent booking ─────────
@@ -1472,6 +1640,7 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
           itemTitle: itemTitle || 'Digital Item',
           deliveryLink: deliveryLink || null,
           price: saleAmount,
+          currency,
           stripeSessionId: session.id,
           createdAt: new Date().toISOString(),
         });
@@ -1526,7 +1695,7 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
     const buyerUid = saleType === 'booking' ? (confirmedBookingData?.clientId || null) : (buyerId || null);
 
     const split = await processCommissionSplit(
-      bookingId || null, expertId, listAmount, chargedAmount, buyerUid, saleType, couponCode || null
+      bookingId || null, expertId, listAmount, chargedAmount, buyerUid, saleType, couponCode || null, currency
     );
 
     console.log(
@@ -1953,6 +2122,10 @@ exports.confirmFreeSale = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY'] 
       itemTitle: title,
       deliveryLink: deliveryLink || null,
       price: 0,
+      // Zero is zero in any currency, but the buyer's purchase list renders
+      // every row with its own — without this a free item from a SAR seller
+      // would read "$0.00" in a column of "SR 700.00".
+      currency: await expertStripeCurrency(expertId),
       stripeSessionId: null,
       createdAt: new Date().toISOString(),
     });

@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useRef, useMemo } from 'react';
+import { formatOfferPrice } from '../../utils/price';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
 import {
@@ -610,7 +611,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
             role: e.headline || e.bio?.substring(0, 60) || 'Expert',
             image: e.image || null,
             expertise: e.expertise || e.skills || e.tags || [],
-            price: e.sessionPrice ? `$${e.sessionPrice}/session` : null,
+            price: e.sessionPrice ? `${formatOfferPrice(e.sessionPrice, e)}/session` : null,
             rating: typeof e.rating === 'number' ? e.rating : (e.averageRating || 0),
             reviews: e.reviewCount || e.reviews || 0,
             isVerified: e.isVerified,

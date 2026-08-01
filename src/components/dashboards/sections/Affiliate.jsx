@@ -3,7 +3,7 @@ import { Users, DollarSign, Copy, Mail, Plus, Lightbulb, User, Link as LinkIcon,
 import { useAuth } from '../../../context/AuthContext';
 import { usePlatformConfig } from '../../../context/PlatformConfigContext';
 import { db } from '../../../config/firebase';
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
 import {
   getSellerReferrerCommissions,
   getBuyerReferrerCommissions,
@@ -11,10 +11,13 @@ import {
   getReferredUsers,
   earnedFromCommission,
   channelsForUser,
+  discountPercentOf,
+  MAX_DISCOUNT_PERCENT,
 } from '../../../services/affiliateService';
 import { buildReferralLink, buildProfileReferralLink } from '../../../services/referralService';
 import { generateQRCodeSVG, downloadQRCode } from '../../../utils/qrCode';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
+import { formatMoney, formatGrouped, formatCents, currencyOf, groupByCurrency } from '../../../utils/currency';
 
 /**
  * The one affiliate screen, shown identically in both client and expert mode.
@@ -28,19 +31,23 @@ import { AffiliateProgramDisabled } from './AffiliateProgramGate';
  * TWO INSTRUMENTS, and the UI has to keep them visibly distinct or nobody will
  * understand what they're sharing:
  *
- *   REFERRAL LINK  — used at SIGNUP. Whoever joins through it is tied to you
- *                    for life; you earn 7.5% of everything they buy or sell.
- *   COUPON CODE    — used at CHECKOUT. Gives the buyer 5% off and pays you
- *                    7.5% of the full pre-discount price, every time.
+ *   REFERRAL LINK  — used at SIGNUP, by EVERYONE. Whoever joins through it is
+ *                    tied to you for life; you earn 7.5% of everything they buy
+ *                    or sell.
+ *   COUPON CODE    — used at CHECKOUT, and EXPERTS ONLY. The expert sets the
+ *                    percentage and it comes out of their own cut, so it works
+ *                    on their own offers and nobody else's. A buyer sees no
+ *                    coupon block at all.
  *
- * Reads affiliate-channel money only — all three channels (seller's referrer,
- * buyer's referrer, coupon owner). `sellingEarnings`, the user's own 70% as a
- * seller, is a different bucket entirely and lives on the Earnings section; the
- * two are never summed here.
+ * Reads affiliate-channel money only — the two lifetime referrer channels, now
+ * paid out of the platform's 30%. The coupon-owner channel is retired (the
+ * owner is always the seller); historical docs still carry values for it, which
+ * is why it's still summed. `sellingEarnings`, the user's own 70% as a seller,
+ * is a different bucket entirely and lives on the Earnings section; the two are
+ * never summed here.
  */
 
 const MIN_PAYOUT = 50;
-const DISCOUNT_PCT = 5;
 
 /* ── Small shared bits ── */
 
@@ -158,7 +165,7 @@ function InviteModal({ onClose, notify, couponCode }) {
 /* ── Main ── */
 
 export function Affiliate({ user, notify }) {
-  const { currentUser, isExpert } = useAuth();
+  const { currentUser, isExpert, refreshUserData } = useAuth();
   const { features } = usePlatformConfig();
 
   // One list per channel. They overlap — the same sale can appear in more than
@@ -204,6 +211,46 @@ export function Affiliate({ user, notify }) {
   const handle = isExpert ? (user?.handle || null) : null;
   const referralLink = buildReferralLink(couponCode);
   const profileLink = handle ? buildProfileReferralLink(handle) : null;
+
+  // ── The expert's own discount rate ──────────────────────────────────────────
+  // Held as a string so the input can be emptied mid-edit without snapping to 0,
+  // and saved separately from everything else on this screen: it changes what
+  // buyers pay and what the expert keeps, so it shouldn't ride along with an
+  // unrelated save.
+  const savedDiscount = discountPercentOf(user);
+  const [discountInput, setDiscountInput] = useState(String(savedDiscount));
+  const [savingDiscount, setSavingDiscount] = useState(false);
+  useEffect(() => { setDiscountInput(String(discountPercentOf(user))); }, [user?.discountPercent]);
+
+  const parsedDiscount = Math.min(Math.max(Math.round(Number(discountInput) || 0), 0), MAX_DISCOUNT_PERCENT);
+  const discountDirty = String(parsedDiscount) !== String(savedDiscount);
+
+  const handleSaveDiscount = async () => {
+    if (!uid) return;
+    if (discountInput.trim() !== '' && !Number.isFinite(Number(discountInput))) {
+      notify?.('Enter a whole number between 0 and ' + MAX_DISCOUNT_PERCENT + '.', 'warn');
+      return;
+    }
+    setSavingDiscount(true);
+    try {
+      await updateDoc(doc(db, 'users', uid), { discountPercent: parsedDiscount });
+      setDiscountInput(String(parsedDiscount));
+      // The server re-reads this on every checkout, so it's live immediately —
+      // codes already shared pick up the new rate on their next use.
+      await refreshUserData?.();
+      notify?.(
+        parsedDiscount > 0
+          ? `Your coupon now gives ${parsedDiscount}% off.`
+          : 'Your coupon is now inactive — it gives no discount.',
+        'success',
+      );
+    } catch (err) {
+      console.error('Failed to save discount:', err);
+      notify?.('Could not save your discount. Please try again.', 'error');
+    } finally {
+      setSavingDiscount(false);
+    }
+  };
 
   // Deliberately the bare profile URL, not profileLink — no ?ref= needed, since
   // landing on the profile is what sets the referral now. Keyed on the SAVED
@@ -254,13 +301,22 @@ export function Affiliate({ user, notify }) {
 
   // Per-channel totals, each summing only its own channel's field, so a sale
   // that paid this user twice contributes correctly to both.
-  const sellerRefTotal = fromSellers.reduce((s, c) => s + (c.sellerReferrerAmount || 0), 0) / 100;
-  const buyerRefTotal = fromBuyers.reduce((s, c) => s + (c.buyerReferrerAmount || 0), 0) / 100;
-  const couponTotal = fromCoupon.reduce((s, c) => s + (c.couponOwnerAmount || 0), 0) / 100;
+  //
+  // Bucketed per currency, not summed: an affiliate can refer a London expert
+  // and a Riyadh expert, and their commissions are denominated in whatever the
+  // SELLER charged in. Each renders as e.g. "$420.00 · SR 900.00".
+  const sellerRefTotal = groupByCurrency(fromSellers, c => (c.sellerReferrerAmount || 0) / 100, c => c.currency);
+  const buyerRefTotal = groupByCurrency(fromBuyers, c => (c.buyerReferrerAmount || 0) / 100, c => c.currency);
+  const couponTotal = groupByCurrency(fromCoupon, c => (c.couponOwnerAmount || 0) / 100, c => c.currency);
 
   // Authoritative totals live on the user doc (kept in sync server-side by
   // processCommissionSplit). The commission lists above are only ever used for
   // the breakdown tables, never to derive these.
+  //
+  // These three are single running numbers, so unlike the per-channel buckets
+  // above they can only be shown in ONE currency — this user's own. An
+  // affiliate earning across currencies sees a figure that is really a mix;
+  // the per-channel cards beside it are the honest breakdown.
   const total = (user?.affiliateEarnings || 0) / 100;
   const pending = (user?.pendingPayout || 0) / 100;
   const withdrawn = Math.max(0, total - pending);
@@ -268,13 +324,16 @@ export function Affiliate({ user, notify }) {
   // What each person this user referred has earned them, across BOTH lifetime
   // channels — their sales and their purchases both count toward "what this
   // person is worth to you".
+  // One referee sells in exactly one currency, so this stays a single amount
+  // per person — the currency is carried alongside rather than bucketed.
   const earningsByReferee = {};
-  for (const c of fromSellers) {
-    if (c.sellerId) earningsByReferee[c.sellerId] = (earningsByReferee[c.sellerId] || 0) + (c.sellerReferrerAmount || 0);
-  }
-  for (const c of fromBuyers) {
-    if (c.buyerId) earningsByReferee[c.buyerId] = (earningsByReferee[c.buyerId] || 0) + (c.buyerReferrerAmount || 0);
-  }
+  const addReferee = (id, amount, currency) => {
+    if (!id) return;
+    const prev = earningsByReferee[id] || { amount: 0, currency };
+    earningsByReferee[id] = { amount: prev.amount + amount, currency: prev.currency || currency };
+  };
+  for (const c of fromSellers) addReferee(c.sellerId, c.sellerReferrerAmount || 0, c.currency);
+  for (const c of fromBuyers) addReferee(c.buyerId, c.buyerReferrerAmount || 0, c.currency);
 
   // Buyers who used this user's coupon at checkout. A coupon pays per sale (it
   // creates no attachment the way a referral link does), so the same person
@@ -331,7 +390,7 @@ export function Affiliate({ user, notify }) {
   };
 
   const handleRequestPayout = async () => {
-    if (pending < MIN_PAYOUT) return notify?.(`Minimum payout is $${MIN_PAYOUT}. You have $${pending.toFixed(2)} pending.`, 'warn');
+    if (pending < MIN_PAYOUT) return notify?.(`Minimum payout is ${formatMoney(MIN_PAYOUT, user)}. You have ${formatMoney(pending, user)} pending.`, 'warn');
     if (payoutRequested || !uid) return;
     setRequesting(true);
     try {
@@ -340,6 +399,8 @@ export function Affiliate({ user, notify }) {
         affiliateName: user?.name || '',
         affiliateEmail: user?.email || currentUser?.email || '',
         amount: pending,
+        // See the matching note in expert/sections/Earnings.jsx.
+        currency: currencyOf(user).code,
         status: 'pending',
         requestedAt: new Date().toISOString(),
       });
@@ -410,39 +471,86 @@ export function Affiliate({ user, notify }) {
           )}
         </div>
 
-        {/* ── Coupon code — a discount, used at checkout ── */}
-        <div style={{
-          padding: '20px 22px', borderRadius: 12,
-          background: 'linear-gradient(135deg, rgba(255,155,81,0.07), rgba(255,178,122,0.04))',
-          border: '1.5px solid rgba(255,155,81,0.2)',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <Copy size={16} color="var(--gl)" />
-            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Coupon Code</span>
-          </div>
-          <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
-            Share it for people to use <strong>at checkout</strong>. They get <strong>{DISCOUNT_PCT}% off</strong> and
-            you earn <strong>7.5%</strong> of the full price — every time, no signup needed.
-          </p>
-          <CopyRow
-            label="Your Code"
-            value={couponCode}
-            placeholder="Not assigned yet"
-            hint={`Works on any expert's session, product or subscription. You can't use it on your own purchases.`}
-            onCopy={() => copy(couponCode, 'Coupon code')}
-          />
-          {isExpert && (
+        {/* ── Coupon code — EXPERTS ONLY.
+            A buyer has no goods to discount, so there is nothing for them to
+            own here. Their generated code still exists as the token in the
+            referral link above; it just isn't a coupon. ── */}
+        {isExpert && (
+          <div style={{
+            padding: '20px 22px', borderRadius: 12,
+            background: 'linear-gradient(135deg, rgba(255,155,81,0.07), rgba(255,178,122,0.04))',
+            border: '1.5px solid rgba(255,155,81,0.2)',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <Copy size={16} color="var(--gl)" />
+              <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Coupon Code</span>
+            </div>
+            <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
+              Share it for people to use <strong>at checkout</strong> on <strong>your</strong> sessions,
+              products and subscriptions. You choose the discount, and it comes off your own price
+              before your 70% is worked out — so a bigger discount means a smaller cut.
+            </p>
+
+            {/* The rate itself. Saved on its own rather than with the profile
+                form, so changing it is one deliberate action — it moves money. */}
+            <div style={{ marginBottom: 18 }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+                Your Discount
+              </div>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 140 }}>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    max={MAX_DISCOUNT_PERCENT}
+                    step="1"
+                    value={discountInput}
+                    onChange={(e) => setDiscountInput(e.target.value)}
+                    style={{ width: '100%', paddingRight: 34 }}
+                  />
+                  <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                </div>
+                <button
+                  className="btn btn-gr"
+                  style={{ padding: '12px 20px', flexShrink: 0 }}
+                  disabled={savingDiscount || !discountDirty}
+                  onClick={handleSaveDiscount}
+                >
+                  {savingDiscount ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 10 }}>
+                {savedDiscount > 0 ? (
+                  <>
+                    On a {formatMoney(100, user)} sale your buyer pays{' '}
+                    <strong>{formatMoney(100 - savedDiscount, user)}</strong> and you keep{' '}
+                    <strong>{formatMoney((100 - savedDiscount) * 0.7, user)}</strong>.
+                  </>
+                ) : (
+                  <>Set to 0 — your code is inactive and gives no discount. Max {MAX_DISCOUNT_PERCENT}%.</>
+                )}
+              </div>
+            </div>
+
+            <CopyRow
+              label="Your Code"
+              value={couponCode}
+              placeholder="Not assigned yet"
+              hint="Works only on your own offers. Buyers can't use it on another expert's."
+              onCopy={() => copy(couponCode, 'Coupon code')}
+            />
             <div style={{ marginTop: 14 }}>
               <CopyRow
                 label="Your Username (works as a coupon too)"
                 value={handle}
                 placeholder="Set a username in Settings"
-                hint="Easier to remember than the six-character code, and pays exactly the same."
+                hint="Easier to remember than the six-character code, and does exactly the same."
                 onCopy={() => copy(handle, 'Coupon code')}
               />
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* QR code — experts only: it encodes a public profile URL, and only
@@ -510,15 +618,15 @@ export function Affiliate({ user, notify }) {
 
       {/* Earnings by channel */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 16 }}>
-        <StatCard label="From Their Sales" val={`$${sellerRefTotal.toFixed(2)}`} sub="People you referred, selling" color="var(--gb)" />
-        <StatCard label="From Their Purchases" val={`$${buyerRefTotal.toFixed(2)}`} sub="People you referred, buying" color="var(--teal)" />
-        <StatCard label="From Your Coupon" val={`$${couponTotal.toFixed(2)}`} sub="Your code used at checkout" color="var(--gl)" />
+        <StatCard label="From Their Sales" val={formatGrouped(sellerRefTotal)} sub="People you referred, selling" color="var(--gb)" />
+        <StatCard label="From Their Purchases" val={formatGrouped(buyerRefTotal)} sub="People you referred, buying" color="var(--teal)" />
+        <StatCard label="From Your Coupon" val={formatGrouped(couponTotal)} sub="Your code used at checkout" color="var(--gl)" />
       </div>
 
       <div className="grid-3" style={{ gap: 16, marginBottom: 24 }}>
-        <StatCard label="Total Affiliate Earnings" val={`$${total.toFixed(2)}`} sub="All commissions earned" color="var(--teal)" icon={<DollarSign size={18} color="var(--teal)" />} />
-        <StatCard label="Pending Payout" val={`$${pending.toFixed(2)}`} sub="Ready to withdraw" color="var(--gb)" icon={<Clock size={18} color="var(--gb)" />} />
-        <StatCard label="Total Withdrawn" val={`$${withdrawn.toFixed(2)}`} sub="Already paid out" color="var(--gd)" icon={<CheckCircle size={18} color="var(--gd)" />} />
+        <StatCard label="Total Affiliate Earnings" val={formatMoney(total, user)} sub="All commissions earned" color="var(--teal)" icon={<DollarSign size={18} color="var(--teal)" />} />
+        <StatCard label="Pending Payout" val={formatMoney(pending, user)} sub="Ready to withdraw" color="var(--gb)" icon={<Clock size={18} color="var(--gb)" />} />
+        <StatCard label="Total Withdrawn" val={formatMoney(withdrawn, user)} sub="Already paid out" color="var(--gd)" icon={<CheckCircle size={18} color="var(--gd)" />} />
       </div>
 
       {isExpert && (
@@ -542,13 +650,13 @@ export function Affiliate({ user, notify }) {
         <div>
           <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)', marginBottom: 4 }}>
             {pending >= MIN_PAYOUT
-              ? `$${pending.toFixed(2)} ready for withdrawal`
-              : `$${pending.toFixed(2)} pending — $${Math.max(0, MIN_PAYOUT - pending).toFixed(2)} more needed`}
+              ? `${formatMoney(pending, user)} ready for withdrawal`
+              : `${formatMoney(pending, user)} pending — ${formatMoney(Math.max(0, MIN_PAYOUT - pending), user)} more needed`}
           </div>
           <div style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>
             {payoutRequested
               ? 'Payout request submitted. Processing within 2 business days.'
-              : `Payouts process every 2 weeks on Fridays. Min. $${MIN_PAYOUT}.`}
+              : `Payouts process every 2 weeks on Fridays. Min. ${formatMoney(MIN_PAYOUT, user)}.`}
           </div>
         </div>
         <button onClick={handleRequestPayout} disabled={requesting || payoutRequested || pending < MIN_PAYOUT}
@@ -606,7 +714,7 @@ export function Affiliate({ user, notify }) {
                     </span>
                   </td>
                   <td style={{ color: 'var(--mu)' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>${((earningsByReferee[r.id] || 0) / 100).toFixed(2)}</td>
+                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatCents(earningsByReferee[r.id]?.amount || 0, earningsByReferee[r.id]?.currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -628,7 +736,8 @@ export function Affiliate({ user, notify }) {
             Coupon Redemptions <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}>({couponBuyers.length})</span>
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>
-            Buyers who entered your code at checkout — they saved {DISCOUNT_PCT}%, you earned 7.5% of the full price
+            Buyers who entered your code at checkout. Historical only — a coupon no longer pays a
+            separate commission, since the code is yours and the sale is already yours.
           </div>
         </div>
         {couponBuyers.length > 0 ? (
@@ -649,7 +758,7 @@ export function Affiliate({ user, notify }) {
                   </td>
                   <td style={{ color: 'var(--mu)' }}>{b.count}</td>
                   <td style={{ color: 'var(--mu)' }}>{b.lastAt ? new Date(b.lastAt).toLocaleDateString() : '—'}</td>
-                  <td style={{ fontWeight: 700, color: 'var(--gl)' }}>${(b.earned / 100).toFixed(2)}</td>
+                  <td style={{ fontWeight: 700, color: 'var(--gl)' }}>{formatCents(b.earned, b.currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -683,7 +792,7 @@ export function Affiliate({ user, notify }) {
                   <td style={{ fontWeight: 500 }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
                   <td style={{ color: 'var(--sl)', textTransform: 'capitalize' }}>
                     {c.saleType || 'sale'}
-                    {c.listAmount ? <span style={{ color: 'var(--mu)' }}> · ${((c.listAmount) / 100).toFixed(2)}</span> : null}
+                    {c.listAmount ? <span style={{ color: 'var(--mu)' }}> · {formatCents(c.listAmount, c.currency)}</span> : null}
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -698,7 +807,7 @@ export function Affiliate({ user, notify }) {
                       ))}
                     </div>
                   </td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+${((c.amount || 0) / 100).toFixed(2)}</td>
+                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{formatCents(c.amount || 0, c.currency)}</td>
                   <td>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600, background: c.status === 'paid' ? 'rgba(26,184,160,0.1)' : 'rgba(255,155,81,0.08)', color: c.status === 'paid' ? 'var(--teal)' : 'var(--gb)' }}>
                       {c.status === 'paid' ? '✓' : '○'} {c.status || 'pending'}
@@ -727,10 +836,15 @@ export function Affiliate({ user, notify }) {
         <div style={{ marginTop: 2 }}><Lightbulb size={16} color="var(--teal)" /></div>
         <div>
           <strong style={{ color: 'var(--teal)' }}>Which one to share?</strong> Send the <em>link</em> to
-          someone who hasn't joined yet — it ties them to you permanently, and pays on everything
-          they do from then on. Send the <em>code</em> to someone about to check out — it saves
-          them {DISCOUNT_PCT}% right now and still pays you. They stack, so someone you referred who
-          also uses your code at checkout earns you twice on the same sale.
+          someone who hasn't joined yet — it ties them to you permanently, and pays you 7.5% of
+          everything they buy or sell from then on.
+          {isExpert && savedDiscount > 0 && (
+            <> Send the <em>code</em> to someone about to buy from <em>you</em> — it takes {savedDiscount}%
+            off your own price, so it wins the sale rather than paying you extra.</>
+          )}
+          {isExpert && savedDiscount === 0 && (
+            <> Your coupon is currently inactive — set a discount above to start using it.</>
+          )}
         </div>
       </div>
     </div>

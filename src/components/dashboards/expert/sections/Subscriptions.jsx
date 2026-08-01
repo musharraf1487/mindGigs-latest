@@ -55,7 +55,7 @@ function SubImageThumb({ imageUrl, size = 64 }) {
 }
 
 function SubModal({ sub, onSave, onClose, onDelete, notify }) {
-  const { currentUser } = useAuth();
+  const { currentUser, currency } = useAuth();
   const isNew = !sub;
   // Merged over EMPTY_SUB, never used raw: the onboarding wizard writes a plan
   // with only {title, price, priceNum, desc}, so an expert editing the plan
@@ -210,7 +210,7 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
 
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Monthly Price *</label>
-            <input className="input" type="text" value={form.price} onChange={e => setForm(p => ({ ...p, price: e.target.value }))} placeholder="e.g. $199/mo" required style={{ width: '100%' }} />
+            <input className="input" type="text" value={form.price} onChange={e => setForm(p => ({ ...p, price: e.target.value }))} placeholder={`e.g. ${currency.symbol}199/mo`} required style={{ width: '100%' }} />
           </div>
 
           <div style={{ marginBottom: 20 }}>
@@ -470,7 +470,7 @@ export function Subscriptions({ user, expertData, notify }) {
                     </div>
                   </div>
                   <div style={{ fontSize: '2rem', fontWeight: '800', color: 'var(--gb)' }}>
-                    {formatOfferPrice(sub.price)}
+                    {formatOfferPrice(sub.price, user)}
                   </div>
                   {/* Worth stating plainly on the card: this plan's Subscribe
                       button leaves mindGigs, so no payment or commission runs

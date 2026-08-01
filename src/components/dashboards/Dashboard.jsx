@@ -32,6 +32,7 @@ import {
 
 import { getClientBookings, cancelBooking } from '../../services/bookingService';
 import { getClientPurchases } from '../../services/purchaseService';
+import { groupByCurrency } from '../../utils/currency';
 
 /**
  * The one dashboard.
@@ -212,7 +213,8 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
         and Bookings render off the same list, and cancelling from one has to
         update the other. ── */
   const [realBookings, setRealBookings] = useState([]);
-  const [totalSpent, setTotalSpent] = useState(0);
+  // Per-currency buckets, not a single number — see the note where it's built.
+  const [totalSpent, setTotalSpent] = useState([]);
 
   useEffect(() => {
     if (mode !== 'client' || !currentUser?.uid) return;
@@ -234,11 +236,20 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
         // `price` is what the session was listed at, `chargedAmount` is what
         // actually left the buyer's card. Falls back for bookings paid before
         // the discount existed, where the two were identical.
-        const bookingsSpent = bookings
-          .filter(b => b.paymentStatus === 'paid')
-          .reduce((sum, b) => sum + ((b.chargedAmount ?? b.price ?? 0) / 100), 0);
-        const purchasesSpent = purchases.reduce((sum, p) => sum + ((p.price || 0) / 100), 0);
-        setTotalSpent(bookingsSpent + purchasesSpent);
+        //
+        // Bucketed by currency rather than summed. A buyer can buy from a
+        // London expert and a Riyadh expert in the same week, and
+        // "£120 + SR 700 = 820" is not a number anyone should be shown. Each
+        // row carries the currency its seller charged in (stamped by
+        // stripeWebhook); rows written before multi-currency carry none and
+        // resolve to USD, which is what they were.
+        const spendRows = [
+          ...bookings
+            .filter(b => b.paymentStatus === 'paid')
+            .map(b => ({ amount: (b.chargedAmount ?? b.price ?? 0) / 100, currency: b.currency })),
+          ...purchases.map(p => ({ amount: (p.price || 0) / 100, currency: p.currency })),
+        ];
+        setTotalSpent(groupByCurrency(spendRows, r => r.amount, r => r.currency));
       })
       .catch(err => console.error('Failed to fetch bookings:', err));
 

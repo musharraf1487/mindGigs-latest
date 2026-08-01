@@ -17,6 +17,7 @@ import { getClientSubscriptions } from '../../../services/subscriptionService';
 import { isSessionJoinable } from '../../../services/availabilityService';
 import { submitReview } from '../../../services/reviewService';
 import { formatOfferPrice } from '../../../utils/price';
+import { formatCents, formatGrouped } from '../../../utils/currency';
 import { ChangeEmailModal } from '../../common/ChangeEmailModal';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
@@ -75,7 +76,7 @@ export function ClientOverview({ nav, realBookings, totalSpent }) {
         { label: 'Sessions Booked', val: String(realBookings.length), ch: 'All time', color: 'gr' },
         { label: 'Upcoming Sessions', val: String(upcoming.length), ch: 'Confirmed & pending', color: 'tl' },
         { label: 'Completed Sessions', val: String(completed), ch: 'Successfully done', color: 'gd' },
-        { label: 'Total Spent', val: `$${totalSpent.toFixed(2)}`, ch: 'Lifetime value', color: 'gr' },
+        { label: 'Total Spent', val: formatGrouped(totalSpent), ch: 'Lifetime value', color: 'gr' },
     ];
 
     return (
@@ -390,7 +391,7 @@ export function ClientPurchases({ notify, nav }) {
                         <div style={{ fontSize: '2.5rem', marginBottom: 12 }}>⚠️</div>
                         <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 8 }}>Cancel Subscription?</div>
                         <div style={{ fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>{cancelTarget.plan}</div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: 16 }}>by {cancelTarget.expert} · {formatOfferPrice(cancelTarget.price)}</div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: 16 }}>by {cancelTarget.expert} · {formatOfferPrice(cancelTarget.price, cancelTarget.currency)}</div>
                         <p style={{ fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 24, padding: '10px 14px', background: 'rgba(232,68,68,0.05)', borderRadius: 8, border: '1px solid rgba(232,68,68,0.12)' }}>
                             You will lose access at the end of your billing period.
                         </p>
@@ -425,7 +426,7 @@ export function ClientPurchases({ notify, nav }) {
                                     </div>
                                 </div>
                                 <div style={{ textAlign: 'right' }}>
-                                    <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)', marginBottom: 8 }}>{formatOfferPrice(s.price)}</div>
+                                    <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)', marginBottom: 8 }}>{formatOfferPrice(s.price, s.currency)}</div>
                                     <div style={{ display: 'flex', gap: 8 }}>
                                         <StatusBadge status={s.status} />
                                         <button
@@ -446,7 +447,7 @@ export function ClientPurchases({ notify, nav }) {
                             <div>
                                 <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', fontSize: '0.92rem' }}>{p.itemTitle}</div>
                                 <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 4 }}>
-                                    {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''} · ${((p.price || 0) / 100).toFixed(2)}
+                                    {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''} · {formatCents(p.price || 0, p.currency)}
                                 </div>
                             </div>
                             {p.deliveryLink ? (

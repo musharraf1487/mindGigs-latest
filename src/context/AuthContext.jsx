@@ -14,6 +14,7 @@ import { saveAccountToStorage } from '../components/common/accountStorage';
 import { adminImpersonateUser, endImpersonation } from '../services/adminService';
 import { createAffiliateCoupon, resolveCouponCode } from '../services/affiliateService';
 import { claimHandle, validateHandleFormat, isHandleAvailable, normalizeHandle } from '../services/handleService';
+import { currencyOf } from '../utils/currency';
 
 const AuthContext = createContext();
 
@@ -528,6 +529,13 @@ export function AuthProvider({ children }) {
       // Gate for actually entering the expert dashboard — see the note on
       // hasCompleteExpertProfile.
       expertProfileComplete: hasCompleteExpertProfile(userData),
+      // The signed-in account's OWN currency, for anywhere they're looking at
+      // their own money — dashboard price fields, earnings, payouts.
+      //
+      // Never use this to render another expert's price: on a public profile
+      // the viewer is the buyer, and the price belongs to the seller. Those
+      // call sites pass the expert doc to currencyOf() directly.
+      currency: currencyOf(userData),
       authLoading: loading,
       // True while an admin is viewing the site as this user. Consumers use it
       // to show the exit banner and to hide actions nobody should take on

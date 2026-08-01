@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../../context/AuthContext';
+import { formatMoney } from '../../../../utils/currency';
 import { getExpertBookings } from '../../../../services/bookingService';
 import { ProfIcon } from '../../../common/ProfIcon';
 
@@ -30,7 +31,10 @@ export function Overview({ user, notify, nav, setActive }) {
       .finally(() => setLoading(false));
   }, [currentUser]);
 
-  const fmt = v => `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  // These are running totals on the user doc, not per-sale rows, so they can
+  // only be shown in the expert's CURRENT currency. Switching currency
+  // re-labels them; it doesn't convert what was already earned.
+  const fmt = v => formatMoney(v, user);
 
   const displayStats = [
     { label: 'Selling Earnings', val: fmt((user?.sellingEarnings || 0) / 100), ch: 'All-time', color: 'gr' },

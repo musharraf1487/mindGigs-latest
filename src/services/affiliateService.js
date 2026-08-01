@@ -6,13 +6,17 @@
  *
  *   REFERRAL LINK  — identity, used at SIGNUP. Writes users.referredById once,
  *                    for life. That referrer earns 7.5% of everything the
- *                    referred account ever buys OR sells.
- *   COUPON CODE    — a discount, used at CHECKOUT. Gives the buyer 5% off
- *                    (funded by the platform) and pays its owner 7.5%.
+ *                    referred account ever buys OR sells. EVERY account has one.
+ *   COUPON CODE    — a discount, used at CHECKOUT, and EXPERTS ONLY. The expert
+ *                    sets the percentage themselves and funds it out of their
+ *                    own cut, so it only applies to their OWN items.
  *
- * A user's coupon code can be either of two things, and both resolve:
+ * A buyer's generated code still exists and still works as the token in their
+ * referral link — it just never discounts anything at checkout.
+ *
+ * An expert's coupon code can be either of two things, and both resolve:
  *   • their generated 6-char code in `affiliateCodes`
- *   • their `handle`, if they sell — a vanity URL that doubles as a coupon
+ *   • their `handle` — a vanity URL that doubles as a coupon
  *
  * Two earnings buckets on every user doc, never mixed:
  *   sellingEarnings   — this user's cut as the SELLER.
@@ -40,50 +44,64 @@ import {
 import { db } from '../config/firebase';
 import { isHandleAvailable } from './handleService';
 
-/**
- * The buyer's discount for applying someone's coupon at checkout, funded
- * entirely out of the platform's cut. MUST stay in sync with
- * COUPON_DISCOUNT_RATE in functions/index.js, which is the copy that actually
- * charges the card — this one only drives what the UI promises.
- */
-export const COUPON_DISCOUNT_RATE = 0.05;
+/** Ceiling on an expert's self-set discount. Mirrors MAX_DISCOUNT_PERCENT. */
+export const MAX_DISCOUNT_PERCENT = 50;
 
-/** What a coupon takes off a list price, in cents. */
-export function couponDiscountCents(listCents) {
-  return Math.round((listCents || 0) * COUPON_DISCOUNT_RATE);
+/** An expert's own discount rate as a whole percent, clamped and safe on any doc. */
+export function discountPercentOf(expert) {
+  const raw = Number(expert?.discountPercent);
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  return Math.min(Math.round(raw), MAX_DISCOUNT_PERCENT);
+}
+
+/** What a coupon takes off a list price, in cents, at the expert's own rate. */
+export function couponDiscountCents(listCents, discountPercent) {
+  const pct = Math.min(Math.max(Number(discountPercent) || 0, 0), MAX_DISCOUNT_PERCENT);
+  return Math.round((listCents || 0) * (pct / 100));
 }
 
 /**
- * Can this buyer use this coupon code?
+ * Can this buyer use this coupon code against THIS seller's item?
  *
  * Mirrors validateCheckoutCoupon() in functions/index.js — that's the
  * authoritative copy (it decides both the charge and the commission), this one
  * exists to give an accurate message before the buyer reaches Stripe.
  *
- * @returns {Promise<{status: 'empty'|'valid'|'invalid'|'self', ownerId: string|null}>}
+ * `sellerId` is required now. The discount comes out of the seller's own cut,
+ * so a code only works on goods belonging to whoever owns it; anyone else's
+ * code would be spending money its owner never offered.
+ *
+ * @returns {Promise<{status, ownerId, discountPercent}>}
+ *   status: 'empty' | 'valid' | 'invalid' | 'self' | 'not-seller' | 'no-discount'
  */
-export async function validateCoupon(code, buyerUid) {
+export async function validateCoupon(code, buyerUid, sellerId) {
   const trimmed = (code || '').trim();
-  if (!trimmed) return { status: 'empty', ownerId: null };
+  const fail = (status) => ({ status, ownerId: null, discountPercent: 0 });
+
+  if (!trimmed) return fail('empty');
 
   const resolved = await resolveCouponCode(trimmed);
-  if (!resolved) return { status: 'invalid', ownerId: null };
+  if (!resolved) return fail('invalid');
+  if (buyerUid && resolved.ownerId === buyerUid) return fail('self');
+  if (!sellerId || resolved.ownerId !== sellerId) return fail('not-seller');
 
-  // Everyone has a coupon code, so without this a buyer could hand themselves
-  // 5% off every purchase forever, straight out of the platform's margin.
-  if (buyerUid && resolved.ownerId === buyerUid) return { status: 'self', ownerId: null };
+  // Read the owner's live rate — an expert who hasn't set one, or has set it to
+  // zero, has a code that resolves but discounts nothing.
+  const ownerSnap = await getDoc(doc(db, 'users', resolved.ownerId));
+  const discountPercent = discountPercentOf(ownerSnap.exists() ? ownerSnap.data() : null);
+  if (discountPercent <= 0) return fail('no-discount');
 
-  return { status: 'valid', ownerId: resolved.ownerId };
+  return { status: 'valid', ownerId: resolved.ownerId, discountPercent };
 }
 
 /**
- * The three channels that can pay out on one sale. They STACK — a coupon at
- * checkout never displaces either lifetime referrer.
+ * The channels that can pay out on one sale.
  *
- * Replaces the old 8-scenario matrix, which enumerated combinations of two
- * mutually-exclusive slots. With three independent channels the combinations
- * are just the channels themselves, so a commission doc now records each one's
- * id and amount directly instead of a scenario number.
+ * `couponOwner` is RETIRED — coupons are expert-only and only valid on their
+ * owner's own items, so the owner is always the seller and is already paid as
+ * one. It stays in this map because historical commission docs carry real
+ * couponOwnerAmount values that the dashboards must still render; new docs
+ * always write 0. Don't remove it until those docs are gone.
  */
 export const COMMISSION_CHANNELS = {
   sellerReferrer: {

@@ -11,6 +11,8 @@ import { claimHandle, normalizeHandle, validateHandleFormat, isHandleAvailable }
 import { EXPERT_CATEGORIES, detectCategory, normalizeCategory, offerTitlesFromProfile } from '../../../../data/categories';
 import { BookingConfigFields } from '../../../common/BookingConfigFields';
 import { normalizeBookingConfig, validateBookingConfig } from '../../../../utils/bookingConfig';
+import { CURRENCY_OPTIONS, DEFAULT_CURRENCY, currencyOf } from '../../../../utils/currency';
+import { formatOfferPrice } from '../../../../utils/price';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
@@ -29,6 +31,9 @@ export function Settings({ user, notify, logout, nav }) {
   const [tags, setTags] = useState((user?.tags || []).join(', '));
   // '' means "let it be detected from my headline, tags and bio on save".
   const [category, setCategory] = useState(normalizeCategory(user?.category) || '');
+  // The currency this expert prices in. An account that predates multi-currency
+  // has no field at all and has always meant USD — currencyOf resolves that.
+  const [currency, setCurrency] = useState(currencyOf(user).code);
   const [linkedin, setLinkedin] = useState(user?.linkedin || '');
   const [twitter, setTwitter] = useState(user?.twitter || '');
   const [youtube, setYoutube] = useState(user?.youtube || '');
@@ -95,6 +100,7 @@ export function Settings({ user, notify, logout, nav }) {
     setHeadline(user?.headline || '');
     setTags((user?.tags || []).join(', '));
     setCategory(normalizeCategory(user?.category) || '');
+    setCurrency(currencyOf(user).code);
     setLinkedin(user?.linkedin || '');
     setTwitter(user?.twitter || '');
     setYoutube(user?.youtube || '');
@@ -177,6 +183,10 @@ export function Settings({ user, notify, logout, nav }) {
         // Lets scripts/recategorizeExperts.js --keep-manual leave a curated
         // choice alone when the keyword lists are next tuned.
         categorySetManually: Boolean(category),
+        // Re-labels existing prices rather than converting them — the warning
+        // beside the picker says so. The server re-reads this on every checkout
+        // (expertStripeCurrency), so it's what the buyer is actually charged in.
+        currency,
         linkedin: linkedin || null,
         twitter: twitter || null,
         youtube: youtube || null,
@@ -432,6 +442,38 @@ export function Settings({ user, notify, logout, nav }) {
             <span style={{ display: 'block', marginTop: '6px', fontSize: '0.75rem', color: 'var(--mu)' }}>
               Decides which filter clients find you under in the experts directory.
             </span>
+          </div>
+
+          <div style={{ marginBottom: '24px' }}>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Currency</label>
+            <select
+              className="input"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              style={{ width: '100%' }}
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <option key={c.code} value={c.code}>{c.symbol} — {c.label} ({c.code})</option>
+              ))}
+            </select>
+            <span style={{ display: 'block', marginTop: '6px', fontSize: '0.75rem', color: 'var(--mu)' }}>
+              The currency you price and get paid in. Every session, product, subscription and book
+              you sell is quoted in it. Buyers can still pay in their own currency — Stripe converts
+              at checkout.
+              {currency !== DEFAULT_CURRENCY && (
+                <>
+                  {' '}Note: bank transfer is only available on {DEFAULT_CURRENCY} prices, so your
+                  buyers will pay by card.
+                </>
+              )}
+            </span>
+            {currency !== (user?.currency || DEFAULT_CURRENCY) && (
+              <span style={{ display: 'block', marginTop: '8px', padding: '8px 12px', borderRadius: 6, background: 'rgba(255,155,81,0.1)', border: '1px solid rgba(255,155,81,0.25)', fontSize: '0.75rem', color: 'var(--gd)' }}>
+                Changing this re-labels your existing prices — it does <strong>not</strong> convert
+                them. {formatOfferPrice('100', user?.currency)} becomes {formatOfferPrice('100', currency)}.
+                Check your offers and products after saving.
+              </span>
+            )}
           </div>
 
           <div className="grid-2" style={{ gap: '24px', marginBottom: '24px' }}>

@@ -190,7 +190,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
             }}
           >
             <span style={{ fontFamily: 'var(--fu)', fontSize: '1.5rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-              {formatOfferPrice(book.price)}
+              {formatOfferPrice(book.price, expert)}
             </span>
             {(() => {
               const { buyNow, amazon, custom } = getBookPurchaseFlags(book);

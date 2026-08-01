@@ -20,6 +20,9 @@ const EMPTY_OFFER = {
 };
 
 function OfferModal({ offer, onSave, onClose }) {
+  // Placeholders quote the expert's own currency, so a SAR seller isn't
+  // prompted with dollar examples for prices that will be charged in riyals.
+  const { currency } = useAuth();
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
   // controlled and no undefined in the payload Firestore receives.
@@ -142,7 +145,7 @@ function OfferModal({ offer, onSave, onClose }) {
                 type="text"
                 value={form.price}
                 onChange={e => set('price', e.target.value)}
-                placeholder={form.category === 'Subscription' ? '$199/mo' : '$250'}
+                placeholder={form.category === 'Subscription' ? `${currency.symbol}199/mo` : `${currency.symbol}250`}
                 required
                 style={{ width: '100%' }}
               />
@@ -377,7 +380,7 @@ export function Offers({ user, notify }) {
                   {offer.title}
                 </h3>
                 <div style={{ fontSize: '1.75rem', fontWeight: '800', color: 'var(--gb)', marginBottom: '12px' }}>
-                  {formatOfferPrice(offer.price)}
+                  {formatOfferPrice(offer.price, user)}
                 </div>
                 {offer.duration && (
                   <div style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>

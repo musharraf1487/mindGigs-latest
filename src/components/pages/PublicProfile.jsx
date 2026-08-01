@@ -19,10 +19,11 @@ import { ProfileMenu } from '../common/ProfileMenu';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
-import { validateCoupon, couponDiscountCents, COUPON_DISCOUNT_RATE } from '../../services/affiliateService';
+import { validateCoupon, couponDiscountCents } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { formatOfferPrice } from '../../utils/price';
+import { currencyOf, formatCents } from '../../utils/currency';
 import { renderFormattedText } from '../../utils/richText';
 import { getBookPurchaseFlags, getBookCustomLabel } from '../../utils/book';
 
@@ -101,22 +102,27 @@ function ExpandableOfferingDesc({ desc }) {
 // (see isExplicitlyFree call sites) and grant access immediately, same as before.
 export function OrderSummaryModal({
   pendingPurchase, expert, onConfirm, onClose, loading,
-  couponCode, couponStatus, onCouponChange, onCouponBlur, showCoupon = true,
+  couponCode, couponStatus, couponPercent = 0, onCouponChange, onCouponBlur, showCoupon = true,
 }) {
   if (!pendingPurchase) return null;
   const { type, item } = pendingPurchase;
+  // Everything on this modal is quoted in the SELLER's currency — that's what
+  // the Stripe session is created in. Adaptive pricing may show the buyer their
+  // own currency once they reach Stripe, but we can't know the rate here, so we
+  // don't guess at it.
+  const cur = currencyOf(expert);
   const priceLabel = type === 'subscription'
-    ? (item.price ? `${formatOfferPrice(String(item.price).split('/')[0])}/mo` : '$—')
-    : formatOfferPrice(item.price);
+    ? (item.price ? `${formatOfferPrice(String(item.price).split('/')[0], cur)}/mo` : `${cur.symbol}—`)
+    : formatOfferPrice(item.price, cur);
 
   // A valid coupon takes 5% off what the buyer pays. Shown as its own line so
   // the discount is visible before they're sent to Stripe rather than being a
   // surprise on the payment page. For a subscription it applies to the first
   // month only — the recurring price stays put (see functions/index.js).
   const listCents = parsePriceCents(item.price);
-  const discountCents = couponStatus === 'valid' ? couponDiscountCents(listCents) : 0;
+  const discountCents = couponStatus === 'valid' ? couponDiscountCents(listCents, couponPercent) : 0;
   const totalCents = listCents - discountCents;
-  const fmt = (cents) => `$${(cents / 100).toFixed(2)}`;
+  const fmt = (cents) => formatCents(cents, cur);
   const totalLabel = discountCents > 0
     ? `${fmt(totalCents)}${type === 'subscription' ? ' first month' : ''}`
     : priceLabel;
@@ -195,8 +201,10 @@ export function OrderSummaryModal({
               onBlur={onCouponBlur}
             />
             {couponStatus === 'checking' && <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>}
-            {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied — {Math.round(COUPON_DISCOUNT_RATE * 100)}% off</div>}
+            {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied — {couponPercent}% off</div>}
             {couponStatus === 'invalid' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code</div>}
+            {couponStatus === 'not-seller' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>That code belongs to a different expert — it only works on their own offers.</div>}
+            {couponStatus === 'no-discount' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>That code isn't offering a discount right now.</div>}
             {couponStatus === 'self' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>That's your own code — you can't use it on your own purchases.</div>}
           </div>
         )}
@@ -217,7 +225,7 @@ export function OrderSummaryModal({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                 <span style={{ fontSize: '.85rem', color: 'var(--teal)', fontWeight: 600 }}>
-                  Coupon discount ({Math.round(COUPON_DISCOUNT_RATE * 100)}%)
+                  Coupon discount ({couponPercent}%)
                 </span>
                 <span style={{ fontSize: '.85rem', color: 'var(--teal)', fontWeight: 700 }}>−{fmt(discountCents)}</span>
               </div>
@@ -343,16 +351,25 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // its owner. Lifetime attribution is a separate thing, set at signup from
   // users.referredById, and it pays here regardless of what's typed below.
   const [couponCode, setCouponCode] = useState(() => getStoredReferralCode() || '');
-  const [couponStatus, setCouponStatus] = useState(null); // null | 'checking' | 'valid' | 'invalid' | 'self'
+  // null | 'checking' | 'valid' | 'invalid' | 'self' | 'not-seller' | 'no-discount'
+  const [couponStatus, setCouponStatus] = useState(null);
+  // The owning expert's own rate, returned by validateCoupon — the modal needs
+  // it to show the discount line, and it's no longer a platform-wide constant.
+  const [couponPercent, setCouponPercent] = useState(0);
 
   const handleCouponBlur = async () => {
-    if (!couponCode.trim()) { setCouponStatus(null); return; }
+    if (!couponCode.trim()) { setCouponStatus(null); setCouponPercent(0); return; }
     setCouponStatus('checking');
     try {
-      const { status } = await validateCoupon(couponCode, currentUser?.uid);
+      // Scoped to THIS expert — a code only discounts its own owner's items.
+      const { status, discountPercent } = await validateCoupon(
+        couponCode, currentUser?.uid, expert?.id || expert?.uid,
+      );
       setCouponStatus(status === 'empty' ? null : status);
+      setCouponPercent(status === 'valid' ? discountPercent : 0);
     } catch {
       setCouponStatus(null);
+      setCouponPercent(0);
     }
   };
 
@@ -499,6 +516,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
       notify("That's your own coupon code — clear it to continue.", 'warn');
       return;
     }
+    if (couponStatus === 'not-seller') {
+      notify('That code belongs to another expert — clear it to continue.', 'warn');
+      return;
+    }
     const { type, item } = pendingPurchase;
     const appliedCoupon = couponCode.trim() || null;
     const amount = parsePriceCents(item.price);
@@ -587,6 +608,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
         expert={expert}
         couponCode={couponCode}
         couponStatus={couponStatus}
+        couponPercent={couponPercent}
         onCouponChange={(v) => { setCouponCode(v); setCouponStatus(null); }}
         onCouponBlur={handleCouponBlur}
         onConfirm={confirmPendingPurchase}
@@ -847,7 +869,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                   <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                    {formatOfferPrice(s.price)}
+                    {formatOfferPrice(s.price, expert)}
                   </div>
                   <button className="btn btn-gr btn-sm" onClick={() => { if (!currentUser) { goToSignup(); return; } if (blockSelfPurchase()) return; nav('booking', { session: s }); }}>
                     Book Now
@@ -935,7 +957,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   </div>
                   <div style={{ marginTop: 'auto', paddingTop: 6 }}>
                     <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
-                      {formatOfferPrice(b.price)}
+                      {formatOfferPrice(b.price, expert)}
                     </div>
                     {(() => {
                       const { buyNow, amazon, custom } = getBookPurchaseFlags(b);
@@ -1070,7 +1092,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'flex-end', gap: 14, minWidth: 140 }}>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontFamily: 'var(--fu)', fontSize: '1.9rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                      {sub.price ? formatOfferPrice(String(sub.price).split('/')[0]) : '$—'}
+                      {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], expert) : `${currencyOf(expert).symbol}—`}
                     </div>
                     <div style={{ fontSize: '.8rem', color: 'var(--mu)' }}>/month</div>
                   </div>
@@ -1145,7 +1167,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   </div>
                   <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontFamily: 'var(--fu)', fontSize: '1.15rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatOfferPrice(p.price)}
+                      {formatOfferPrice(p.price, expert)}
                     </span>
                     <button
                       className="btn btn-pr btn-sm"
@@ -1184,7 +1206,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                     {c.price && (
-                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price)}</div>
+                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price, expert)}</div>
                     )}
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>

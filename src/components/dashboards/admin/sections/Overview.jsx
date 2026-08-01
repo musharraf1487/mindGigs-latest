@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { collection, doc, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { Users, Brain, CreditCard, CheckCircle, Clock } from 'lucide-react';
+import { formatGrouped, formatCents, DEFAULT_CURRENCY } from '../../../../utils/currency';
 
 export function Overview({ user, adminData, notify }) {
   const [liveStats, setLiveStats] = useState(null);
@@ -25,7 +26,7 @@ export function Overview({ user, adminData, notify }) {
           user: data.clientName || 'Client',
           type: data.sessionTitle ? 'Session' : 'Booking',
           date: data.createdAt ? new Date(data.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—',
-          amount: `$${((data.price || 0) / 100).toFixed(2)}`,
+          amount: formatCents(data.price || 0, data.currency),
           status: data.paymentStatus === 'paid' ? 'completed' : 'pending',
         };
       });
@@ -42,18 +43,44 @@ export function Overview({ user, adminData, notify }) {
     return () => { unsubUsers(); unsubTxns(); unsubPlatform(); };
   }, []);
 
-  const totalRevenue = (platformStats?.totalRevenue || 0) / 100;
-  const totalPlatformEarnings = (platformStats?.totalPlatformEarnings || 0) / 100;
-  const totalSellerPayouts = (platformStats?.totalSellerPayouts || 0) / 100;
-  const totalAffiliatePayouts = (platformStats?.totalAffiliatePayouts || 0) / 100;
+  // processCommissionSplit mirrors every total under byCurrency.<code>. Read
+  // that, not the flat fields beside it — those add USD and SAR into one
+  // integer and only agree with reality while the platform is single-currency.
+  //
+  // An install with no byCurrency yet (nothing sold since this shipped) falls
+  // back to the flat totals as a single USD bucket, which is exactly what they
+  // were.
+  const buckets = useMemo(() => {
+    const byCurrency = platformStats?.byCurrency;
+    const entries = byCurrency && Object.keys(byCurrency).length > 0
+      ? Object.entries(byCurrency)
+      : [[DEFAULT_CURRENCY, platformStats || {}]];
+    return entries.map(([code, s]) => ({
+      currency: code,
+      revenue: (s.totalRevenue || 0) / 100,
+      platform: (s.totalPlatformEarnings || 0) / 100,
+      seller: (s.totalSellerPayouts || 0) / 100,
+      affiliate: (s.totalAffiliatePayouts || 0) / 100,
+    })).sort((a, b) => b.revenue - a.revenue);
+  }, [platformStats]);
+
+  const line = (key) => formatGrouped(buckets.map(b => ({ currency: b.currency, total: b[key] })));
+
   const totalCommissionTxns = platformStats?.totalTransactions || 0;
-  const takeRate = totalRevenue > 0 ? (totalPlatformEarnings / totalRevenue) * 100 : 0;
+  // A ratio of like-for-like amounts is currency-free, so this one figure is
+  // still meaningful across a mixed book — each currency's cut over its own
+  // revenue, weighted by that currency's share. Guarded against a zero bucket.
+  const takeRate = (() => {
+    const rev = buckets.reduce((s, b) => s + b.revenue, 0);
+    const plat = buckets.reduce((s, b) => s + b.platform, 0);
+    return rev > 0 ? (plat / rev) * 100 : 0;
+  })();
 
   const revenueStats = [
-    { label: 'Total Revenue', val: `$${totalRevenue.toFixed(2)}`, ch: 'All money through the platform', color: 'var(--gd)' },
-    { label: 'mindGigs Earnings', val: `$${totalPlatformEarnings.toFixed(2)}`, ch: `${takeRate.toFixed(1)}% avg platform cut`, color: 'var(--teal)', prominent: true },
-    { label: 'Paid to Experts', val: `$${totalSellerPayouts.toFixed(2)}`, ch: 'Seller earnings', color: 'var(--gb)' },
-    { label: 'Paid to Affiliates', val: `$${totalAffiliatePayouts.toFixed(2)}`, ch: 'Referral & coupon earnings', color: 'var(--gl)' },
+    { label: 'Total Revenue', val: line('revenue'), ch: 'All money through the platform', color: 'var(--gd)' },
+    { label: 'mindGigs Earnings', val: line('platform'), ch: `${takeRate.toFixed(1)}% avg platform cut`, color: 'var(--teal)', prominent: true },
+    { label: 'Paid to Experts', val: line('seller'), ch: 'Seller earnings', color: 'var(--gb)' },
+    { label: 'Paid to Affiliates', val: line('affiliate'), ch: 'Referral & coupon earnings', color: 'var(--gl)' },
     { label: 'Total Transactions', val: totalCommissionTxns, ch: 'Commission events', color: 'var(--mu)' },
   ];
 
@@ -133,7 +160,7 @@ export function Overview({ user, adminData, notify }) {
               <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: '2px' }}>Last 12 months</div>
             </div>
             <span style={{ fontSize: '1.2rem', fontFamily: 'var(--fu)', fontWeight: 800, color: 'var(--teal)' }}>
-              {platformStats ? `$${totalRevenue.toFixed(0)}` : adminData?.stats?.[1]?.val}
+              {platformStats ? formatGrouped(buckets.map(b => ({ currency: b.currency, total: b.revenue })), { decimals: 0 }) : adminData?.stats?.[1]?.val}
             </span>
           </div>
           <div className="chart-bars" style={{ height: '140px' }}>

@@ -4,6 +4,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { db } from '../../../../config/firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { getSellerCommissions } from '../../../../services/affiliateService';
+import { formatMoney, formatCents, currencyOf } from '../../../../utils/currency';
 
 const MIN_PAYOUT = 50;
 
@@ -40,8 +41,8 @@ export function Earnings({ user, notify }) {
     const rows = commissions.map((c) => [
       c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '',
       c.saleType || '',
-      `$${((c.listAmount ?? c.saleAmount ?? 0) / 100).toFixed(2)}`,
-      `$${((c.sellerAmount || 0) / 100).toFixed(2)}`,
+      formatCents(c.listAmount ?? c.saleAmount ?? 0, c.currency),
+      formatCents(c.sellerAmount || 0, c.currency),
     ].map((v) => `"${v}"`).join(','));
     const csvContent = [headers.join(','), ...rows].join('\n');
 
@@ -58,7 +59,7 @@ export function Earnings({ user, notify }) {
 
   const handleRequestPayout = async () => {
     if (pendingPayout < MIN_PAYOUT) {
-      notify(`Minimum payout is $${MIN_PAYOUT}. You have $${pendingPayout.toFixed(2)} pending.`, 'warn');
+      notify(`Minimum payout is ${formatMoney(MIN_PAYOUT, user)}. You have ${formatMoney(pendingPayout, user)} pending.`, 'warn');
       return;
     }
     if (payoutRequested || !currentUser) return;
@@ -68,6 +69,9 @@ export function Earnings({ user, notify }) {
         affiliateName: user?.name || '',
         affiliateEmail: user?.email || '',
         amount: pendingPayout,
+        // Admin pays this out by hand, so the doc has to say which currency the
+        // number is in — it isn't inferable from the amount alone.
+        currency: currencyOf(user).code,
         status: 'pending',
         requestedAt: new Date().toISOString(),
       });
@@ -79,7 +83,7 @@ export function Earnings({ user, notify }) {
     }
   };
 
-  const formatCurrency = (val) => `$${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const formatCurrency = (val) => formatMoney(val, user);
 
   const displayStats = [
     { label: 'Selling Earnings', val: formatCurrency(sellingEarnings), icon: 'dollar', color: 'gr' },
@@ -133,8 +137,8 @@ export function Earnings({ user, notify }) {
                   <tr key={c.id} style={{ borderBottom: i === commissions.length - 1 ? 'none' : '1px solid rgba(0,0,0,0.02)' }}>
                     <td style={{ padding: '16px 24px', fontSize: '0.85rem', color: 'var(--sl)' }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
                     <td style={{ padding: '16px 24px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem', textTransform: 'capitalize' }}>{c.saleType || '—'}</td>
-                    <td style={{ padding: '16px 24px', fontSize: '0.82rem', color: 'var(--sl)' }}>${((c.listAmount ?? c.saleAmount ?? 0) / 100).toFixed(2)}</td>
-                    <td style={{ padding: '16px 24px', textAlign: 'right', fontWeight: 700, color: 'var(--gb)', fontSize: '0.95rem' }}>+${((c.sellerAmount || 0) / 100).toFixed(2)}</td>
+                    <td style={{ padding: '16px 24px', fontSize: '0.82rem', color: 'var(--sl)' }}>{formatCents(c.listAmount ?? c.saleAmount ?? 0, c.currency)}</td>
+                    <td style={{ padding: '16px 24px', textAlign: 'right', fontWeight: 700, color: 'var(--gb)', fontSize: '0.95rem' }}>+{formatCents(c.sellerAmount || 0, c.currency)}</td>
                   </tr>
                 ))
               ) : (

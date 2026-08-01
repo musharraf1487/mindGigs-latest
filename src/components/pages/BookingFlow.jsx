@@ -12,18 +12,18 @@ import {
   HOLD_MINUTES,
 } from '../../services/bookingService';
 import { initiatePayment } from '../../services/stripeService';
-import { validateCoupon, couponDiscountCents, COUPON_DISCOUNT_RATE } from '../../services/affiliateService';
+import { validateCoupon, couponDiscountCents, discountPercentOf } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { formatOfferPrice } from '../../utils/price';
+import { formatCents } from '../../utils/currency';
 import { formatTime12hr } from '../../utils/bookingConfig';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
 const STEPS = ['Pick a time', 'Your details', 'Confirm & pay'];
 // Display-only. The rate itself lives in affiliateService (mirrored server-side).
-const DISCOUNT_PCT = Math.round(COUPON_DISCOUNT_RATE * 100);
 // Calendar renders Monday-first, so the JS day index (0 = Sunday) is rotated.
 const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -90,9 +90,12 @@ export function BookingFlow({ nav, notify, expert, session }) {
   const expertId = expert?.id || expert?.uid || null;
   const expertName = expert?.name || 'Expert';
   const sessionTitle = session?.title || '1:1 Session';
+  // What this expert advertises off their own prices — drives the input hint
+  // before any code is typed. The applied rate comes back from validateCoupon.
+  const expertDiscount = discountPercentOf(expert);
   const isFreeCall = !!session?.freeCall;
   const rawSessionPrice = session?.price;
-  const sessionPrice = isFreeCall ? 'Free' : formatOfferPrice(rawSessionPrice);
+  const sessionPrice = isFreeCall ? 'Free' : formatOfferPrice(rawSessionPrice, expert);
 
   const [step, setStep] = useState(0);
 
@@ -120,8 +123,11 @@ export function BookingFlow({ nav, notify, expert, session }) {
   // buyer this is the only place a referral pays out, so it needs to land here
   // without them typing it. Still editable and clearable.
   const [couponCode, setCouponCode] = useState(() => getStoredReferralCode() || '');
-  const [couponStatus, setCouponStatus] = useState(null); // null | checking | valid | invalid
+  // null | checking | valid | invalid | self | not-seller | no-discount
+  const [couponStatus, setCouponStatus] = useState(null);
   const [couponOwnerName, setCouponOwnerName] = useState('');
+  // The rate actually applied, returned by validateCoupon once a code checks out.
+  const [couponPercent, setCouponPercent] = useState(0);
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -231,7 +237,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
   // the expert's cut is calculated from the full list price either way, so a
   // discount here never reduces what they earn.
   const listCents = parsePriceCents(sessionPrice);
-  const discountCents = couponStatus === 'valid' ? couponDiscountCents(listCents) : 0;
+  const discountCents = couponStatus === 'valid' ? couponDiscountCents(listCents, couponPercent) : 0;
   const chargedCents = listCents - discountCents;
 
   // ── Coupon validation ──
@@ -243,16 +249,18 @@ export function BookingFlow({ nav, notify, expert, session }) {
     }
     setCouponStatus('checking');
     try {
-      const { status, ownerId } = await validateCoupon(couponCode, currentUser?.uid);
+      const { status, ownerId, discountPercent } = await validateCoupon(couponCode, currentUser?.uid, expertId);
       if (status !== 'valid') {
         // 'self' is its own state — the buyer typed their own code, which gets
         // neither the discount nor a commission. Telling them "invalid" would
         // send them hunting for a typo in a code that's perfectly real.
         setCouponStatus(status === 'empty' ? null : status);
         setCouponOwnerName('');
+        setCouponPercent(0);
         return;
       }
       setCouponStatus('valid');
+      setCouponPercent(discountPercent);
       // Best-effort display name. A generated code belongs to an account with
       // no public profile, and firestore.rules only opens a user doc to its
       // owner (and to sellers) — so this read is EXPECTED to be denied for
@@ -639,7 +647,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 <label className="label">Coupon code (optional)</label>
                 <input
                   className="input"
-                  placeholder={`Have a coupon code? Save ${DISCOUNT_PCT}%`}
+                  placeholder={expertDiscount > 0 ? `Have a coupon code? Save ${expertDiscount}%` : 'Have a coupon code?'}
                   value={couponCode}
                   onChange={(e) => { setCouponCode(e.target.value); setCouponStatus(null); setCouponOwnerName(''); }}
                   onBlur={checkCoupon}
@@ -649,7 +657,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 )}
                 {couponStatus === 'valid' && (
                   <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>
-                    ✓ Code applied — {DISCOUNT_PCT}% off{couponOwnerName ? ` (${couponOwnerName})` : ''}
+                    ✓ Code applied — {couponPercent}% off{couponOwnerName ? ` (${couponOwnerName})` : ''}
                   </div>
                 )}
                 {couponStatus === 'invalid' && (
@@ -713,11 +721,11 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ fontSize: '.82rem', color: 'var(--mu)' }}>Subtotal</span>
-                    <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--gd)' }}>${(listCents / 100).toFixed(2)}</span>
+                    <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--gd)' }}>{formatCents(listCents, expert)}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ fontSize: '.82rem', color: 'var(--teal)' }}>
-                      Coupon {couponCode.trim()} ({DISCOUNT_PCT}% off)
+                      Coupon {couponCode.trim()} ({couponPercent}% off)
                     </span>
                     <span style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--teal)' }}>
                       −${(discountCents / 100).toFixed(2)}
@@ -728,7 +736,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, paddingTop: 14 }}>
                 <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>Total</span>
                 <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
-                  {discountCents > 0 ? `$${(chargedCents / 100).toFixed(2)}` : sessionPrice}
+                  {discountCents > 0 ? formatCents(chargedCents, expert) : sessionPrice}
                 </span>
               </div>
             </div>

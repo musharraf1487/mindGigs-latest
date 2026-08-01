@@ -17,6 +17,7 @@ const EMPTY_SESSION = {
 };
 
 function SessionModal({ session, onSave, onClose, onDelete }) {
+  const { currency } = useAuth();
   const isNew = !session;
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
@@ -56,7 +57,7 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
           <div className="grid-2" style={{ gap: 16, marginBottom: 16 }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
-              <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="e.g. $250" required style={{ width: '100%' }} />
+              <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder={`e.g. ${currency.symbol}250`} required style={{ width: '100%' }} />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Duration</label>
@@ -222,7 +223,7 @@ export function Sessions({ user, expertData, notify }) {
                   disableUp={i === 0}
                   disableDown={i === sessions.length - 1}
                 />
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--gb)' }}>{formatOfferPrice(s.price)}</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--gb)' }}>{formatOfferPrice(s.price, user)}</div>
                 <button className="btn btn-sm btn-gh" onClick={() => setEditSession(s)}>✏️ Edit</button>
               </div>
             </div>

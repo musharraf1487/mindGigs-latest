@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { db, storage } from '../../config/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
+import { CURRENCY_OPTIONS, DEFAULT_CURRENCY } from '../../utils/currency';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { claimHandle, normalizeHandle } from '../../services/handleService';
 import { EXPERT_CATEGORIES, detectCategory } from '../../data/categories';
@@ -65,6 +66,9 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
   // 1:1 Session
   const [sessionTitle, setSessionTitle] = useState('');
   const [sessionPrice, setSessionPrice] = useState('');
+  // The currency every price on this wizard is denominated in. Written to the
+  // user doc on finish; the server re-reads it on every checkout.
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [sessionDesc, setSessionDesc] = useState('');
   const [sessionDuration, setSessionDuration] = useState('60 min');
 
@@ -347,6 +351,22 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                 You can fill in multiple offer types — all non-empty ones will be saved.
               </p>
 
+              {/* Asked before any price is typed, so the numbers below mean what
+                  the expert thinks they mean. Changeable later in Settings, but
+                  changing it there only re-labels prices — it can't convert them. */}
+              <div className="field" style={{ marginBottom: 20 }}>
+                <label className="label">Currency</label>
+                <select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                  {CURRENCY_OPTIONS.map((c) => (
+                    <option key={c.code} value={c.code}>{c.symbol} — {c.label} ({c.code})</option>
+                  ))}
+                </select>
+                <span style={{ display: 'block', marginTop: 6, fontSize: '.75rem', color: 'var(--mu)' }}>
+                  Every price you set below is in this currency. Buyers can still pay in their
+                  own — Stripe converts at checkout.
+                </span>
+              </div>
+
               <div className="offer-tabs" style={{ flexWrap: 'wrap' }}>
                 {offerTabs.map((t, i) => (
                   <button
@@ -379,7 +399,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                     </select>
                   </div>
                   <div className="field">
-                    <label className="label">Price (USD)</label>
+                    <label className="label">Price ({currency})</label>
                     <input className="input" type="number" min="0" placeholder="e.g. 150" value={sessionPrice} onChange={e => setSessionPrice(e.target.value)} />
                   </div>
                   <div className="field">
@@ -397,7 +417,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                     <input className="input" placeholder="e.g. Monthly Mentorship Club" value={subTitle} onChange={e => setSubTitle(e.target.value)} />
                   </div>
                   <div className="field">
-                    <label className="label">Monthly Price (USD)</label>
+                    <label className="label">Monthly Price ({currency})</label>
                     <input className="input" type="number" min="0" placeholder="e.g. 99" value={subPrice} onChange={e => setSubPrice(e.target.value)} />
                   </div>
                   <div className="field">
@@ -415,7 +435,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                     <input className="input" placeholder="e.g. The Ultimate SaaS Pitch Deck Template" value={productTitle} onChange={e => setProductTitle(e.target.value)} />
                   </div>
                   <div className="field">
-                    <label className="label">Price (USD)</label>
+                    <label className="label">Price ({currency})</label>
                     <input className="input" type="number" min="0" placeholder="e.g. 49" value={productPrice} onChange={e => setProductPrice(e.target.value)} />
                   </div>
                   <div className="field">
@@ -445,7 +465,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                     <input className="input" placeholder="e.g. Online Course, Workshop, Group Program, Newsletter" value={customType} onChange={e => setCustomType(e.target.value)} />
                   </div>
                   <div className="field">
-                    <label className="label">Price (USD)</label>
+                    <label className="label">Price ({currency})</label>
                     <input className="input" type="number" min="0" placeholder="e.g. 499 — leave blank if free or contact-based" value={customPrice} onChange={e => setCustomPrice(e.target.value)} />
                   </div>
                   <div className="field">
@@ -524,17 +544,17 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                     }
 
                     const newSession = sessionTitle
-                      ? { title: sessionTitle, price: sessionPrice ? `$${sessionPrice}` : null, priceNum: Number(sessionPrice) || 0, desc: sessionDesc, duration: sessionDuration }
+                      ? { title: sessionTitle, price: sessionPrice ? String(sessionPrice) : null, priceNum: Number(sessionPrice) || 0, desc: sessionDesc, duration: sessionDuration }
                       : null;
                     const newSub = subTitle
-                      ? { title: subTitle, price: subPrice ? `$${subPrice}` : null, priceNum: Number(subPrice) || 0, desc: subDesc }
+                      ? { title: subTitle, price: subPrice ? String(subPrice) : null, priceNum: Number(subPrice) || 0, desc: subDesc }
                       : null;
                     const newCustom = customTitle
-                      ? { title: customTitle, type: customType || 'Custom', price: customPrice ? `$${customPrice}` : null, priceNum: Number(customPrice) || 0, desc: customDesc }
+                      ? { title: customTitle, type: customType || 'Custom', price: customPrice ? String(customPrice) : null, priceNum: Number(customPrice) || 0, desc: customDesc }
                       : null;
 
                     let newProduct = productTitle
-                      ? { title: productTitle, price: productPrice ? `$${productPrice}` : null, priceNum: Number(productPrice) || 0, desc: productDesc }
+                      ? { title: productTitle, price: productPrice ? String(productPrice) : null, priceNum: Number(productPrice) || 0, desc: productDesc }
                       : null;
 
                     if (newProduct && productFile) {
@@ -575,6 +595,10 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                     });
 
                     const expertUpdates = {
+                      // Set here rather than defaulted later, so the prices just
+                      // entered above are stored against the currency they were
+                      // typed in.
+                      currency,
                       image: photoUrl,
                       name: userData?.name || currentUser.displayName || 'Expert',
                       headline: headline || '',

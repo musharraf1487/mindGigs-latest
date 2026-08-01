@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
+import { formatGrouped, formatCents, groupByCurrency } from '../../../../utils/currency';
+
 export function Analytics({ user, adminData }) {
   const bars = adminData?.chartBars || [];
   const months = ['Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb'];
@@ -11,7 +13,7 @@ export function Analytics({ user, adminData }) {
   // number that actually matters is how much each channel pays out — plus the
   // count of sales where the stack pushed the platform's margin negative.
   const [channelCost, setChannelCost] = useState([]);
-  const [marginStats, setMarginStats] = useState({ total: 0, negative: 0, platform: 0, discount: 0 });
+  const [marginStats, setMarginStats] = useState({ total: 0, negative: 0, platform: [], discount: [], platformNegative: false });
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, 'commissions'), (snap) => {
       const sums = { sellerReferrer: 0, buyerReferrer: 0, couponOwner: 0 };
@@ -27,12 +29,24 @@ export function Analytics({ user, adminData }) {
         if ((c.platformAmount || 0) < 0) negative += 1;
       });
       const paid = sums.sellerReferrer + sums.buyerReferrer + sums.couponOwner;
+      const rows = snap.docs.map((d) => d.data());
+      // The PERCENTAGES stay whole-book: a share-of-total is a ratio, and while
+      // the numerator and denominator are mixed the same way it still answers
+      // "which channel costs us most". The AMOUNTS can't be — those bucket.
       setChannelCost([
-        { key: 'sellerReferrer', label: 'Lifetime — referred seller sold', amount: sums.sellerReferrer / 100, pct: paid > 0 ? (sums.sellerReferrer / paid) * 100 : 0 },
-        { key: 'buyerReferrer', label: 'Lifetime — referred buyer bought', amount: sums.buyerReferrer / 100, pct: paid > 0 ? (sums.buyerReferrer / paid) * 100 : 0 },
-        { key: 'couponOwner', label: 'Coupon used at checkout', amount: sums.couponOwner / 100, pct: paid > 0 ? (sums.couponOwner / paid) * 100 : 0 },
-      ].sort((a, b) => b.amount - a.amount));
-      setMarginStats({ total, negative, platform: platform / 100, discount: discount / 100 });
+        { key: 'sellerReferrer', label: 'Lifetime — referred seller sold', amount: groupByCurrency(rows, c => (c.sellerReferrerAmount || 0) / 100, c => c.currency), sortBy: sums.sellerReferrer, pct: paid > 0 ? (sums.sellerReferrer / paid) * 100 : 0 },
+        { key: 'buyerReferrer', label: 'Lifetime — referred buyer bought', amount: groupByCurrency(rows, c => (c.buyerReferrerAmount || 0) / 100, c => c.currency), sortBy: sums.buyerReferrer, pct: paid > 0 ? (sums.buyerReferrer / paid) * 100 : 0 },
+        { key: 'couponOwner', label: 'Coupon used at checkout', amount: groupByCurrency(rows, c => (c.couponOwnerAmount || 0) / 100, c => c.currency), sortBy: sums.couponOwner, pct: paid > 0 ? (sums.couponOwner / paid) * 100 : 0 },
+      ].sort((a, b) => b.sortBy - a.sortBy));
+      setMarginStats({
+        total,
+        negative,
+        platform: groupByCurrency(rows, c => (c.platformAmount || 0) / 100, c => c.currency),
+        discount: groupByCurrency(rows, c => (c.discountAmount || 0) / 100, c => c.currency),
+        // Whether the platform is underwater overall is a sign question, and
+        // a negative bucket in any currency means yes.
+        platformNegative: groupByCurrency(rows, c => (c.platformAmount || 0) / 100, c => c.currency).some(b => b.total < 0),
+      });
     }, (err) => console.error('Channel breakdown listener error:', err));
     return () => unsubscribe();
   }, []);
@@ -184,14 +198,14 @@ export function Analytics({ user, adminData }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 14, marginBottom: 20 }}>
           <div>
             <div style={{ fontSize: '0.72rem', color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Platform Earnings</div>
-            <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.2rem', color: marginStats.platform < 0 ? '#e84444' : 'var(--teal)' }}>
-              ${marginStats.platform.toFixed(2)}
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.2rem', color: marginStats.platformNegative ? '#e84444' : 'var(--teal)' }}>
+              {formatGrouped(marginStats.platform)}
             </div>
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Discounts Given</div>
             <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.2rem', color: 'var(--gl)' }}>
-              ${marginStats.discount.toFixed(2)}
+              {formatGrouped(marginStats.discount)}
             </div>
           </div>
           <div>
@@ -220,7 +234,7 @@ export function Analytics({ user, adminData }) {
           <div key={s.key} style={{ marginBottom: '14px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
               <span style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--sl)' }}>{s.label}</span>
-              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--teal)' }}>${s.amount.toFixed(2)} ({s.pct.toFixed(1)}%)</span>
+              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--teal)' }}>{formatGrouped(s.amount)} ({s.pct.toFixed(1)}%)</span>
             </div>
             <div style={{ height: '8px', background: 'var(--gmt)', borderRadius: '100px', overflow: 'hidden' }}>
               <div style={{ height: '100%', width: `${s.pct}%`, background: 'var(--teal)', borderRadius: '100px', transition: 'width 0.6s ease' }} />
@@ -263,8 +277,8 @@ export function Analytics({ user, adminData }) {
                       color: u.isExpert ? 'var(--gl)' : 'var(--teal)',
                     }}>{u.isExpert ? 'expert' : 'client'}</span>
                   </td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>${((u.affiliateEarnings || 0) / 100).toFixed(2)}</td>
-                  <td style={{ color: 'var(--sl)' }}>${((u.pendingPayout || 0) / 100).toFixed(2)}</td>
+                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatCents(u.affiliateEarnings || 0, u.currency)}</td>
+                  <td style={{ color: 'var(--sl)' }}>{formatCents(u.pendingPayout || 0, u.currency)}</td>
                 </tr>
               ))}
             </tbody>

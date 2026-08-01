@@ -17,6 +17,7 @@ const EMPTY_OFFERING = {
 };
 
 function OfferingModal({ offering, onSave, onClose, onDelete }) {
+  const { currency } = useAuth();
   const isNew = !offering;
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
@@ -64,7 +65,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
                 Price <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(optional)</span>
               </label>
-              <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="e.g. $500 or leave blank" style={{ width: '100%' }} />
+              <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder={`e.g. ${currency.symbol}500 or leave blank`} style={{ width: '100%' }} />
             </div>
           </div>
 
@@ -228,7 +229,7 @@ export function CustomOfferings({ user, expertData, notify }) {
                   disableUp={i === 0}
                   disableDown={i === offerings.length - 1}
                 />
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--gb)' }}>{o.price ? formatOfferPrice(o.price) : 'Custom'}</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--gb)' }}>{o.price ? formatOfferPrice(o.price, user) : 'Custom'}</div>
                 <button className="btn btn-sm btn-gh" onClick={() => setEditOffering(o)}>✏️ Edit</button>
               </div>
             </div>

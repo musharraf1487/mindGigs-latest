@@ -73,7 +73,7 @@ function BookCoverThumb({ coverUrl, size = 64 }) {
 }
 
 function BookModal({ book, onSave, onClose, onDelete, notify }) {
-  const { currentUser } = useAuth();
+  const { currentUser, currency } = useAuth();
   const isNew = !book;
   const [form, setForm] = useState(() => {
     if (!book) return EMPTY_BOOK;
@@ -325,7 +325,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
 
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
-            <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="e.g. $24" required style={{ width: '100%' }} />
+            <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder={`e.g. ${currency.symbol}24`} required style={{ width: '100%' }} />
           </div>
 
           <div style={{ marginBottom: 20 }}>
@@ -533,7 +533,7 @@ export function Books({ user, expertData, notify }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
                   <h3 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.4, flex: 1 }}>{book.title}</h3>
                   <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--gb)', marginLeft: 8, whiteSpace: 'nowrap' }}>
-                    {formatOfferPrice(book.price)}
+                    {formatOfferPrice(book.price, user)}
                   </div>
                 </div>
                 {book.author && <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginBottom: 8 }}>by {book.author}</div>}

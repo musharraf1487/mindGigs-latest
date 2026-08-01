@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, increment } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { CreditCard, CheckCircle, Clock, DollarSign, Download, Send } from 'lucide-react';
+import { formatCents, formatGrouped, formatMoney, groupByCurrency } from '../../../../utils/currency';
 
 const PAYOUT_STATUSES = ['pending', 'processing', 'sent', 'confirmed'];
 const NEXT_STATUS = { pending: 'processing', processing: 'sent', sent: 'confirmed' };
@@ -55,15 +56,19 @@ export function Transactions({ user, adminData, notify }) {
         ? commissions.filter((c) => (c.discountAmount || 0) > 0)
         : commissions.filter((c) => (c[`${channelFilter}Amount`] || 0) > 0);
 
-  const totalVolume = commissions.reduce((s, c) => s + (c.saleAmount || 0), 0) / 100;
-  const totalPlatform = commissions.reduce((s, c) => s + (c.platformAmount || 0), 0) / 100;
+  // Bucketed per currency, never summed — commissions span every expert on the
+  // platform and a London sale and a Riyadh sale are different units.
+  const totalVolume = groupByCurrency(commissions, c => (c.saleAmount || 0) / 100, c => c.currency);
+  const totalPlatform = groupByCurrency(commissions, c => (c.platformAmount || 0) / 100, c => c.currency);
 
   const thisMonthPlatformEarnings = useMemo(() => {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    return commissions
-      .filter((c) => c.createdAt && new Date(c.createdAt) >= monthStart)
-      .reduce((s, c) => s + (c.platformAmount || 0), 0) / 100;
+    return groupByCurrency(
+      commissions.filter((c) => c.createdAt && new Date(c.createdAt) >= monthStart),
+      c => (c.platformAmount || 0) / 100,
+      c => c.currency,
+    );
   }, [commissions]);
 
   const handleExportCSV = () => {
@@ -74,14 +79,14 @@ export function Transactions({ user, adminData, notify }) {
         c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '',
         c.bookingId || '',
         c.saleType || '',
-        `$${(((c.listAmount ?? c.saleAmount) || 0) / 100).toFixed(2)}`,
-        `$${((c.discountAmount || 0) / 100).toFixed(2)}`,
-        `$${(((c.chargedAmount ?? c.saleAmount) || 0) / 100).toFixed(2)}`,
-        `$${((c.sellerAmount || 0) / 100).toFixed(2)}`,
-        `$${((c.sellerReferrerAmount || 0) / 100).toFixed(2)}`,
-        `$${((c.buyerReferrerAmount || 0) / 100).toFixed(2)}`,
-        `$${((c.couponOwnerAmount || 0) / 100).toFixed(2)}`,
-        `$${((c.platformAmount || 0) / 100).toFixed(2)}`,
+        formatCents((c.listAmount ?? c.saleAmount) || 0, c.currency),
+        formatCents(c.discountAmount || 0, c.currency),
+        formatCents((c.chargedAmount ?? c.saleAmount) || 0, c.currency),
+        formatCents(c.sellerAmount || 0, c.currency),
+        formatCents(c.sellerReferrerAmount || 0, c.currency),
+        formatCents(c.buyerReferrerAmount || 0, c.currency),
+        formatCents(c.couponOwnerAmount || 0, c.currency),
+        formatCents(c.platformAmount || 0, c.currency),
         c.status || '',
       ]),
     ];
@@ -135,9 +140,9 @@ export function Transactions({ user, adminData, notify }) {
       {/* Stats Row — this month's platform earnings is the summary row the spec asks for */}
       <div className="grid-3" style={{ gap: '16px', marginBottom: '24px' }}>
         {[
-          { label: 'This Month — mindGigs Earnings', val: `$${thisMonthPlatformEarnings.toFixed(2)}`, sub: 'Platform cut, this calendar month', color: 'var(--teal)', icon: <DollarSign size={18} color="var(--teal)" /> },
-          { label: 'Total Volume', val: `$${totalVolume.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sub: 'All-time sale amount', color: 'var(--gd)', icon: <CreditCard size={18} color="var(--gd)" /> },
-          { label: 'Total mindGigs Earnings', val: `$${totalPlatform.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sub: 'All-time platform cut', color: 'var(--gb)', icon: <CheckCircle size={18} color="var(--gb)" /> },
+          { label: 'This Month — mindGigs Earnings', val: formatGrouped(thisMonthPlatformEarnings), sub: 'Platform cut, this calendar month', color: 'var(--teal)', icon: <DollarSign size={18} color="var(--teal)" /> },
+          { label: 'Total Volume', val: formatGrouped(totalVolume), sub: 'All-time sale amount', color: 'var(--gd)', icon: <CreditCard size={18} color="var(--gd)" /> },
+          { label: 'Total mindGigs Earnings', val: formatGrouped(totalPlatform), sub: 'All-time platform cut', color: 'var(--gb)', icon: <CheckCircle size={18} color="var(--gb)" /> },
         ].map((s, i) => (
           <div key={i} className="stat-card" style={{ position: 'relative', overflow: 'hidden' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
@@ -202,15 +207,15 @@ export function Transactions({ user, adminData, notify }) {
                         {c.saleType || '—'}
                       </span>
                     </td>
-                    <td style={{ fontWeight: 600 }}>${(((c.listAmount ?? c.saleAmount) || 0) / 100).toFixed(2)}</td>
-                    <td style={{ color: c.discountAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.discountAmount ? 700 : 400 }}>{c.discountAmount ? `−$${(c.discountAmount / 100).toFixed(2)}` : '—'}</td>
-                    <td style={{ fontWeight: 700, color: 'var(--gb)' }}>${((c.sellerAmount || 0) / 100).toFixed(2)}</td>
-                    <td style={{ color: c.sellerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.sellerReferrerAmount ? 700 : 400 }}>{c.sellerReferrerAmount ? `$${(c.sellerReferrerAmount / 100).toFixed(2)}` : '—'}</td>
-                    <td style={{ color: c.buyerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.buyerReferrerAmount ? 700 : 400 }}>{c.buyerReferrerAmount ? `$${(c.buyerReferrerAmount / 100).toFixed(2)}` : '—'}</td>
-                    <td style={{ color: c.couponOwnerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.couponOwnerAmount ? 700 : 400 }}>{c.couponOwnerAmount ? `$${(c.couponOwnerAmount / 100).toFixed(2)}` : '—'}</td>
+                    <td style={{ fontWeight: 600 }}>{formatCents((c.listAmount ?? c.saleAmount) || 0, c.currency)}</td>
+                    <td style={{ color: c.discountAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.discountAmount ? 700 : 400 }}>{c.discountAmount ? `−${formatCents(c.discountAmount, c.currency)}` : '—'}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--gb)' }}>{formatCents(c.sellerAmount || 0, c.currency)}</td>
+                    <td style={{ color: c.sellerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.sellerReferrerAmount ? 700 : 400 }}>{c.sellerReferrerAmount ? formatCents(c.sellerReferrerAmount, c.currency) : '—'}</td>
+                    <td style={{ color: c.buyerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.buyerReferrerAmount ? 700 : 400 }}>{c.buyerReferrerAmount ? formatCents(c.buyerReferrerAmount, c.currency) : '—'}</td>
+                    <td style={{ color: c.couponOwnerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.couponOwnerAmount ? 700 : 400 }}>{c.couponOwnerAmount ? formatCents(c.couponOwnerAmount, c.currency) : '—'}</td>
                     {/* Red when the stack cost more than was collected — see the
                         margin warning in functions/index.js. */}
-                    <td style={{ fontWeight: 800, color: (c.platformAmount || 0) < 0 ? '#e84444' : 'var(--teal)' }}>${((c.platformAmount || 0) / 100).toFixed(2)}</td>
+                    <td style={{ fontWeight: 800, color: (c.platformAmount || 0) < 0 ? '#e84444' : 'var(--teal)' }}>{formatCents(c.platformAmount || 0, c.currency)}</td>
                     <td>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: c.status === 'paid' ? 'rgba(26,184,160,0.08)' : 'rgba(255,155,81,0.08)', color: c.status === 'paid' ? 'var(--teal)' : 'var(--gb)' }}>
                         {c.status === 'paid' ? <CheckCircle size={10} /> : <Clock size={10} />} {c.status || 'pending'}
@@ -256,7 +261,7 @@ export function Transactions({ user, adminData, notify }) {
                   <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{p.requestedAt ? new Date(p.requestedAt).toLocaleDateString() : '—'}</td>
                   <td style={{ fontWeight: 600 }}>{p.affiliateName || '—'}</td>
                   <td style={{ color: 'var(--sl)', fontSize: '0.85rem' }}>{p.affiliateEmail || '—'}</td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>${Number(p.amount || 0).toFixed(2)}</td>
+                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatMoney(p.amount || 0, p.currency)}</td>
                   <td>
                     <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'capitalize', background: 'rgba(0,0,0,0.04)', color: STATUS_COLOR[p.status] || 'var(--mu)' }}>
                       {p.status || 'pending'}
