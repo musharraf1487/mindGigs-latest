@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Notifications } from './components/common/Notifications';
+import { ImpersonationBanner } from './components/common/ImpersonationBanner';
 import { LandingPage } from './components/pages/LandingPage';
 import { LoginPage } from './components/pages/LoginPage';
 import { SignupPage } from './components/pages/SignupPage';
@@ -40,7 +41,7 @@ function getPendingPathFromLocation() {
 }
 
 export default function App() {
-  const { currentUser, userData, authLoading, logout: firebaseLogout, refreshUserData } = useAuth();
+  const { currentUser, userData, authLoading, logout: firebaseLogout, refreshUserData, impersonating } = useAuth();
   const [page, setPage] = useState(() => window.history.state?.page || (getPendingPathFromLocation() ? 'resolving-handle' : 'landingboard'));
   const [notifs, setNotifs] = useState([]);
   const [experts, setExperts] = useState([]);
@@ -103,6 +104,20 @@ export default function App() {
       window.location.pathname + (qs ? `?${qs}` : '')
     );
   }, []);
+
+  // Route the two ends of an admin "Log in as" session.
+  //
+  // Borrowing a session doesn't move the page, so the admin would be left on
+  // 'admin-dashboard' — which renders nothing at all now that this session
+  // isn't an admin (see the guards at the bottom of this file). Send them to
+  // the target's own dashboard on the way in, and back to theirs on the way
+  // out. An ordinary admin can never be sitting on 'dashboard', so the return
+  // leg can't fire for anyone else.
+  useEffect(() => {
+    if (authLoading) return;
+    if (impersonating && page === 'admin-dashboard') nav('dashboard');
+    else if (!impersonating && userData?.role === 'admin' && page === 'dashboard') nav('admin-dashboard');
+  }, [impersonating, authLoading]);
 
   // Handle Stripe redirect return (?payment=success or ?payment=cancelled)
   useEffect(() => {
@@ -415,6 +430,7 @@ export default function App() {
   return (
     <>
       <Notifications notifs={notifs} />
+      <ImpersonationBanner notify={notify} />
       {page === 'resolving-handle' && (
         <div style={{
           minHeight: '100vh',

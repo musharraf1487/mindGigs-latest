@@ -55,7 +55,10 @@ export function renderFormattedText(text, style) {
       {blocks.map((block, bi) => {
         if (block.type === 'list') {
           return (
-            <ul key={`b-${bi}`} style={{ margin: '6px 0', paddingLeft: 20, textAlign: 'left' }}>
+            // listStyle is set inline because globals.css resets every `ul` to
+            // `list-style: none` — without it these render as unmarked, indented
+            // lines and read as broken formatting.
+            <ul key={`b-${bi}`} style={{ margin: '6px 0', paddingLeft: 22, textAlign: 'left', listStyle: 'disc outside' }}>
               {block.items.map((item, ii) => (
                 <li key={ii}>{parseInline(item, `b${bi}-${ii}`)}</li>
               ))}

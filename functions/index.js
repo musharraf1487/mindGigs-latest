@@ -9,6 +9,8 @@
  *   googleCalendarAuth     — starts an expert's (optional) Google Calendar connection
  *   googleCalendarCallback — OAuth redirect target, stores the expert's tokens
  *   adminDeleteUser        — called by the Admin Dashboard, permanently removes a user profile
+ *   adminImpersonateUser   — called by the Admin Dashboard, mints a "log in as this user" token
+ *   endImpersonation       — hands a borrowed session back to the admin who started it
  *
  * Environment variables / secrets (set via Firebase CLI):
  *   STRIPE_SECRET_KEY           — your Stripe secret key (sk_live_...)
@@ -776,6 +778,53 @@ function setCors(res, req) {
   res.set('Vary', 'Origin');
   res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+}
+
+// ─── Helper: admin-only endpoint gate ─────────────────────────────────────────
+/**
+ * Verifies the caller holds a valid Firebase ID token AND that their own user
+ * doc carries role == 'admin'. Sends the failure response itself and returns
+ * null, so handlers read `const caller = await requireAdmin(req, res); if
+ * (!caller) return;`.
+ *
+ * `role` is read from Firestore rather than from a custom claim on purpose:
+ * that's where this platform's single admin is defined (see firestore.rules),
+ * and a claim would follow the admin into an impersonated session — which is
+ * precisely what must never happen.
+ *
+ * @returns {Promise<{uid: string, data: object, token: object}|null>}
+ */
+async function requireAdmin(req, res) {
+  const authHeader = req.headers.authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!idToken) {
+    res.status(401).json({ error: 'Missing Authorization token' });
+    return null;
+  }
+
+  let decoded;
+  try {
+    decoded = await getAuth().verifyIdToken(idToken);
+  } catch (err) {
+    res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+    return null;
+  }
+
+  // Belt and braces: a borrowed session carries the TARGET's authority, never
+  // the admin's. adminImpersonateUser already refuses to impersonate another
+  // admin, so the Firestore check below would normally catch this anyway.
+  if (decoded.impersonatedBy) {
+    res.status(403).json({ error: 'Admin access required.' });
+    return null;
+  }
+
+  const snap = await db.collection('users').doc(decoded.uid).get();
+  if (!snap.exists || snap.data().role !== 'admin') {
+    res.status(403).json({ error: 'Admin access required.' });
+    return null;
+  }
+
+  return { uid: decoded.uid, data: snap.data(), token: decoded };
 }
 
 // ─── Helper: validate a checkout coupon ───────────────────────────────────────
@@ -1986,21 +2035,9 @@ exports.adminDeleteUser = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res
   if (req.method === 'OPTIONS') return res.status(204).send('');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const authHeader = req.headers.authorization || '';
-  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!idToken) return res.status(401).json({ error: 'Missing Authorization token' });
-
-  let callerUid;
-  try {
-    callerUid = (await getAuth().verifyIdToken(idToken)).uid;
-  } catch (err) {
-    return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
-  }
-
-  const callerSnap = await db.collection('users').doc(callerUid).get();
-  if (!callerSnap.exists || callerSnap.data().role !== 'admin') {
-    return res.status(403).json({ error: 'Admin access required.' });
-  }
+  const caller = await requireAdmin(req, res);
+  if (!caller) return;
+  const callerUid = caller.uid;
 
   const { targetUid } = req.body || {};
   if (!targetUid) return res.status(400).json({ error: 'targetUid is required' });
@@ -2033,5 +2070,144 @@ exports.adminDeleteUser = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res
   } catch (err) {
     console.error('[adminDeleteUser] Error:', err);
     return res.status(500).json({ error: 'Failed to delete user profile.' });
+  }
+});
+
+/**
+ * adminImpersonateUser — "Log in as" any account, from the Admin Dashboard.
+ *
+ * Mints a Firebase custom token for the target uid. The admin's browser signs
+ * in with it and genuinely BECOMES that user: same uid, same Firestore rules,
+ * same dashboard. Nothing is faked client-side and no password is involved.
+ *
+ * Note what that costs the admin — while the borrowed session is active,
+ * request.auth.uid is the target's, so the catch-all admin rule in
+ * firestore.rules stops matching and their admin powers are gone until they
+ * hand the session back. That's the correct trade: the point of the feature is
+ * to see exactly what the user sees, including what they CAN'T do.
+ *
+ * The `impersonatedBy` developer claim rides in every ID token minted from this
+ * session (Firebase persists custom-token claims across refreshes), which is
+ * what lets the client show its exit banner, lets endImpersonation find its way
+ * home without trusting the request body, and lets firestore.rules deny the
+ * handful of writes that must never happen on someone else's behalf.
+ *
+ * Request body: { targetUid }
+ * Headers:      Authorization: Bearer <Firebase ID token of an admin>
+ * Response:     { token, name, email }
+ */
+exports.adminImpersonateUser = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const caller = await requireAdmin(req, res);
+  if (!caller) return;
+
+  const { targetUid } = req.body || {};
+  if (!targetUid) return res.status(400).json({ error: 'targetUid is required' });
+  if (targetUid === caller.uid) {
+    return res.status(400).json({ error: 'You are already signed in as yourself.' });
+  }
+
+  try {
+    const targetSnap = await db.collection('users').doc(targetUid).get();
+    if (!targetSnap.exists) return res.status(404).json({ error: 'That user no longer exists.' });
+    const target = targetSnap.data();
+
+    // No admin-as-admin. Two admins borrowing each other's sessions makes the
+    // audit log unreadable, and endImpersonation's return path assumes exactly
+    // one admin identity behind the session.
+    if (target.role === 'admin') {
+      return res.status(400).json({ error: 'Cannot log in as another admin account.' });
+    }
+
+    // A custom token for a uid with no Auth record signs in perfectly happily
+    // and drops the admin into a ghost session with no email and no provider.
+    // Check first so the failure is a sentence instead of a mystery.
+    try {
+      await getAuth().getUser(targetUid);
+    } catch (err) {
+      if (err.code === 'auth/user-not-found') {
+        return res.status(404).json({ error: 'That profile has no sign-in account to borrow.' });
+      }
+      throw err;
+    }
+
+    const token = await getAuth().createCustomToken(targetUid, { impersonatedBy: caller.uid });
+
+    // Fire-and-forget would be wrong here: the log is the accountability half
+    // of the feature, so the session doesn't start until it's written.
+    await db.collection('impersonationLogs').add({
+      adminUid: caller.uid,
+      adminEmail: caller.data.email || null,
+      targetUid,
+      targetName: target.name || null,
+      targetEmail: target.email || null,
+      startedAt: FieldValue.serverTimestamp(),
+    });
+
+    console.log(`[adminImpersonateUser] ${caller.uid} started a session as ${targetUid}`);
+    return res.status(200).json({ token, name: target.name || null, email: target.email || null });
+  } catch (err) {
+    console.error('[adminImpersonateUser] Error:', err);
+    // createCustomToken signs via the IAM signBlob API when the runtime has no
+    // private key, so a missing "Service Account Token Creator" role surfaces
+    // here — as an opaque 500 unless we name it.
+    const message = String(err?.message || '');
+    if (message.includes('signBlob') || message.includes('iam.serviceAccounts')) {
+      return res.status(500).json({
+        error: 'This function\'s service account cannot sign tokens. Grant it the "Service Account Token Creator" IAM role and try again.',
+      });
+    }
+    return res.status(500).json({ error: 'Failed to start the session.' });
+  }
+});
+
+/**
+ * endImpersonation — hand a borrowed session back to the admin who started it.
+ *
+ * The ONLY credential accepted is the borrowed session's own ID token, and the
+ * admin's uid is read out of the `impersonatedBy` claim we minted rather than
+ * from the request body. So this endpoint can't be asked to hand out somebody
+ * else's session: the caller can only ever get back the identity that opened
+ * theirs, and only if that identity is still an admin.
+ *
+ * Headers:  Authorization: Bearer <Firebase ID token of the borrowed session>
+ * Response: { token }
+ */
+exports.endImpersonation = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const authHeader = req.headers.authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!idToken) return res.status(401).json({ error: 'Missing Authorization token' });
+
+  let decoded;
+  try {
+    decoded = await getAuth().verifyIdToken(idToken);
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+  }
+
+  const adminUid = decoded.impersonatedBy;
+  if (!adminUid) return res.status(400).json({ error: 'This is not a borrowed session.' });
+
+  try {
+    const adminSnap = await db.collection('users').doc(adminUid).get();
+    if (!adminSnap.exists || adminSnap.data().role !== 'admin') {
+      // Demoted or deleted mid-session — there is no longer an admin identity
+      // to return to, so the client signs out rather than being handed one.
+      return res.status(403).json({ error: 'Your admin account is no longer available. Please log in again.' });
+    }
+
+    const token = await getAuth().createCustomToken(adminUid);
+    console.log(`[endImpersonation] ${adminUid} returned from a session as ${decoded.uid}`);
+    return res.status(200).json({ token });
+  } catch (err) {
+    console.error('[endImpersonation] Error:', err);
+    return res.status(500).json({ error: 'Failed to return to your admin account.' });
   }
 });

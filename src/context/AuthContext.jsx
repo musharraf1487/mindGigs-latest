@@ -6,10 +6,12 @@ import {
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithCustomToken,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import { saveAccountToStorage } from '../components/common/accountStorage';
+import { adminImpersonateUser, endImpersonation } from '../services/adminService';
 import { createAffiliateCoupon, resolveCouponCode } from '../services/affiliateService';
 import { claimHandle, validateHandleFormat, isHandleAvailable, normalizeHandle } from '../services/handleService';
 
@@ -63,6 +65,11 @@ export function AuthProvider({ children }) {
   const [userRole, setUserRole] = useState(null);
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
+  // uid of the admin who opened this session via "Log in as", or null for an
+  // ordinary session. Read from the ID token's `impersonatedBy` claim rather
+  // than kept in local storage, so it can't be forged or left behind by a tab
+  // that was closed mid-session.
+  const [impersonatedBy, setImpersonatedBy] = useState(null);
 
   async function signup(email, password, requestedRole = 'expert', additionalData = {}, signupContext = {}) {
     // The standalone `affiliate` role was merged into `client` — every client
@@ -346,10 +353,19 @@ export function AuthProvider({ children }) {
     setCurrentUser(null);
     setUserData(null);
     setUserRole(null);
+    // Cleared here as well as in the auth listener, so the exit banner can't
+    // linger over an empty session in the gap before signOut resolves.
+    setImpersonatedBy(null);
     return signOut(auth).catch(() => {});
   }
 
-  async function fetchUserData(uid) {
+  /**
+   * @param {string} uid
+   * @param {{remember?: boolean}} opts  `remember: false` skips the browser's
+   *   saved-accounts list — a borrowed session must not leave the person being
+   *   viewed sitting in the admin's account switcher afterwards.
+   */
+  async function fetchUserData(uid, { remember = true } = {}) {
     try {
       const snap = await getDoc(doc(db, 'users', uid));
       if (snap.exists()) {
@@ -377,7 +393,9 @@ export function AuthProvider({ children }) {
 
         setUserRole(data.role);
         setUserData(data);
-        saveAccountToStorage(uid, data.name, auth.currentUser?.email || data.email, data.role);
+        if (remember) {
+          saveAccountToStorage(uid, data.name, auth.currentUser?.email || data.email, data.role);
+        }
       } else {
         setUserRole(null);
         setUserData(null);
@@ -388,7 +406,37 @@ export function AuthProvider({ children }) {
   }
 
   async function refreshUserData() {
-    if (currentUser?.uid) await fetchUserData(currentUser.uid);
+    if (currentUser?.uid) await fetchUserData(currentUser.uid, { remember: !impersonatedBy });
+  }
+
+  /**
+   * Admin only — sign in as another user.
+   *
+   * The custom token from the backend is a real credential, so this genuinely
+   * replaces the admin's session: onAuthStateChanged fires and the entire app
+   * repaints as the target. Nothing about the admin is kept client-side; the
+   * only thread back is the `impersonatedBy` claim inside the new session's own
+   * token, which stopImpersonating() trades in below.
+   *
+   * Note the two consequences worth knowing before calling it:
+   *   • Firebase Auth persists to localStorage, so the swap applies to EVERY
+   *     open tab on this browser, not just the one that clicked.
+   *   • The admin's own privileges are gone for the duration — Firestore sees
+   *     the target's uid, so the admin rules stop matching.
+   *
+   * @param {string} targetUid
+   * @returns {Promise<string|null>} the target's name, for the confirmation toast
+   */
+  async function impersonate(targetUid) {
+    const { token, name } = await adminImpersonateUser(targetUid);
+    await signInWithCustomToken(auth, token);
+    return name;
+  }
+
+  /** Hand a borrowed session back to the admin who opened it. */
+  async function stopImpersonating() {
+    const { token } = await endImpersonation();
+    await signInWithCustomToken(auth, token);
   }
 
   /**
@@ -443,9 +491,22 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (user) {
+        // Read the claim BEFORE loading the doc — fetchUserData records the
+        // account in the saved-accounts list, and a borrowed session must not
+        // land there. Firebase carries developer claims from the custom token
+        // through every refresh, so this survives the session's whole life.
+        let borrowedFrom = null;
+        try {
+          const { claims } = await user.getIdTokenResult();
+          borrowedFrom = claims.impersonatedBy || null;
+        } catch (err) {
+          console.error('Failed to read session claims:', err);
+        }
+        setImpersonatedBy(borrowedFrom);
         setCurrentUser(user);
-        await fetchUserData(user.uid);
+        await fetchUserData(user.uid, { remember: !borrowedFrom });
       } else {
+        setImpersonatedBy(null);
         setCurrentUser(null);
         setUserRole(null);
         setUserData(null);
@@ -468,6 +529,11 @@ export function AuthProvider({ children }) {
       // hasCompleteExpertProfile.
       expertProfileComplete: hasCompleteExpertProfile(userData),
       authLoading: loading,
+      // True while an admin is viewing the site as this user. Consumers use it
+      // to show the exit banner and to hide actions nobody should take on
+      // someone else's behalf.
+      impersonating: !!impersonatedBy,
+      impersonatedBy,
       signup,
       login,
       loginWithGoogle,
@@ -475,6 +541,8 @@ export function AuthProvider({ children }) {
       refreshUserData,
       switchMode,
       completeExpertOnboarding,
+      impersonate,
+      stopImpersonating,
     }}>
       {children}
     </AuthContext.Provider>

@@ -74,7 +74,10 @@ function nodeToSyntax(node) {
     case 'u':
       return inner.trim() ? `__${inner}__` : inner;
     case 'li':
-      return `- ${inner}\n`;
+      // An empty bullet is written by the browser as <li><br></li>; keeping
+      // that newline would emit "- \n\n" and the blank line it creates splits
+      // the list in two the next time the syntax is parsed back to HTML.
+      return `- ${inner.replace(/\n+$/, '')}\n`;
     case 'ul':
     case 'ol':
       return inner;
@@ -135,8 +138,27 @@ export function RichTextEditor({ value, onChange, placeholder = '', minHeight = 
     onChange(syntax);
   };
 
+  // execCommand silently no-ops when the caret isn't inside the editable, and
+  // clicking a toolbar button before ever typing leaves it that way — .focus()
+  // alone doesn't create a selection range in every browser. Put a caret at the
+  // end so the very first click on a tool (bullets especially) still applies.
+  const ensureCaretInside = () => {
+    const el = ref.current;
+    if (!el) return;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && el.contains(sel.anchorNode)) return;
+    // A completely empty contenteditable has nothing to anchor a range to.
+    if (!el.firstChild) el.innerHTML = '<div><br></div>';
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  };
+
   const applyCommand = (cmd) => {
     ref.current?.focus();
+    ensureCaretInside();
     // Force tag-based output (<b>/<i>/<u>) rather than <span style="...">.
     // With styleWithCSS on — which some browsers default to — bold would come
     // back as inline CSS that nodeToSyntax has no way to recognise, and the

@@ -2,6 +2,20 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Is this an ordinary session, rather than one an admin borrowed via the
+    // Admin Dashboard's "Log in as"? adminImpersonateUser stamps
+    // `impersonatedBy` onto the custom token it mints, and Firebase carries
+    // that claim through every refresh for the life of the session.
+    //
+    // A borrowed session is deliberately allowed to do almost everything the
+    // real user can — that's the point of it. This gates only the writes that
+    // are irreversible or move money, where "the admin was just looking" is not
+    // an available defence afterwards. Key-membership form (`in`) rather than a
+    // null check, because reading an absent key off request.auth.token errors.
+    function notImpersonating() {
+      return !('impersonatedBy' in request.auth.token);
+    }
+
     // Users — owner can always read/write their own doc; anyone (incl. signed-out
     // visitors) can read an onboarded expert's doc so profiles are publicly visible.
     //
@@ -56,7 +70,11 @@ service cloud.firestore {
       // exclusively by processCommissionSplit via the Admin SDK).
       allow update: if request.auth != null && request.auth.uid == uid &&
         request.resource.data.role == resource.data.role;
-      allow delete: if request.auth != null && request.auth.uid == uid;
+      // Editing a profile while impersonating is allowed (fixing something for
+      // a user is a legitimate reason to be in there); deleting the account out
+      // from under them is not.
+      allow delete: if request.auth != null && request.auth.uid == uid &&
+        notImpersonating();
     }
 
     // Booked/held slots — the expert's calendar occupancy. A subcollection needs
@@ -135,11 +153,17 @@ service cloud.firestore {
         code.matches('^[A-Z0-9]{6}$');
     }
 
-    // Payout requests — readable/writable by the affiliate/expert who made them
+    // Payout requests — readable/writable by the affiliate/expert who made them.
+    // Read stays open to a borrowed session (an admin checking on a user's
+    // payouts is the ordinary reason to be looking); requesting or altering one
+    // on their behalf does not.
     match /payoutRequests/{id} {
-      allow read, write: if request.auth != null &&
+      allow read: if request.auth != null &&
         resource.data.affiliateId == request.auth.uid;
-      allow create: if request.auth != null;
+      allow write: if request.auth != null &&
+        resource.data.affiliateId == request.auth.uid &&
+        notImpersonating();
+      allow create: if request.auth != null && notImpersonating();
     }
 
     // Campaigns — readable/writable by the affiliate who owns them

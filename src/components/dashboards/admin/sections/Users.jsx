@@ -3,7 +3,7 @@ import { collection, onSnapshot, doc, updateDoc, query, orderBy } from 'firebase
 import { db } from '../../../../config/firebase';
 import { useAuth } from '../../../../context/AuthContext';
 import { adminDeleteUser } from '../../../../services/adminService';
-import { Users as UsersIcon, User, Link, Shield, Mail, Plus, Search, UserCheck, UserX, RefreshCw, Trash2 } from 'lucide-react';
+import { Users as UsersIcon, User, Link, Shield, Mail, Plus, Search, UserCheck, UserX, RefreshCw, Trash2, Eye } from 'lucide-react';
 
 function InviteModal({ onClose, notify }) {
   const [email, setEmail] = useState('');
@@ -64,7 +64,7 @@ function InviteModal({ onClose, notify }) {
 }
 
 export function Users({ user, adminData, notify }) {
-  const { currentUser } = useAuth();
+  const { currentUser, impersonate } = useAuth();
   const [liveUsers, setLiveUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -74,6 +74,7 @@ export function Users({ user, adminData, notify }) {
   const [suspending, setSuspending] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [togglingProfile, setTogglingProfile] = useState(null);
+  const [impersonatingId, setImpersonatingId] = useState(null);
 
   // Real-time Firestore listener
   useEffect(() => {
@@ -171,6 +172,29 @@ export function Users({ user, adminData, notify }) {
       notify(e.message || 'Failed to delete user profile.', 'error');
     } finally {
       setDeleting(null);
+    }
+  };
+
+  /**
+   * Sign in as this user. Succeeding means this component unmounts underneath
+   * us — the whole app repaints as the target — so there's no success path to
+   * clean up after, only a failure one.
+   */
+  const handleImpersonate = async (u) => {
+    const confirmed = window.confirm(
+      `Log in as ${u.name} (${u.email})?\n\n` +
+      `You'll see the site exactly as they do, including on any other tabs you have open, ` +
+      `and anything you do will really happen on their account. ` +
+      `Use the bar at the bottom of the screen to return to your admin account.`
+    );
+    if (!confirmed) return;
+
+    setImpersonatingId(u.id);
+    try {
+      await impersonate(u.id);
+    } catch (e) {
+      notify(e.message || 'Failed to start the session.', 'error');
+      setImpersonatingId(null);
     }
   };
 
@@ -333,6 +357,19 @@ export function Users({ user, adminData, notify }) {
                           ? <><UserCheck size={11} /> Reactivate</>
                           : <><UserX size={11} /> Suspend</>}
                       </button>
+                      {u.id !== currentUser?.uid && u.role !== 'admin' && (
+                        <button
+                          disabled={impersonatingId === u.id}
+                          onClick={() => handleImpersonate(u)}
+                          title="View the site as this user"
+                          style={{
+                            padding: '5px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
+                            background: 'rgba(37,52,63,0.06)', color: 'var(--gd)', border: '1px solid rgba(37,52,63,0.14)',
+                            display: 'flex', alignItems: 'center', gap: 4,
+                          }}>
+                          {impersonatingId === u.id ? '...' : <><Eye size={11} /> Log in as</>}
+                        </button>
+                      )}
                       {u.id !== currentUser?.uid && (
                         <button
                           disabled={deleting === u.id}
