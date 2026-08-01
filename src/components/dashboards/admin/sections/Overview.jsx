@@ -97,7 +97,7 @@ export function Overview({ user, adminData, notify }) {
       <div style={{ marginBottom: '28px' }}>
         <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)', marginBottom: '4px' }}>Platform Revenue</div>
         <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginBottom: '16px' }}>Live from the commission ledger — this is mindGigs' actual financial position.</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px' }}>
           {revenueStats.map((s, i) => (
             <div key={i} className="stat-card" style={{ position: 'relative', overflow: 'hidden', ...(s.prominent ? { border: '1.5px solid rgba(26,184,160,0.3)' } : {}) }}>
               <div className="stat-label" style={{ marginBottom: '10px' }}>{s.label}</div>
@@ -110,7 +110,7 @@ export function Overview({ user, adminData, notify }) {
       </div>
 
       {/* Stats Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginBottom: '28px' }}>
+      <div className="grid-3" style={{ gap: '16px', marginBottom: '28px' }}>
         {stats.map((s, i) => (
           <div key={i} className="stat-card" style={{ position: 'relative', overflow: 'hidden' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
@@ -125,7 +125,7 @@ export function Overview({ user, adminData, notify }) {
       </div>
 
       {/* Chart + Key Metrics */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '20px', marginBottom: '24px' }}>
+      <div className="grid-main-side" style={{ gap: '20px', marginBottom: '24px' }}>
         <div className="stat-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
             <div>

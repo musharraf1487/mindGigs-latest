@@ -118,7 +118,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--gmt)', padding: '80px 24px 64px' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--gmt)', padding: 'clamp(56px, 9vw, 80px) clamp(14px, 4vw, 24px) 64px' }}>
       <OrderSummaryModal
         pendingPurchase={pendingBuy ? { type: 'product', item: book } : null}
         expert={expert}
@@ -140,7 +140,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
           </button>
         </div>
 
-        <div className="card" style={{ padding: 40 }}>
+        <div className="card" style={{ padding: 'clamp(20px, 5vw, 40px)' }}>
           <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 32 }}>
             <CoverPanel url={book.coverUrl} label="Front Cover" />
             {book.backCoverUrl && <CoverPanel url={book.backCoverUrl} label="Back Cover" />}

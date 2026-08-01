@@ -695,7 +695,10 @@ export function LandingBoard({ nav, onLogin, experts }) {
     return (
         <div className="lb-root">
             {/* Navbar */}
-            <nav className={`lb-nav${navHidden ? ' lb-nav-hidden' : ''}`}>
+            {/* The hide-on-scroll-down nav must stay put while the mobile menu
+                is open — otherwise the first scroll takes the open menu with
+                it and the whole navbar becomes unreachable mid-page. */}
+            <nav className={`lb-nav${navHidden && !isMenuOpen ? ' lb-nav-hidden' : ''}`}>
                 <div className="lb-nav-inner">
                     <button
                         onClick={() => setIsMenuOpen(false)}

@@ -515,7 +515,7 @@ export function Affiliate({ user, notify }) {
         <StatCard label="From Your Coupon" val={`$${couponTotal.toFixed(2)}`} sub="Your code used at checkout" color="var(--gl)" />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
+      <div className="grid-3" style={{ gap: 16, marginBottom: 24 }}>
         <StatCard label="Total Affiliate Earnings" val={`$${total.toFixed(2)}`} sub="All commissions earned" color="var(--teal)" icon={<DollarSign size={18} color="var(--teal)" />} />
         <StatCard label="Pending Payout" val={`$${pending.toFixed(2)}`} sub="Ready to withdraw" color="var(--gb)" icon={<Clock size={18} color="var(--gb)" />} />
         <StatCard label="Total Withdrawn" val={`$${withdrawn.toFixed(2)}`} sub="Already paid out" color="var(--gd)" icon={<CheckCircle size={18} color="var(--gd)" />} />

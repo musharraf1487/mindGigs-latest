@@ -83,7 +83,7 @@ export function Overview({ user, notify, nav, setActive }) {
 
         <div className="card" style={{ padding: 24 }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 20 }}>Quick Actions</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="grid-2" style={{ gap: 12 }}>
             <button className="btn btn-gr" style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }} onClick={() => setActive?.('offers')}>
               <ProfIcon icon="package" size={24} color="#fff" style={{ background: 'transparent', border: 'none' }} />
               <span style={{ fontSize: '0.8rem' }}>New Offer</span>

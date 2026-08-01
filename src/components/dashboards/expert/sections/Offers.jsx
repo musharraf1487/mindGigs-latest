@@ -132,7 +132,7 @@ function OfferModal({ offer, onSave, onClose }) {
           </div>
 
           {/* Price + Duration (row) */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: '16px' }}>
+          <div className="grid-2" style={{ gap: 16, marginBottom: '16px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
                 Price <span style={{ color: '#e84444' }}>*</span>

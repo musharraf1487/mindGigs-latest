@@ -648,6 +648,13 @@
   color: var(--gb);
 }
 
+/* Main column + fixed side panel, stacked once there's no room for both. */
+.grid-main-side {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 20px;
+}
+
 /* ── RESPONSIVE ── */
 @media (max-width: 900px) {
 
@@ -655,6 +662,10 @@
   .grid-3,
   .grid-4 {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .grid-main-side {
+    grid-template-columns: 1fr;
   }
 }
 

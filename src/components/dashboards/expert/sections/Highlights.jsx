@@ -281,7 +281,7 @@ export function Highlights({ user, expertData, notify }) {
       {showCreate && <HighlightModal highlight={null} onSave={handleCreate} onClose={() => setShowCreate(false)} notify={notify} />}
       {editHighlight && <HighlightModal highlight={editHighlight} onSave={handleEdit} onClose={() => setEditHighlight(null)} onDelete={handleDelete} notify={notify} />}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 30 }}>
         <div>
           <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Highlights & Achievements</h2>
           <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Showcase awards, press mentions, and other achievements.</p>

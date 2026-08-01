@@ -34,6 +34,8 @@ import {
   Phone,
   Banknote,
   Flame,
+  Menu,
+  X,
 } from 'lucide-react';
 
 
@@ -275,19 +277,34 @@ export function LandingPage({ nav, onLogin }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Hash links land the section at y=0, i.e. underneath the fixed navbar, so
+  // they're scrolled manually with an offset — and the mobile menu is closed
+  // first so the target isn't hidden behind the open dropdown.
+  const scrollToSection = (e, id) => {
+    if (e) e.preventDefault();
+    setMenuOpen(false);
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 92, behavior: 'smooth' });
+    }, 60);
+  };
+
   return (
     <div className="lp-root">
       {/* ── NAV ── */}
-      <nav className={`lp-nav${navHidden ? ' lp-nav-hidden' : ''}`}>
+      {/* Stays put while the mobile menu is open — the hide-on-scroll-down
+          behaviour would otherwise carry the open menu off-screen. */}
+      <nav className={`lp-nav${navHidden && !menuOpen ? ' lp-nav-hidden' : ''}`}>
         <div className="lp-nav-inner">
           <button className="lp-brand" onClick={() => setMenuOpen(false)}>
             mind<span style={{ color: 'var(--teal)' }}>G</span>igs
           </button>
 
           <div className="lp-nav-links">
-            <a href="#monetization" className="lp-nav-link">Features</a>
-            <a href="#final-cta" className="lp-nav-link">Pricing</a>
-            <a href="#affiliates" className="lp-nav-link">Affiliates</a>
+            <a href="#monetization" className="lp-nav-link" onClick={(e) => scrollToSection(e, 'monetization')}>Features</a>
+            <a href="#final-cta" className="lp-nav-link" onClick={(e) => scrollToSection(e, 'final-cta')}>Pricing</a>
+            <a href="#affiliates" className="lp-nav-link" onClick={(e) => scrollToSection(e, 'affiliates')}>Affiliates</a>
             <a
               className="lp-nav-link"
               style={{ cursor: 'pointer' }}
@@ -304,13 +321,46 @@ export function LandingPage({ nav, onLogin }) {
               <>
                 <button className="lp-btn-login" onClick={onLogin}>Log In</button>
 
-                <button className="lp-btn-cta" onClick={() => nav('signup')}>
+                <button className="lp-btn-cta lp-hidden-sm" onClick={() => nav('signup')}>
                   Start Earning <ArrowRight style={{ width: 16, height: 16 }} />
                 </button>
               </>
             )}
+
+            {/* Mobile menu toggle — below 768px .lp-nav-links is hidden, so
+                without this the nav has no links on a phone at all. */}
+            <button
+              type="button"
+              className="lp-menu-toggle"
+              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              {menuOpen ? <X style={{ width: 22, height: 22 }} /> : <Menu style={{ width: 22, height: 22 }} />}
+            </button>
           </div>
         </div>
+
+        {menuOpen && (
+          <div className="lp-mobile-menu">
+            <div className="lp-mobile-menu-inner">
+              <a href="#monetization" className="lp-mobile-link" onClick={(e) => scrollToSection(e, 'monetization')}>Features</a>
+              <a href="#final-cta" className="lp-mobile-link" onClick={(e) => scrollToSection(e, 'final-cta')}>Pricing</a>
+              <a href="#affiliates" className="lp-mobile-link" onClick={(e) => scrollToSection(e, 'affiliates')}>Affiliates</a>
+              <a className="lp-mobile-link" onClick={() => { setMenuOpen(false); nav('experts'); }}>Experts</a>
+              <hr className="lp-mobile-divider" />
+              {isLoggedIn ? (
+                <button className="lp-btn-mobile-cta" onClick={() => { setMenuOpen(false); nav(dashboardRoute); }}>
+                  Go to Dashboard
+                </button>
+              ) : (
+                <button className="lp-btn-mobile-cta" onClick={() => { setMenuOpen(false); nav('signup'); }}>
+                  Start Earning
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* ── HERO ── */}

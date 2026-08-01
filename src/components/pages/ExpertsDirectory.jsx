@@ -475,7 +475,10 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
                             transition: 'border-color 0.2s',
                             width: '100%',
                             maxWidth: 420,
-                            minWidth: 320,
+                            // min-width: 320 pushed the search bar wider than a
+                            // small phone's viewport once the page padding was
+                            // taken off, so the whole page panned sideways.
+                            minWidth: 0,
                         }}
                             onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#19b5a6'; }}
                             onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'rgba(0,0,0,0.1)'; }}

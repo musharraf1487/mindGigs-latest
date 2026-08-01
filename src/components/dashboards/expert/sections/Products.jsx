@@ -361,7 +361,7 @@ function StatsModal({ product, onClose }) {
 
         <div style={{ padding: 28 }}>
           {/* Stat Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 28 }}>
+          <div className="grid-2" style={{ gap: 16, marginBottom: 28 }}>
             {stats.map((s, i) => (
               <div key={i} style={{ padding: '20px', borderRadius: 12, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.05)' }}>
                 <div style={{ fontSize: '1.4rem', marginBottom: 8 }}>{s.icon}</div>

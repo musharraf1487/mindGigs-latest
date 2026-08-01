@@ -365,7 +365,7 @@ export function Settings({ user, notify, logout, nav }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)', marginBottom: '20px' }}>
           <DollarSign size={16} color="var(--teal)" /> Commission & Fees
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 18 }}>
+        <div className="grid-3" style={{ gap: 16, marginBottom: 18 }}>
           {[
             { label: 'Platform Commission (%)', value: commissionRate, set: setCommissionRate, icon: <Percent size={14} color="var(--teal)" /> },
             { label: 'Affiliate Base Rate (%)', value: affiliateRate, set: setAffiliateRate, icon: <Percent size={14} color="var(--teal)" /> },

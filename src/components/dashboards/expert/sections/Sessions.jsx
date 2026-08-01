@@ -53,7 +53,7 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
             <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. 60-min Strategy Deep Dive" required style={{ width: '100%' }} />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+          <div className="grid-2" style={{ gap: 16, marginBottom: 16 }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
               <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="e.g. $250" required style={{ width: '100%' }} />
@@ -181,7 +181,7 @@ export function Sessions({ user, expertData, notify }) {
       {showCreate && <SessionModal session={null} onSave={handleCreate} onClose={() => setShowCreate(false)} />}
       {editSession && <SessionModal session={editSession} onSave={handleEdit} onClose={() => setEditSession(null)} onDelete={handleDelete} />}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 30 }}>
         <div>
           <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>1:1 Sessions</h2>
           <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Manage the bookable time slots clients can purchase.</p>

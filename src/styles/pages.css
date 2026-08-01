@@ -2796,6 +2796,107 @@
   box-shadow: 0 8px 16px rgba(25, 181, 166, 0.3);
 }
 
+/* --- Landing page mobile menu ---
+   .lp-nav-links disappears at 768px, so below that the hamburger and this
+   dropdown are the only navigation the page has. */
+.lp-menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: none;
+  border: none;
+  color: var(--wh);
+  cursor: pointer;
+}
+
+.lp-hidden-sm {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  .lp-hidden-sm {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 768px) {
+  .lp-menu-toggle {
+    display: inline-flex;
+  }
+
+  .lp-nav-inner {
+    height: 64px;
+    padding: 0 16px;
+  }
+
+  .lp-brand {
+    font-size: 1.25rem;
+  }
+
+  .lp-nav-actions {
+    gap: 4px;
+  }
+
+  .lp-btn-login {
+    padding: 8px 14px;
+  }
+}
+
+.lp-mobile-menu {
+  background: rgba(15, 23, 42, 0.98);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 0 0 16px 16px;
+  overflow: hidden;
+}
+
+.lp-mobile-menu-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 22px;
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+}
+
+.lp-mobile-link {
+  font-size: 1rem;
+  font-weight: 700;
+  color: rgba(245, 245, 244, 0.85);
+  text-decoration: none;
+  padding: 6px 0;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.lp-mobile-link:hover {
+  color: var(--teal);
+}
+
+.lp-mobile-divider {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 2px 0;
+}
+
+.lp-btn-mobile-cta {
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  border: none;
+  background: #19b5a6;
+  color: #fff;
+  font-family: var(--fb);
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.lp-btn-mobile-cta:hover {
+  background: #119c8f;
+}
+
 /* --- Hero --- */
 .lp-hero {
   position: relative;

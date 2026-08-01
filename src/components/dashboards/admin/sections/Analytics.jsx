@@ -77,7 +77,7 @@ export function Analytics({ user, adminData }) {
       </div>
 
       {/* Platform Metrics */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
+      <div className="grid-4" style={{ gap: '16px', marginBottom: '24px' }}>
         {adminData?.platformMetrics?.map((m, i) => (
           <div key={i} className="stat-card">
             <div className="stat-label">{m.label}</div>

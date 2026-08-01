@@ -53,7 +53,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
             <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Custom Workshop for Your Team" required style={{ width: '100%' }} />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+          <div className="grid-2" style={{ gap: 16, marginBottom: 16 }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
                 Category <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(optional)</span>
@@ -190,7 +190,7 @@ export function CustomOfferings({ user, expertData, notify }) {
       {showCreate && <OfferingModal offering={null} onSave={handleCreate} onClose={() => setShowCreate(false)} />}
       {editOffering && <OfferingModal offering={editOffering} onSave={handleEdit} onClose={() => setEditOffering(null)} onDelete={handleDelete} />}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 30 }}>
         <div>
           <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Custom Offerings</h2>
           <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>List any idea that doesn't fit sessions, subscriptions, or products — with your own price and call to action.</p>

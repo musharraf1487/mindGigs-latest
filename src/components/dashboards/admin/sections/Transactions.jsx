@@ -133,7 +133,7 @@ export function Transactions({ user, adminData, notify }) {
       </div>
 
       {/* Stats Row — this month's platform earnings is the summary row the spec asks for */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginBottom: '24px' }}>
+      <div className="grid-3" style={{ gap: '16px', marginBottom: '24px' }}>
         {[
           { label: 'This Month — mindGigs Earnings', val: `$${thisMonthPlatformEarnings.toFixed(2)}`, sub: 'Platform cut, this calendar month', color: 'var(--teal)', icon: <DollarSign size={18} color="var(--teal)" /> },
           { label: 'Total Volume', val: `$${totalVolume.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sub: 'All-time sale amount', color: 'var(--gd)', icon: <CreditCard size={18} color="var(--gd)" /> },
