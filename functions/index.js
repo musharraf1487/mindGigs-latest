@@ -11,6 +11,7 @@
  *   adminDeleteUser        — called by the Admin Dashboard, permanently removes a user profile
  *   adminImpersonateUser   — called by the Admin Dashboard, mints a "log in as this user" token
  *   endImpersonation       — hands a borrowed session back to the admin who started it
+ *   ogProxy                — serves Open Graph tags to social crawlers (see public/.htaccess)
  *
  * Environment variables / secrets (set via Firebase CLI):
  *   STRIPE_SECRET_KEY           — your Stripe secret key (sk_live_...)
@@ -2383,4 +2384,228 @@ exports.endImpersonation = onRequest({ secrets: ['CLIENT_URL'] }, async (req, re
     console.error('[endImpersonation] Error:', err);
     return res.status(500).json({ error: 'Failed to return to your admin account.' });
   }
+});
+
+// ─── ogProxy ──────────────────────────────────────────────────────────────────
+//
+// mindGigs is a client-rendered SPA: every URL serves the same index.html with
+// the same generic tags, and social crawlers don't run JavaScript, so a shared
+// expert or book link previewed as generic mindGigs branding.
+//
+// public/.htaccess matches known social-crawler User-Agents and 302s them here
+// with the original path in ?path=. This returns a tiny HTML document carrying
+// the right Open Graph tags for that path. Real browsers never match the UA
+// rule and are never redirected; anything that does land here by accident is
+// bounced onward by the meta refresh.
+//
+// ── Where this deliberately differs from a naive implementation ──────────────
+//
+// 1. EXPERT LOOKUP goes through the `handles/{handle}` registry (handle → uid),
+//    which is the same registry claimHandle writes and the only thing guaranteed
+//    to agree with users.handle. It does NOT filter on `role == 'expert'` or on
+//    `onboardingComplete == true`:
+//      • `role` is a frozen record of what an account picked at signup — since
+//        the single-login merge a seller can still be role:'client'. The app
+//        itself keys on `isExpert`, not `role` (see the experts query in
+//        src/App.jsx).
+//      • `onboardingComplete` is only ever set by the wizard's final submit, so
+//        an expert who built their profile from the dashboard has it false
+//        forever. Filtering on it is the exact bug that once made
+//        mindgigs.com/{handle} fall back to the landing page.
+//    Either filter would hand those experts a generic card — the precise case
+//    this function exists to fix.
+//
+// 2. BOOK MATCHING uses slugify(book.title). Books carry no `slug` field; the
+//    shareable URL is built from the title by src/utils/slug.js, and App.jsx
+//    resolves it the same way. A `b.slug` comparison would never match, so
+//    every book link would silently fall back to the expert's card.
+//
+const OG_RESERVED_HANDLES = new Set([
+  // Mirrors RESERVED_HANDLES in src/services/handleService.js — these paths are
+  // app routes, never expert profiles, so they keep the default card.
+  'home', 'landingboard', 'login', 'signup', 'onboarding', 'experts',
+  'public-profile', 'booking', 'expert-dashboard', 'admin-dashboard',
+  'affiliate-dashboard', 'client-dashboard',
+  'admin', 'api', 'dashboard', 'assets', 'www', 'mindgigs', 'settings',
+  'help', 'support', 'terms', 'privacy', 'pricing', 'blog', 'ref',
+]);
+
+/** Same transform as src/utils/slug.js — book URLs are derived from the title. */
+function ogSlugify(text) {
+  return String(text || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Strips the mini rich-text syntax (**bold**, `- ` bullets) out of an overview. */
+function ogPlainText(text) {
+  return String(text || '')
+    .replace(/\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*/g, (_, a, b, c) => a || b || c)
+    .replace(/^\s*[-*]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function ogTruncate(text, max = 200) {
+  const s = String(text || '').trim();
+  return s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * Resolves a handle to a public seller doc, or null.
+ * Registry first (authoritative), then a users query as a safety net for any
+ * doc that predates the registry.
+ */
+async function ogLookupExpert(handle) {
+  if (!handle || OG_RESERVED_HANDLES.has(handle)) return null;
+
+  let data = null;
+  const handleSnap = await db.collection('handles').doc(handle).get();
+  if (handleSnap.exists && handleSnap.data().uid) {
+    const userSnap = await db.collection('users').doc(handleSnap.data().uid).get();
+    if (userSnap.exists) data = userSnap.data();
+  }
+  if (!data) {
+    const q = await db.collection('users').where('handle', '==', handle).limit(1).get();
+    if (!q.empty) data = q.docs[0].data();
+  }
+  if (!data) return null;
+
+  // Sellers only, and not one an admin has pulled from public view — a hidden
+  // profile shouldn't get a rich card built from its private contents.
+  const isSeller = data.isExpert === true || data.role === 'expert';
+  if (!isSeller || data.profileActive === false) return null;
+  return data;
+}
+
+/** Frontend parity: generated avatars aren't real photos and make poor cards. */
+function ogRealImage(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.includes('placeholder') || url.includes('ui-avatars.com')) return null;
+  return url;
+}
+
+exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  const rawPath = String(req.query.path || '').split('?')[0].replace(/^\/+/, '');
+  const clientUrl = (process.env.CLIENT_URL || 'https://mindgigs.com').replace(/\/+$/, '');
+  const segments = rawPath.split('/').filter(Boolean);
+
+  const og = {
+    title: 'mindGigs — Book a Brilliant Mind',
+    description: 'Skip the guesswork. Book 1-on-1 video sessions with verified experts across business, tech, finance, law, health, creative, and coaching.',
+    image: `${clientUrl}/images/og-default.svg`,
+    url: clientUrl,
+    type: 'website',
+  };
+
+  const applyExpert = (expert, handle) => {
+    const name = expert.name || handle;
+    og.title = `${name} — mindGigs`;
+    og.description = expert.headline
+      ? `${expert.headline} — Book a 1-on-1 session on mindGigs`
+      : ogTruncate(expert.bio) || `Book a 1-on-1 session with ${name} on mindGigs`;
+    const image = ogRealImage(expert.image);
+    if (image) og.image = image;
+    // Always the canonical vanity URL, whatever shape the crawler asked for —
+    // /experts/{handle} is a reserved path the SPA does not resolve, so echoing
+    // it back would send anyone following the link to the landing page.
+    og.url = `${clientUrl}/${handle}`;
+    og.type = 'profile';
+  };
+
+  const applyBook = (book, expert, handle, bookSlug) => {
+    // Trimmed: stored titles carry stray whitespace ("The Brand Tax ") which
+    // otherwise shows up as a double space in the shared card.
+    const title = String(book.title || '').trim();
+    const author = String(book.author || expert.name || handle).trim();
+    og.title = `${title} by ${author} — mindGigs`;
+    og.description = String(book.tagline || '').trim()
+      || ogTruncate(ogPlainText(book.overview), 160)
+      || `Buy ${title} on mindGigs`;
+    if (book.coverUrl) og.image = book.coverUrl;
+    og.url = `${clientUrl}/${handle}/${bookSlug}`;
+    og.type = 'book';
+  };
+
+  const findBook = (expert, bookSlug) =>
+    (expert.booksList || []).find((b) => {
+      // `slug` is honoured if a book ever grows one; today the URL is the title.
+      if (b.slug) return String(b.slug).toLowerCase() === bookSlug;
+      return ogSlugify(b.title) === bookSlug;
+    });
+
+  try {
+    // Normalise the four supported shapes down to { handle, bookSlug }:
+    //   /handle                        /experts/handle
+    //   /handle/book-slug              /experts/handle/books/book-slug
+    let handle = null;
+    let bookSlug = null;
+
+    if (segments.length === 1) {
+      handle = segments[0].toLowerCase();
+    } else if (segments.length === 2 && segments[0] === 'experts') {
+      handle = segments[1].toLowerCase();
+    } else if (segments.length === 2) {
+      handle = segments[0].toLowerCase();
+      bookSlug = segments[1].toLowerCase();
+    } else if (segments.length === 4 && segments[0] === 'experts' && segments[2] === 'books') {
+      handle = segments[1].toLowerCase();
+      bookSlug = segments[3].toLowerCase();
+    }
+
+    if (handle) {
+      const expert = await ogLookupExpert(handle);
+      if (expert) {
+        applyExpert(expert, handle);
+        if (bookSlug) {
+          const book = findBook(expert, bookSlug);
+          // No such book — the expert's own card is still the right preview.
+          if (book) applyBook(book, expert, handle, bookSlug);
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[ogProxy] Error:', err);
+    // Fall through to whatever og currently holds — never fail a crawler fetch.
+  }
+
+  // Every value below is expert-controlled free text, so it is escaped before
+  // it reaches an HTML attribute.
+  const esc = (s) => String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>${esc(og.title)}</title>
+  <meta property="og:type" content="${esc(og.type)}" />
+  <meta property="og:site_name" content="mindGigs" />
+  <meta property="og:title" content="${esc(og.title)}" />
+  <meta property="og:description" content="${esc(og.description)}" />
+  <meta property="og:image" content="${esc(og.image)}" />
+  <meta property="og:url" content="${esc(og.url)}" />
+  <meta property="og:locale" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${esc(og.title)}" />
+  <meta name="twitter:description" content="${esc(og.description)}" />
+  <meta name="twitter:image" content="${esc(og.image)}" />
+  <meta http-equiv="refresh" content="0;url=${esc(og.url)}" />
+</head>
+<body>
+  <p>Redirecting to <a href="${esc(og.url)}">${esc(og.title)}</a></p>
+</body>
+</html>`;
+
+  res.set('Content-Type', 'text/html; charset=utf-8');
+  // 5 minutes — WhatsApp in particular re-fetches a link for every chat it is
+  // pasted into, and none of this data changes minute to minute.
+  res.set('Cache-Control', 'public, max-age=300');
+  return res.status(200).send(html);
 });

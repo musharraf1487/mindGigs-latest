@@ -1,3 +1,30 @@
+# ── OG Proxy for social media crawlers ───────────────
+# mindGigs is a client-rendered SPA, so every URL serves the same index.html
+# with the same generic meta tags. Social crawlers don't run JavaScript, so a
+# shared expert or book link previewed as generic branding. These rules send
+# known crawler User-Agents to the ogProxy Cloud Function, which returns the
+# right Open Graph tags for that path.
+#
+# MUST stay above the SPA catch-all at the bottom of this file — that rule
+# matches everything, so anything below it never runs.
+#
+# Real browsers never match the User-Agent condition and are never redirected.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Detect social media crawlers by User-Agent
+  RewriteCond %{HTTP_USER_AGENT} facebookexternalhit|Facebot|Twitterbot|LinkedInBot|WhatsApp|Slackbot|TelegramBot|Pinterest|Discordbot [NC]
+
+  # Don't redirect static assets (images, js, css) — a crawler fetching the
+  # og:image itself must get the real file, not an HTML document.
+  RewriteCond %{REQUEST_URI} !\.(js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2|woff|json|txt|xml|map)$ [NC]
+
+  # Proxy to Cloud Function with the original path.
+  # R=302, not 301: a permanent redirect would be cached by intermediaries
+  # forever, and crawlers need to re-fetch fresh data on every share.
+  RewriteRule ^(.*)$ https://us-central1-mindgigs-62f27.cloudfunctions.net/ogProxy?path=$1 [R=302,L]
+</IfModule>
+
 # ── Browser Caching ──────────────────────────────────
 <IfModule mod_expires.c>
   ExpiresActive On
@@ -55,7 +82,7 @@
   AddOutputFilterByType DEFLATE font/woff2
 </IfModule>
 
-# ── SPA Routing (existing, keep at bottom) ───────────
+# ── SPA Routing (must be last) ───────────────────────
 Options -MultiViews
 RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
