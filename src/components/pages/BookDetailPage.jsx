@@ -5,7 +5,7 @@ import { initiateProductPayment, confirmFreeProduct } from '../../services/strip
 import { formatOfferPrice } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
 import { slugify } from '../../utils/slug';
-import { getBookPurchaseFlags } from '../../utils/book';
+import { getBookPurchaseFlags, getBookCustomLabel } from '../../utils/book';
 import { OrderSummaryModal } from './PublicProfile';
 
 function CoverPanel({ url, label }) {
@@ -54,6 +54,11 @@ export function BookDetailPage({ nav, notify, expert, book }) {
   const handleBuyBookAmazon = () => {
     if (!book.link) return;
     window.open(book.link, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleBuyBookCustom = () => {
+    if (!book.customLink) return;
+    window.open(book.customLink, '_blank', 'noopener,noreferrer');
   };
 
   const handleBuyBookNow = async () => {
@@ -188,7 +193,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
               {formatOfferPrice(book.price)}
             </span>
             {(() => {
-              const { buyNow, amazon } = getBookPurchaseFlags(book);
+              const { buyNow, amazon, custom } = getBookPurchaseFlags(book);
               return (
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                   {buyNow && (
@@ -199,6 +204,11 @@ export function BookDetailPage({ nav, notify, expert, book }) {
                   {amazon && (
                     <button className="btn btn-gh btn-lg" onClick={handleBuyBookAmazon}>
                       Buy on Amazon
+                    </button>
+                  )}
+                  {custom && (
+                    <button className="btn btn-gh btn-lg" onClick={handleBuyBookCustom}>
+                      {getBookCustomLabel(book)}
                     </button>
                   )}
                 </div>

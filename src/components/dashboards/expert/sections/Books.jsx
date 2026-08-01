@@ -19,6 +19,9 @@ const EMPTY_BOOK = {
   price: '',
   buyNowEnabled: true,
   amazonEnabled: false,
+  customEnabled: false,
+  customLabel: '',
+  customLink: '',
   link: '',
   deliveryLink: '',
   coverUrl: null,
@@ -74,11 +77,11 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
   const isNew = !book;
   const [form, setForm] = useState(() => {
     if (!book) return EMPTY_BOOK;
-    const { buyNow, amazon } = getBookPurchaseFlags(book);
+    const { buyNow, amazon, custom } = getBookPurchaseFlags(book);
     // Layered over EMPTY_BOOK so a partially-populated record still opens with
     // every input controlled and no undefined in the payload Firestore
     // receives — an undefined field rejects the entire write.
-    return { ...EMPTY_BOOK, ...book, buyNowEnabled: buyNow, amazonEnabled: amazon };
+    return { ...EMPTY_BOOK, ...book, buyNowEnabled: buyNow, amazonEnabled: amazon, customEnabled: custom };
   });
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState(book?.coverUrl || null);
@@ -139,8 +142,8 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.title.trim() || !form.price.trim()) return;
-    if (!form.buyNowEnabled && !form.amazonEnabled) {
-      notify && notify('Enable at least one purchase option — Buy Now or Buy on Amazon.', 'warn');
+    if (!form.buyNowEnabled && !form.amazonEnabled && !form.customEnabled) {
+      notify && notify('Enable at least one purchase option — Buy Now, Buy on Amazon or your own button.', 'warn');
       return;
     }
     if (form.buyNowEnabled && !form.deliveryLink.trim()) {
@@ -149,6 +152,10 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
     }
     if (form.amazonEnabled && !form.link.trim()) {
       notify && notify('Please add a retailer link for Buy on Amazon.', 'warn');
+      return;
+    }
+    if (form.customEnabled && (!form.customLabel.trim() || !form.customLink.trim())) {
+      notify && notify('Please add both a button label and a link for your custom button.', 'warn');
       return;
     }
     setUploading(true);
@@ -354,6 +361,33 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
                 <div style={{ paddingLeft: 4 }}>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Retailer Link <span style={{ color: '#e84444' }}>*</span></label>
                   <input className="input" type="url" value={form.link} onChange={(e) => set('link', e.target.value)} placeholder="https://amazon/..." required style={{ width: '100%' }} />
+                </div>
+              )}
+
+              <ToggleRow
+                title="Custom Button"
+                sub="Your own button — any store or link you choose"
+                checked={form.customEnabled}
+                onChange={() => set('customEnabled', !form.customEnabled)}
+              />
+              {form.customEnabled && (
+                <div style={{ paddingLeft: 4 }}>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Button Label <span style={{ color: '#e84444' }}>*</span></label>
+                  <input
+                    className="input"
+                    type="text"
+                    value={form.customLabel}
+                    onChange={(e) => set('customLabel', e.target.value)}
+                    placeholder="e.g. Buy on Barnes & Noble"
+                    maxLength={40}
+                    required
+                    style={{ width: '100%' }}
+                  />
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--gd)', marginTop: 12, marginBottom: 6 }}>Button Link <span style={{ color: '#e84444' }}>*</span></label>
+                  <input className="input" type="url" value={form.customLink} onChange={(e) => set('customLink', e.target.value)} placeholder="https://..." required style={{ width: '100%' }} />
+                  <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
+                    Opens in a new tab — use it for your own store, a publisher page, or any other retailer.
+                  </div>
                 </div>
               )}
             </div>

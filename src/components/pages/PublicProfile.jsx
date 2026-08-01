@@ -24,7 +24,7 @@ import { getStoredReferralCode } from '../../services/referralService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { formatOfferPrice } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
-import { getBookPurchaseFlags } from '../../utils/book';
+import { getBookPurchaseFlags, getBookCustomLabel } from '../../utils/book';
 
 const BADGE_BG = 'rgba(25, 181, 166, 0.08)';
 const BIO_PREVIEW_LENGTH = 300;
@@ -539,6 +539,11 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
     window.open(book.link, '_blank', 'noopener,noreferrer');
   };
 
+  const handleBuyBookCustom = (book) => {
+    if (!book.customLink) return;
+    window.open(book.customLink, '_blank', 'noopener,noreferrer');
+  };
+
   const handleOpenBook = (book) => {
     nav('book-detail', { book, expertId: expert?.id || expert?.uid, expert });
   };
@@ -933,7 +938,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                       {formatOfferPrice(b.price)}
                     </div>
                     {(() => {
-                      const { buyNow, amazon } = getBookPurchaseFlags(b);
+                      const { buyNow, amazon, custom } = getBookPurchaseFlags(b);
                       return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           {buyNow && (
@@ -944,6 +949,11 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                           {amazon && (
                             <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookAmazon(b)}>
                               Buy on Amazon
+                            </button>
+                          )}
+                          {custom && (
+                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookCustom(b)}>
+                              {getBookCustomLabel(b)}
                             </button>
                           )}
                         </div>
