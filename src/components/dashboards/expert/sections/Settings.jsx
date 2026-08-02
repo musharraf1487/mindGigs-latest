@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db, auth, storage } from '../../../../config/firebase';
@@ -13,6 +13,8 @@ import { BookingConfigFields } from '../../../common/BookingConfigFields';
 import { normalizeBookingConfig, validateBookingConfig } from '../../../../utils/bookingConfig';
 import { CURRENCY_OPTIONS, DEFAULT_CURRENCY, currencyOf } from '../../../../utils/currency';
 import { formatOfferPrice } from '../../../../utils/price';
+import { buildPriceConversion } from '../../../../utils/convertPrices';
+import { useFxRates } from '../../../../hooks/useFxRates';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
@@ -34,6 +36,41 @@ export function Settings({ user, notify, logout, nav }) {
   // The currency this expert prices in. An account that predates multi-currency
   // has no field at all and has always meant USD — currencyOf resolves that.
   const [currency, setCurrency] = useState(currencyOf(user).code);
+
+  // ── Converting stored prices on a currency switch ───────────────────────────
+  // Switching currency only re-labels by default, which quietly changes what the
+  // expert charges by the exchange rate. The preview below turns that into a
+  // deliberate choice: convert at today's rate, or knowingly just re-label.
+  const fxRates = useFxRates();
+  const [converting, setConverting] = useState(false);
+  const currencyChanged = currency !== currencyOf(user).code;
+  const conversion = useMemo(
+    () => (currencyChanged
+      ? buildPriceConversion(user, currencyOf(user).code, currency, fxRates)
+      : { updates: {}, changes: [], skipped: [], ok: false }),
+    [user, currency, currencyChanged, fxRates],
+  );
+
+  const handleConvertPrices = async () => {
+    if (!currentUser || !conversion.ok) return;
+    setConverting(true);
+    try {
+      // Currency and prices in ONE write. Split across two, a failure between
+      // them would leave prices converted under the old label (or the reverse),
+      // which is the exact mispricing this feature exists to prevent.
+      await updateDoc(doc(db, 'users', currentUser.uid), {
+        ...conversion.updates,
+        currency,
+      });
+      await refreshUserData();
+      notify(`Prices converted to ${currency}.`, 'success');
+    } catch (err) {
+      console.error('Failed to convert prices:', err);
+      notify('Could not convert your prices. Nothing was changed.', 'error');
+    } finally {
+      setConverting(false);
+    }
+  };
   const [linkedin, setLinkedin] = useState(user?.linkedin || '');
   const [twitter, setTwitter] = useState(user?.twitter || '');
   const [youtube, setYoutube] = useState(user?.youtube || '');
@@ -467,12 +504,57 @@ export function Settings({ user, notify, logout, nav }) {
                 </>
               )}
             </span>
-            {currency !== (user?.currency || DEFAULT_CURRENCY) && (
-              <span style={{ display: 'block', marginTop: '8px', padding: '8px 12px', borderRadius: 6, background: 'rgba(255,155,81,0.1)', border: '1px solid rgba(255,155,81,0.25)', fontSize: '0.75rem', color: 'var(--gd)' }}>
-                Changing this re-labels your existing prices — it does <strong>not</strong> convert
-                them. {formatOfferPrice('100', user?.currency)} becomes {formatOfferPrice('100', currency)}.
-                Check your offers and products after saving.
-              </span>
+            {currencyChanged && (
+              <div style={{ marginTop: '10px', padding: '12px 14px', borderRadius: 8, background: 'rgba(255,155,81,0.1)', border: '1px solid rgba(255,155,81,0.25)', fontSize: '0.78rem', color: 'var(--gd)' }}>
+                <div style={{ marginBottom: conversion.ok ? 10 : 0 }}>
+                  Saving on its own only <strong>re-labels</strong> your prices —{' '}
+                  {formatOfferPrice('100', user?.currency)} would become{' '}
+                  {formatOfferPrice('100', currency)}, which is a different amount of money.
+                </div>
+
+                {conversion.ok ? (
+                  <>
+                    <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                      Convert them instead, at today's rate:
+                    </div>
+                    <div style={{ maxHeight: 160, overflowY: 'auto', background: 'rgba(255,255,255,0.6)', borderRadius: 6, padding: '8px 10px', marginBottom: 8 }}>
+                      {conversion.changes.map((c) => (
+                        <div key={c.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0', fontVariantNumeric: 'tabular-nums' }}>
+                          <span style={{ color: 'var(--mu)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.label}</span>
+                          <span style={{ flexShrink: 0 }}>
+                            <span style={{ color: 'var(--mu)' }}>{c.before}</span>
+                            {' → '}
+                            <strong>{c.after}</strong>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    {conversion.skipped.length > 0 && (
+                      <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginBottom: 8 }}>
+                        Left as-is (no number to convert): {conversion.skipped.join('; ')}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-gr btn-sm"
+                      disabled={converting}
+                      onClick={handleConvertPrices}
+                    >
+                      {converting ? 'Converting…' : `Convert prices & switch to ${currency}`}
+                    </button>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 8 }}>
+                      Rounded to whole price points, so these are close to but not exactly the
+                      converted figures. Edit any of them afterwards.
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
+                    {fxRates
+                      ? 'No numeric prices to convert — just save to switch.'
+                      : 'Exchange rates haven’t loaded, so prices can’t be converted automatically right now. Saving will re-label them and you can adjust by hand.'}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

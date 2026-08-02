@@ -39,13 +39,14 @@ export const CURRENCIES = {
   EUR: { code: 'EUR', stripe: 'eur', symbol: '€',   label: 'Euro',           position: 'before', space: false, minorUnits: 100 },
   SAR: { code: 'SAR', stripe: 'sar', symbol: 'SR',  label: 'Saudi Riyal',    position: 'before', space: true,  minorUnits: 100 },
   AED: { code: 'AED', stripe: 'aed', symbol: 'AED', label: 'UAE Dirham',     position: 'before', space: true,  minorUnits: 100 },
+  PKR: { code: 'PKR', stripe: 'pkr', symbol: 'Rs',  label: 'Pakistani Rupee', position: 'before', space: true, minorUnits: 100 },
 };
 
 /** What an account with no `currency` field is treated as — i.e. every existing one. */
 export const DEFAULT_CURRENCY = 'USD';
 
 /** Dropdown order. USD first because it's the default and the most common. */
-export const CURRENCY_OPTIONS = ['USD', 'GBP', 'SAR', 'EUR', 'AED'].map(c => CURRENCIES[c]);
+export const CURRENCY_OPTIONS = ['USD', 'GBP', 'SAR', 'EUR', 'AED', 'PKR'].map(c => CURRENCIES[c]);
 
 /**
  * Resolve anything to a currency definition, never throwing.
@@ -117,6 +118,123 @@ export function formatCents(cents, source, opts) {
 export function toMinorUnits(value, source) {
   const cur = currencyOf(source);
   return Math.round((Number(value) || 0) * cur.minorUnits);
+}
+
+// ─── Conversion ───────────────────────────────────────────────────────────────
+//
+// Rates come from `config/fxRates`, refreshed daily by the refreshFxRates
+// scheduled function. Read the long note above that function before using any
+// of this: a converted figure is an APPROXIMATION for the buyer's benefit and
+// must never be presented as the amount that will be charged. The charge is
+// always the seller's own price in the seller's own currency; if the buyer pays
+// in something else, Stripe converts at Stripe's rate, not ours.
+//
+// The one exception is convertAndRound() below, used when an EXPERT converts
+// their own stored prices — there the number stops being an approximation and
+// becomes their real price, but only after they've previewed and accepted it.
+
+/**
+ * A supported currency code, or null. No USD fallback — see convertAmount.
+ * Accepts the same shapes currencyOf() does: a code, a user doc, an offer.
+ */
+function strictCode(source) {
+  if (!source) return null;
+  const raw = typeof source === 'string' ? source : (source.currency || source.code);
+  if (!raw) return null;
+  const upper = String(raw).toUpperCase();
+  return upper in CURRENCIES ? upper : null;
+}
+
+/**
+ * Convert between two currencies using a base-anchored rate table.
+ *
+ * @param {number} amount
+ * @param {string|object} from
+ * @param {string|object} to
+ * @param {{base: string, rates: Object<string, number>}} table  from config/fxRates
+ * @returns {number|null} null when the pair can't be priced — callers must show
+ *   nothing rather than a wrong number, so this never guesses or falls back to 1.
+ */
+export function convertAmount(amount, from, to, table) {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return null;
+
+  // STRICT resolution here, unlike everywhere else in this file. currencyOf()
+  // deliberately falls back to USD for anything it doesn't know, which is right
+  // for rendering a price but silently wrong for converting one: 'JPY' would
+  // resolve to USD, match the source currency, and return the number unchanged
+  // as though no conversion were needed. An unknown currency has no rate, so
+  // the only honest answer is null.
+  const fromCode = strictCode(from);
+  const toCode = strictCode(to);
+  if (!fromCode || !toCode) return null;
+  if (fromCode === toCode) return n;
+
+  const rates = table?.rates;
+  if (!rates) return null;
+
+  const fromRate = Number(rates[fromCode]);
+  const toRate = Number(rates[toCode]);
+  // A zero or missing rate would produce Infinity or NaN and render as a
+  // plausible-looking price, which is worse than showing nothing.
+  if (!Number.isFinite(fromRate) || fromRate <= 0) return null;
+  if (!Number.isFinite(toRate) || toRate <= 0) return null;
+
+  // Both rates are quoted against the table's base, so cross via the base.
+  return (n / fromRate) * toRate;
+}
+
+/**
+ * Round a converted price to something a human would actually charge.
+ *
+ * A straight conversion gives Rs 55,847.32, which nobody lists. The bucket
+ * widens with magnitude so a price always lands on a round number.
+ *
+ * This trades accuracy for a sellable price on purpose. The error is typically
+ * well under 1%, but reaches ~2.5% for a value sitting just above a bucket
+ * boundary (147.47 → 145). That is acceptable ONLY because this is never
+ * applied silently: the expert sees every before/after pair and confirms, and
+ * can edit any of them afterwards. Do not reuse this for a figure nobody
+ * reviews.
+ *
+ * Rounds to NEAREST, not up: this runs on an expert's own prices and silently
+ * inflating them would be its own kind of wrong.
+ */
+export function roundToPricePoint(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const abs = Math.abs(n);
+  let step;
+  if (abs >= 50000) step = 1000;
+  else if (abs >= 10000) step = 500;
+  else if (abs >= 1000) step = 50;
+  else if (abs >= 100) step = 5;
+  else if (abs >= 20) step = 1;
+  else step = 0.5;
+  const rounded = Math.round(n / step) * step;
+  // Never round a real price down to nothing.
+  return rounded === 0 ? step : Number(rounded.toFixed(2));
+}
+
+/** Convert and round in one step, for the expert-switches-currency flow. */
+export function convertAndRound(amount, from, to, table) {
+  const converted = convertAmount(amount, from, to, table);
+  return converted === null ? null : roundToPricePoint(converted);
+}
+
+/**
+ * "≈ £148" for a price quoted in someone else's currency, or null when there's
+ * nothing worth showing — same currency, no rates loaded, or an unpriceable
+ * pair. Callers render nothing on null.
+ */
+export function approxLabel(amount, from, to, table, opts) {
+  if (!amount && amount !== 0) return null;
+  const fromCode = currencyOf(from).code;
+  const toCode = currencyOf(to).code;
+  if (fromCode === toCode) return null;
+  const converted = convertAmount(amount, fromCode, toCode, table);
+  if (converted === null) return null;
+  return `≈ ${formatMoney(roundToPricePoint(converted), toCode, opts)}`;
 }
 
 /**

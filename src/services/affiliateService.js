@@ -153,6 +153,26 @@ export function discountCodeState(expert, now = Date.now()) {
   };
 }
 
+/**
+ * What to tell the buyer about a rejected code. One map so BookingFlow and the
+ * PublicProfile order modal can't drift, and so a new rejection reason can't be
+ * added server-side without an obvious place to describe it.
+ *
+ * Returns null for states that need no message ('empty', 'valid', 'checking').
+ */
+export function couponRejectionMessage(status) {
+  switch (status) {
+    case 'invalid':     return 'We don’t recognise that code.';
+    case 'self':        return 'That’s your own code — you can’t use it on your own purchases.';
+    case 'not-seller':  return 'That code belongs to a different expert — it only works on their own offers.';
+    case 'no-discount': return 'That code isn’t offering a discount right now.';
+    case 'stale':       return 'That code has expired. Ask them for their current one — codes are reissued every ' + DISCOUNT_CODE_LIFETIME_DAYS + ' days.';
+    case 'expired':     return 'That offer has ended.';
+    case 'capped':      return 'That code has been fully redeemed.';
+    default:            return null;
+  }
+}
+
 /** Does this typed string match the expert's live discount code? Case-insensitive. */
 export function matchesDiscountCode(expert, typed) {
   const a = String(expert?.discountCode || '').trim().toUpperCase();

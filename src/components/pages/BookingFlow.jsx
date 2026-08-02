@@ -12,7 +12,7 @@ import {
   HOLD_MINUTES,
 } from '../../services/bookingService';
 import { initiatePayment } from '../../services/stripeService';
-import { validateCoupon, couponDiscountCents, discountPercentOf } from '../../services/affiliateService';
+import { validateCoupon, couponDiscountCents, discountPercentOf, couponRejectionMessage } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../config/firebase';
@@ -310,12 +310,10 @@ export function BookingFlow({ nav, notify, expert, session }) {
       notify('Please enter your name and email.', 'warn');
       return;
     }
-    if (couponStatus === 'invalid') {
-      notify('That coupon code is invalid — fix it or clear it before continuing.', 'warn');
-      return;
-    }
-    if (couponStatus === 'self') {
-      notify("That's your own coupon code — clear it to continue.", 'warn');
+    // Any rejected code blocks — see the matching note in PublicProfile.
+    const couponProblem = couponRejectionMessage(couponStatus);
+    if (couponProblem) {
+      notify(`${couponProblem} Clear it to continue.`, 'warn');
       return;
     }
     setStep(2);
@@ -660,12 +658,9 @@ export function BookingFlow({ nav, notify, expert, session }) {
                     ✓ Code applied — {couponPercent}% off{couponOwnerName ? ` (${couponOwnerName})` : ''}
                   </div>
                 )}
-                {couponStatus === 'invalid' && (
-                  <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code</div>
-                )}
-                {couponStatus === 'self' && (
+                {couponRejectionMessage(couponStatus) && (
                   <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>
-                    That's your own code — you can't use it on your own bookings.
+                    {couponRejectionMessage(couponStatus)}
                   </div>
                 )}
               </div>

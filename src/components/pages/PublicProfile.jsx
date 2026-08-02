@@ -19,11 +19,12 @@ import { ProfileMenu } from '../common/ProfileMenu';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
-import { validateCoupon, couponDiscountCents } from '../../services/affiliateService';
+import { validateCoupon, couponDiscountCents, couponRejectionMessage } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { formatOfferPrice } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
+import { ApproxPrice } from '../common/ApproxPrice';
 import { renderFormattedText } from '../../utils/richText';
 import { getBookPurchaseFlags, getBookCustomLabel } from '../../utils/book';
 
@@ -202,10 +203,11 @@ export function OrderSummaryModal({
             />
             {couponStatus === 'checking' && <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>}
             {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied — {couponPercent}% off</div>}
-            {couponStatus === 'invalid' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code</div>}
-            {couponStatus === 'not-seller' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>That code belongs to a different expert — it only works on their own offers.</div>}
-            {couponStatus === 'no-discount' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>That code isn't offering a discount right now.</div>}
-            {couponStatus === 'self' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>That's your own code — you can't use it on your own purchases.</div>}
+            {couponRejectionMessage(couponStatus) && (
+              <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>
+                {couponRejectionMessage(couponStatus)}
+              </div>
+            )}
           </div>
         )}
 
@@ -508,16 +510,12 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // coupon, otherwise sends whatever's typed (the webhook re-validates).
   const confirmPendingPurchase = async () => {
     if (!pendingPurchase) return;
-    if (couponStatus === 'invalid') {
-      notify('That coupon code is invalid — fix it or clear it before continuing.', 'warn');
-      return;
-    }
-    if (couponStatus === 'self') {
-      notify("That's your own coupon code — clear it to continue.", 'warn');
-      return;
-    }
-    if (couponStatus === 'not-seller') {
-      notify('That code belongs to another expert — clear it to continue.', 'warn');
+    // Any rejected code blocks, not just the two we used to name — expired,
+    // fully-redeemed and wrong-expert codes must not silently fall through and
+    // charge full price after the buyer was told a discount applied.
+    const couponProblem = couponRejectionMessage(couponStatus);
+    if (couponProblem) {
+      notify(`${couponProblem} Clear it to continue.`, 'warn');
       return;
     }
     const { type, item } = pendingPurchase;
@@ -869,7 +867,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                   <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                    {formatOfferPrice(s.price, expert)}
+                    {formatOfferPrice(s.price, expert)}<ApproxPrice amount={s.price} from={expert} />
                   </div>
                   <button className="btn btn-gr btn-sm" onClick={() => { if (!currentUser) { goToSignup(); return; } if (blockSelfPurchase()) return; nav('booking', { session: s }); }}>
                     Book Now
@@ -957,7 +955,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   </div>
                   <div style={{ marginTop: 'auto', paddingTop: 6 }}>
                     <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
-                      {formatOfferPrice(b.price, expert)}
+                      {formatOfferPrice(b.price, expert)}<ApproxPrice amount={b.price} from={expert} />
                     </div>
                     {(() => {
                       const { buyNow, amazon, custom } = getBookPurchaseFlags(b);
@@ -1092,7 +1090,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'flex-end', gap: 14, minWidth: 140 }}>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontFamily: 'var(--fu)', fontSize: '1.9rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                      {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], expert) : `${currencyOf(expert).symbol}—`}
+                      {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], expert) : `${currencyOf(expert).symbol}—`}<ApproxPrice amount={sub.price} from={expert} />
                     </div>
                     <div style={{ fontSize: '.8rem', color: 'var(--mu)' }}>/month</div>
                   </div>
@@ -1167,7 +1165,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   </div>
                   <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontFamily: 'var(--fu)', fontSize: '1.15rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatOfferPrice(p.price, expert)}
+                      {formatOfferPrice(p.price, expert)}<ApproxPrice amount={p.price} from={expert} />
                     </span>
                     <button
                       className="btn btn-pr btn-sm"
@@ -1206,7 +1204,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                     {c.price && (
-                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price, expert)}</div>
+                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price, expert)}<ApproxPrice amount={c.price} from={expert} /></div>
                     )}
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>

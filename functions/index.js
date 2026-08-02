@@ -37,6 +37,7 @@
  */
 
 const { onRequest } = require('firebase-functions/v2/https');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
@@ -67,7 +68,7 @@ setGlobalOptions({ region: 'us-central1' });
 // ── Why a coupon only works on its owner's items ─────────────────────────────
 // The discount now comes off the price BEFORE the split, so whoever sells the
 // item pays for it. Letting expert A's code discount expert B's product would
-// make B fund a markdown A chose. So resolveCouponCode must land on the seller
+// make B fund a markdown A chose. So the code must belong to the seller
 // of the thing being bought, or the code simply doesn't apply.
 //
 // This also retires the old third channel. The coupon owner used to earn 7.5%
@@ -115,6 +116,126 @@ const MAX_DISCOUNT_PERCENT = 50;    // ceiling, so a typo can't zero out a sale
 // one, on the dot, whether or not anything has run.
 const DISCOUNT_CODE_LIFETIME_DAYS = 15;
 const DISCOUNT_CODE_LIFETIME_MS = DISCOUNT_CODE_LIFETIME_DAYS * 24 * 60 * 60 * 1000;
+
+// ─── FX rates ─────────────────────────────────────────────────────────────────
+/**
+ * Daily exchange rates, cached in `config/fxRates` for the whole platform.
+ *
+ * ── What these are, and are NOT, allowed to do ───────────────────────────────
+ * These rates NEVER decide a charge. Every Stripe session is created in the
+ * SELLER's currency at their stated price; if a buyer pays in something else,
+ * Stripe converts it at Stripe's rate, not this one. These exist for two jobs:
+ *
+ *   1. "≈ £148" next to a SR 700 listing, so a browsing buyer has a sense of
+ *      the price. Always shown as an approximation, never as the total.
+ *   2. A one-off conversion of an expert's own stored prices when they switch
+ *      currency — which the expert previews and confirms, and which becomes
+ *      their real price only once they've accepted it.
+ *
+ * ── Why a scheduled job and a Firestore doc ──────────────────────────────────
+ * `config/*` is public-read and admin-write (firestore.rules), so every visitor
+ * can read the cached rates with no auth and no function call, and only this
+ * job — via the Admin SDK — can write them. Fetching per page view would be one
+ * outbound HTTP call per browse, which is both slow and rate-limited.
+ *
+ * ── Providers ────────────────────────────────────────────────────────────────
+ * Two, tried in order, both keyless and both covering all six currencies.
+ *
+ * The ECB's free feed is NOT an option: it doesn't publish PKR, SAR or AED.
+ * exchangerate.host isn't either any more — it moved behind an access key, and
+ * now answers `{"success":false,"error":{"code":101}}` to an unkeyed request,
+ * which is exactly the shape of failure that would leave this silently never
+ * working. Hence a fallback, and hence the explicit success checks below rather
+ * than trusting an HTTP 200.
+ *
+ * If BOTH are unreachable the previous rates stay in place untouched — a
+ * day-old rate on an approximation is harmless, and nothing that moves money
+ * depends on any of this.
+ */
+const FX_BASE = 'USD';
+const FX_DOC = 'fxRates';
+const FX_TIMEOUT_MS = 15000;
+
+/** Only sane, positive, finite rates for currencies we actually sell in. */
+function pickSupportedRates(raw, { lowercase = false } = {}) {
+  const rates = { [FX_BASE]: 1 };
+  for (const code of SUPPORTED_STRIPE_CURRENCIES) {
+    const key = lowercase ? code.toLowerCase() : code.toUpperCase();
+    const value = Number(raw?.[key]);
+    // A null or 0 rate would divide into Infinity downstream and render as a
+    // plausible-looking price, so it's dropped rather than stored.
+    if (Number.isFinite(value) && value > 0) rates[code.toUpperCase()] = value;
+  }
+  return rates;
+}
+
+async function getJson(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(FX_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`${url} returned ${res.status}`);
+  return res.json();
+}
+
+const FX_PROVIDERS = [
+  {
+    name: 'open.er-api.com',
+    async fetch() {
+      const body = await getJson(`https://open.er-api.com/v6/latest/${FX_BASE}`);
+      if (body?.result !== 'success' || !body?.rates) throw new Error('unsuccessful response');
+      return pickSupportedRates(body.rates);
+    },
+  },
+  {
+    name: 'currency-api',
+    async fetch() {
+      const body = await getJson(
+        `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${FX_BASE.toLowerCase()}.json`
+      );
+      const table = body?.[FX_BASE.toLowerCase()];
+      if (!table) throw new Error('unsuccessful response');
+      return pickSupportedRates(table, { lowercase: true });
+    },
+  },
+];
+
+async function fetchFxRates() {
+  const failures = [];
+
+  for (const provider of FX_PROVIDERS) {
+    try {
+      const rates = await provider.fetch();
+      // A provider that answers but only knows the base currency is useless —
+      // treat it as a failure so the next one gets a turn.
+      if (Object.keys(rates).length < 2) throw new Error('no usable rates');
+
+      const missing = [...SUPPORTED_STRIPE_CURRENCIES]
+        .map(c => c.toUpperCase())
+        .filter(c => !(c in rates));
+      if (missing.length) {
+        // Partial data is still worth storing: the currencies we got work, and
+        // the ones we didn't simply show no approximation.
+        console.warn(`[fxRates] ${provider.name} omitted: ${missing.join(', ')}`);
+      }
+
+      return {
+        base: FX_BASE,
+        rates,
+        fetchedAt: new Date().toISOString(),
+        source: provider.name,
+      };
+    } catch (err) {
+      failures.push(`${provider.name}: ${err.message}`);
+    }
+  }
+
+  throw new Error(`All rate providers failed — ${failures.join('; ')}`);
+}
+
+async function storeFxRates() {
+  const payload = await fetchFxRates();
+  await db.collection('config').doc(FX_DOC).set(payload, { merge: true });
+  console.log(`[fxRates] Stored ${Object.keys(payload.rates).length} rates`);
+  return payload;
+}
 
 // NOTE: there is no server-side resolveCouponCode any more. A discount code is
 // only ever checked against the seller of the item being bought (see
@@ -828,7 +949,7 @@ async function requireAdmin(req, res) {
  * functions/ has its own package.json and can't import from the Vite app.
  * KEEP THE TWO LISTS IN SYNC.
  */
-const SUPPORTED_STRIPE_CURRENCIES = new Set(['usd', 'gbp', 'eur', 'sar', 'aed']);
+const SUPPORTED_STRIPE_CURRENCIES = new Set(['usd', 'gbp', 'eur', 'sar', 'aed', 'pkr']);
 const DEFAULT_STRIPE_CURRENCY = 'usd';
 
 /**
@@ -2637,4 +2758,50 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
   // pasted into, and none of this data changes minute to minute.
   res.set('Cache-Control', 'public, max-age=300');
   return res.status(200).send(html);
+});
+
+// ─── refreshFxRates ───────────────────────────────────────────────────────────
+/**
+ * Pulls the daily exchange rates into `config/fxRates`.
+ *
+ * Scheduled rather than fetched on demand — see the FX rates block above for
+ * why, and for the hard rule that these rates never decide a charge.
+ *
+ * A failure is logged and swallowed on purpose: the previous day's rates stay
+ * in place, which is a perfectly good basis for an approximation, and throwing
+ * would only add noise to Cloud Scheduler's retry history.
+ */
+exports.refreshFxRates = onSchedule(
+  { schedule: '15 4 * * *', timeZone: 'UTC', retryCount: 2 },
+  async () => {
+    try {
+      await storeFxRates();
+    } catch (err) {
+      console.error('[refreshFxRates] Failed, keeping previous rates:', err);
+    }
+  },
+);
+
+/**
+ * adminRefreshFxRates — fetch the rates right now, admin only.
+ *
+ * Exists so the cache can be primed the moment this deploys, rather than the
+ * platform showing no approximations until the schedule first fires. Also the
+ * manual fix if the provider was down at 04:15.
+ */
+exports.adminRefreshFxRates = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const caller = await requireAdmin(req, res);
+  if (!caller) return;
+
+  try {
+    const payload = await storeFxRates();
+    return res.status(200).json({ success: true, fetchedAt: payload.fetchedAt, rates: payload.rates });
+  } catch (err) {
+    console.error('[adminRefreshFxRates] Error:', err);
+    return res.status(502).json({ error: 'Could not reach the exchange-rate provider.' });
+  }
 });
