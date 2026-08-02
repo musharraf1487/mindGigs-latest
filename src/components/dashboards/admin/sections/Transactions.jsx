@@ -14,7 +14,7 @@ const STATUS_COLOR = {
   confirmed: 'var(--gd)',
 };
 
-export function Transactions({ user, adminData, notify }) {
+export function Transactions({ user, notify }) {
   const [commissions, setCommissions] = useState([]);
   const [payouts, setPayouts] = useState([]);
   const [loading, setLoading] = useState(true);

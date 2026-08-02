@@ -24,12 +24,12 @@ export function AdminDashboard({ user, nav, logout, notify }) {
 
   const renderPage = () => {
     switch (active) {
-      case 'overview': return <Overview user={user} adminData={{}} notify={notify} />;
-      case 'users': return <Users user={user} adminData={{}} notify={notify} />;
-      case 'transactions': return <Transactions user={user} adminData={{}} />;
-      case 'analytics': return <Analytics user={user} adminData={{}} />;
+      case 'overview': return <Overview user={user} notify={notify} />;
+      case 'users': return <Users user={user} notify={notify} />;
+      case 'transactions': return <Transactions user={user} />;
+      case 'analytics': return <Analytics user={user} />;
       case 'settings': return <Settings user={user} notify={notify} logout={logout} nav={nav} />;
-      default: return <Overview user={user} adminData={{}} notify={notify} />;
+      default: return <Overview user={user} notify={notify} />;
     }
   };
 

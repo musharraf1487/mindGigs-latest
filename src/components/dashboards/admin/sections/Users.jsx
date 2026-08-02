@@ -63,7 +63,7 @@ function InviteModal({ onClose, notify }) {
   );
 }
 
-export function Users({ user, adminData, notify }) {
+export function Users({ user, notify }) {
   const { currentUser, impersonate } = useAuth();
   const [liveUsers, setLiveUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -104,14 +104,13 @@ export function Users({ user, adminData, notify }) {
       setLoading(false);
     }, (err) => {
       console.error('Users listener error:', err);
-      // Fall back to mock data if permission error
-      setLiveUsers(adminData?.users || []);
+      setLiveUsers([]);
       setLoading(false);
     });
     return () => unsubscribe();
   }, []);
 
-  const allUsers = liveUsers.length > 0 ? liveUsers : (adminData?.users || []);
+  const allUsers = liveUsers;
 
   const filteredUsers = allUsers.filter(u => {
     const matchSearch = u.name.toLowerCase().includes(searchTerm.toLowerCase()) ||

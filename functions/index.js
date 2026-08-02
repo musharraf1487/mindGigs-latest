@@ -108,34 +108,20 @@ const REFERRAL_RATE = 0.075;        // each lifetime referrer's cut of the CHARG
 const DEFAULT_DISCOUNT_PERCENT = 0; // an expert who has never set one gives no discount
 const MAX_DISCOUNT_PERCENT = 50;    // ceiling, so a typo can't zero out a sale
 
-// ─── Helper: resolve a checkout-time coupon code to its owner ─────────────────
-// Checks affiliateCodes (uppercase match) first, then falls back to an expert's
-// handle (lowercase match). Mirrors the client-side version in affiliateService.js.
-async function resolveCouponCode(code) {
-  if (!code) return null;
-  const normalized = String(code).trim();
-  if (!normalized) return null;
+// A discount code lives 15 days and is then reissued, with its redemption
+// counter reset. Enforced HERE, at validation, rather than by a rotation job:
+// an expert who never opens their dashboard would otherwise keep a live code
+// forever. The dashboard reissues lazily; this is what actually kills the old
+// one, on the dot, whether or not anything has run.
+const DISCOUNT_CODE_LIFETIME_DAYS = 15;
+const DISCOUNT_CODE_LIFETIME_MS = DISCOUNT_CODE_LIFETIME_DAYS * 24 * 60 * 60 * 1000;
 
-  const affSnap = await db.collection('affiliateCodes').doc(normalized.toUpperCase()).get();
-  if (affSnap.exists) {
-    const d = affSnap.data();
-    return { ownerId: d.ownerId, ownerRole: 'affiliate' };
-  }
-
-  // isExpert filter kept in sync with the client-side version in
-  // src/services/affiliateService.js — see the long note there for why this is
-  // `isExpert` rather than `role`, and why the old `onboardingComplete` filter
-  // was dropped. This is the authoritative copy: commission attribution is
-  // decided here, so the two must not drift.
-  const expSnap = await db.collection('users')
-    .where('handle', '==', normalized.toLowerCase())
-    .where('isExpert', '==', true)
-    .limit(1).get();
-  if (!expSnap.empty) {
-    return { ownerId: expSnap.docs[0].id, ownerRole: 'expert' };
-  }
-  return null;
-}
+// NOTE: there is no server-side resolveCouponCode any more. A discount code is
+// only ever checked against the seller of the item being bought (see
+// validateCheckoutCoupon), so it needs no registry lookup and no global
+// uniqueness. The affiliateCodes / handle resolution that used to live here is
+// now purely a SIGNUP-attribution concern and lives only in
+// src/services/affiliateService.js, which is where signup runs.
 
 // ─── Helpers: timezone-correct instants ───────────────────────────────────────
 // Bookings store wall-clock strings ("2026-08-20" + "14:30") that mean a time in
@@ -885,54 +871,76 @@ async function expertStripeCurrency(expertId) {
  *   reason: 'none' | 'unknown' | 'self' | 'ok'
  */
 async function validateCheckoutCoupon(couponCode, buyerUid, sellerId) {
-  if (!couponCode) return { ownerId: null, valid: false, reason: 'none', discountPercent: 0 };
+  const fail = (reason) => ({ ownerId: null, valid: false, reason, discountPercent: 0 });
 
-  const resolved = await resolveCouponCode(couponCode);
-  if (!resolved) return { ownerId: null, valid: false, reason: 'unknown', discountPercent: 0 };
+  if (!couponCode) return fail('none');
+  // A discount code is always against a specific seller's goods, so there is
+  // nothing to validate without one.
+  if (!sellerId) return fail('not-seller');
+  if (buyerUid && sellerId === buyerUid) return fail('self');
 
-  // Every account has a code, so without this a buyer could apply their own and
-  // mark down everything they buy, forever.
-  if (buyerUid && resolved.ownerId === buyerUid) {
-    return { ownerId: null, valid: false, reason: 'self', discountPercent: 0 };
+  try {
+    const snap = await db.collection('users').doc(sellerId).get();
+    if (!snap.exists) return fail('unknown');
+    const seller = snap.data();
+
+    // Compared against the seller's own live code — no registry, no query. The
+    // code only ever works on this expert's items, so their doc is the lookup.
+    const typed = String(couponCode).trim().toUpperCase();
+    const live = String(seller.discountCode || '').trim().toUpperCase();
+    if (!live || live !== typed) return fail('not-seller');
+
+    const state = discountCodeState(seller);
+    if (!state.active) return fail(state.reason);
+
+    return { ownerId: sellerId, valid: true, reason: 'ok', discountPercent: state.percent };
+  } catch (err) {
+    // Never block a sale over this — no discount is the safe direction.
+    console.error('[validateCheckoutCoupon] lookup failed, applying no discount:', err);
+    return fail('error');
   }
-
-  // A coupon discounts its owner's OWN goods and nothing else — the discount
-  // comes out of the seller's cut now, so anyone else's code would spend money
-  // that isn't the code owner's to spend. This is also what stops a buyer
-  // hunting for the most generous expert's code and using it site-wide.
-  if (!sellerId || resolved.ownerId !== sellerId) {
-    return { ownerId: null, valid: false, reason: 'not-seller', discountPercent: 0 };
-  }
-
-  // The rate lives on the expert's own doc and is read fresh at checkout, so
-  // changing it in the dashboard takes effect on the next sale rather than
-  // being frozen into codes already shared.
-  const discountPercent = await expertDiscountPercent(resolved.ownerId);
-  if (discountPercent <= 0) {
-    return { ownerId: null, valid: false, reason: 'no-discount', discountPercent: 0 };
-  }
-
-  return { ownerId: resolved.ownerId, valid: true, reason: 'ok', discountPercent };
 }
 
 /**
- * How much this expert takes off their own prices, as a whole percentage.
- * Clamped to [0, MAX_DISCOUNT_PERCENT] and never trusted from the client — it
- * decides real money, so it's read from the user doc server-side.
+ * Whether an expert's discount code is usable right now, and why not if it
+ * isn't. MIRRORS discountCodeState() in src/services/affiliateService.js — that
+ * one drives the message the buyer sees, THIS one decides the actual charge.
+ * Keep the two in step.
+ *
+ * Three independent things switch a code off, all computed from the clock and
+ * the counters rather than a stored flag, so a doc nobody has touched can never
+ * report a dead code as live:
+ *   stale    — issued more than DISCOUNT_CODE_LIFETIME_DAYS ago
+ *   expired  — the expert's own end date has passed
+ *   capped   — the per-code redemption limit is used up
  */
-async function expertDiscountPercent(expertId) {
-  if (!expertId) return DEFAULT_DISCOUNT_PERCENT;
-  try {
-    const snap = await db.collection('users').doc(expertId).get();
-    if (!snap.exists) return DEFAULT_DISCOUNT_PERCENT;
-    const raw = Number(snap.data().discountPercent);
-    if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_DISCOUNT_PERCENT;
-    return Math.min(Math.round(raw), MAX_DISCOUNT_PERCENT);
-  } catch (err) {
-    // Never block a sale over this — no discount is the safe direction.
-    console.error('[expertDiscountPercent] lookup failed, defaulting to none:', err);
-    return DEFAULT_DISCOUNT_PERCENT;
-  }
+function discountCodeState(seller, now = Date.now()) {
+  const rawPct = Number(seller?.discountPercent);
+  const percent = Number.isFinite(rawPct) && rawPct > 0
+    ? Math.min(Math.round(rawPct), MAX_DISCOUNT_PERCENT)
+    : DEFAULT_DISCOUNT_PERCENT;
+
+  const issuedAtMs = seller?.discountCodeIssuedAt ? Date.parse(seller.discountCodeIssuedAt) : NaN;
+  const hasIssue = Boolean(seller?.discountCode) && Number.isFinite(issuedAtMs);
+  const stale = hasIssue ? now >= issuedAtMs + DISCOUNT_CODE_LIFETIME_MS : true;
+
+  const endsAtMs = seller?.discountExpiresAt
+    ? Date.parse(`${seller.discountExpiresAt}T23:59:59`)
+    : NaN;
+  const dateExpired = Number.isFinite(endsAtMs) && now > endsAtMs;
+
+  const maxRedemptions = Math.max(0, Math.floor(Number(seller?.discountMaxRedemptions) || 0));
+  const redemptions = Math.max(0, Math.floor(Number(seller?.discountRedemptions) || 0));
+  const capped = maxRedemptions > 0 && redemptions >= maxRedemptions;
+
+  let reason = 'ok';
+  if (percent <= 0) reason = 'no-discount';
+  else if (!hasIssue) reason = 'not-issued';
+  else if (stale) reason = 'stale';
+  else if (dateExpired) reason = 'expired';
+  else if (capped) reason = 'capped';
+
+  return { percent, active: reason === 'ok', reason, stale, dateExpired, capped };
 }
 
 /** List price → what the buyer actually pays, at the expert's own rate. */
@@ -1151,6 +1159,27 @@ async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAm
     // watch before deciding whether the rates need a floor.
     updatedAt: new Date().toISOString(),
   }, { merge: true });
+
+  // ── Count the redemption ───────────────────────────────────────────────────
+  // Only when a discount actually came off. Counted HERE, in the webhook, and
+  // not at checkout-session creation: an abandoned checkout must not burn one
+  // of a limited run, so the counter only moves once Stripe says money landed.
+  //
+  // Reset to 0 when the code is reissued, which is what makes the cap per-code
+  // rather than lifetime. Soft under load: two buyers checking out in the same
+  // instant both pass validation and can take the count one past the cap. With
+  // a marketing discount that's a fair trade against transaction overhead.
+  if (discountAmount > 0) {
+    try {
+      await db.collection('users').doc(sellerId).update({
+        discountRedemptions: FieldValue.increment(1),
+      });
+    } catch (err) {
+      // The sale is already done and recorded — a miscounted redemption must
+      // never fail the webhook and trigger a Stripe retry.
+      console.error('[commission] Failed to count discount redemption:', err);
+    }
+  }
 
   if (bookingId) {
     await db.collection('bookings').doc(bookingId).update({ commissionPaid: true });

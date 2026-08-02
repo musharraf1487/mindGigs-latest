@@ -47,11 +47,117 @@ import { isHandleAvailable } from './handleService';
 /** Ceiling on an expert's self-set discount. Mirrors MAX_DISCOUNT_PERCENT. */
 export const MAX_DISCOUNT_PERCENT = 50;
 
+/** How long a discount code lives before it must be reissued. */
+export const DISCOUNT_CODE_LIFETIME_DAYS = 15;
+const DISCOUNT_CODE_LIFETIME_MS = DISCOUNT_CODE_LIFETIME_DAYS * 24 * 60 * 60 * 1000;
+
+/**
+ * ── The two codes, and why they are two ──────────────────────────────────────
+ *
+ *   users.couponCode    PERMANENT. The referral identity — the ?ref= token in
+ *                       every link they share, and what sets referredById at
+ *                       signup. It must never change: attribution is for life,
+ *                       and rotating it would kill every link already shared.
+ *
+ *   users.discountCode  ROTATING, 15 days. The checkout discount, and nothing
+ *                       else. Expires, gets reissued, and grants no attribution.
+ *
+ * Conflating them is what the split fixed. An expert's `handle` still resolves
+ * as a REFERRAL code (their profile link uses it) but is deliberately NOT a
+ * discount code — a permanent alias would walk straight around the 15-day life.
+ *
+ * A discount code needs no global registry and no uniqueness: it is only ever
+ * checked against the seller of the item being bought, so validation reads that
+ * one user doc and compares. Two experts holding the same string is harmless.
+ */
+const DISCOUNT_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I/O/0/1
+
+/** e.g. "SAVE-7QK2". Prefixed so it reads as a discount, not a referral code. */
+export function generateDiscountCode() {
+  let out = '';
+  for (let i = 0; i < 4; i++) {
+    out += DISCOUNT_CODE_CHARS[Math.floor(Math.random() * DISCOUNT_CODE_CHARS.length)];
+  }
+  return `SAVE-${out}`;
+}
+
 /** An expert's own discount rate as a whole percent, clamped and safe on any doc. */
 export function discountPercentOf(expert) {
   const raw = Number(expert?.discountPercent);
   if (!Number.isFinite(raw) || raw <= 0) return 0;
   return Math.min(Math.round(raw), MAX_DISCOUNT_PERCENT);
+}
+
+/**
+ * Everything about an expert's current discount code, from their user doc.
+ *
+ * The single source of truth for "is this coupon usable right now", shared by
+ * the dashboard, the checkout pre-check and (mirrored) the server. Three
+ * independent things can switch it off, and the reason matters because each
+ * needs a different message:
+ *
+ *   rotation  — issued more than 15 days ago; reissue to fix
+ *   expiry    — the expert set an end date and it has passed
+ *   redeemed  — the per-code redemption cap is used up
+ *
+ * Everything is computed rather than stored, so a stale doc can never report a
+ * code as live: the clock decides, not a flag someone forgot to flip.
+ *
+ * @param {object} expert  a user doc
+ * @param {number} now     ms epoch, injectable for tests
+ */
+export function discountCodeState(expert, now = Date.now()) {
+  const percent = discountPercentOf(expert);
+  const code = expert?.discountCode || null;
+  const issuedAtMs = expert?.discountCodeIssuedAt ? Date.parse(expert.discountCodeIssuedAt) : NaN;
+  const hasIssue = Boolean(code) && Number.isFinite(issuedAtMs);
+
+  const rotatesAtMs = hasIssue ? issuedAtMs + DISCOUNT_CODE_LIFETIME_MS : null;
+  // Whole days remaining, rounded up — "expires in 1 day" should hold right up
+  // to the moment it actually goes, not flip to 0 half a day early.
+  const daysLeft = rotatesAtMs ? Math.max(0, Math.ceil((rotatesAtMs - now) / 86400000)) : 0;
+  const stale = hasIssue ? now >= rotatesAtMs : true;
+
+  // Optional hard end date the expert sets. Stored as a plain YYYY-MM-DD, read
+  // as end-of-day so "expires 5 Aug" includes all of the 5th.
+  const endsAtMs = expert?.discountExpiresAt
+    ? Date.parse(`${expert.discountExpiresAt}T23:59:59`)
+    : NaN;
+  const dateExpired = Number.isFinite(endsAtMs) && now > endsAtMs;
+
+  const maxRedemptions = Math.max(0, Math.floor(Number(expert?.discountMaxRedemptions) || 0));
+  const redemptions = Math.max(0, Math.floor(Number(expert?.discountRedemptions) || 0));
+  // Per-code, so rotation resets it — the counter is zeroed alongside a reissue.
+  const capped = maxRedemptions > 0 && redemptions >= maxRedemptions;
+
+  let reason = 'ok';
+  if (percent <= 0) reason = 'no-discount';
+  else if (!hasIssue) reason = 'not-issued';
+  else if (stale) reason = 'stale';
+  else if (dateExpired) reason = 'expired';
+  else if (capped) reason = 'capped';
+
+  return {
+    code,
+    percent,
+    active: reason === 'ok',
+    reason,
+    daysLeft,
+    rotatesAt: rotatesAtMs ? new Date(rotatesAtMs).toISOString() : null,
+    stale,
+    dateExpired,
+    capped,
+    redemptions,
+    maxRedemptions,
+    remaining: maxRedemptions > 0 ? Math.max(0, maxRedemptions - redemptions) : null,
+  };
+}
+
+/** Does this typed string match the expert's live discount code? Case-insensitive. */
+export function matchesDiscountCode(expert, typed) {
+  const a = String(expert?.discountCode || '').trim().toUpperCase();
+  const b = String(typed || '').trim().toUpperCase();
+  return Boolean(a) && a === b;
 }
 
 /** What a coupon takes off a list price, in cents, at the expert's own rate. */
@@ -79,19 +185,28 @@ export async function validateCoupon(code, buyerUid, sellerId) {
   const fail = (status) => ({ status, ownerId: null, discountPercent: 0 });
 
   if (!trimmed) return fail('empty');
+  // No seller means nothing to discount — a code is always against someone's
+  // goods now, so there is no such thing as validating one in the abstract.
+  if (!sellerId) return fail('not-seller');
+  if (buyerUid && sellerId === buyerUid) return fail('self');
 
-  const resolved = await resolveCouponCode(trimmed);
-  if (!resolved) return fail('invalid');
-  if (buyerUid && resolved.ownerId === buyerUid) return fail('self');
-  if (!sellerId || resolved.ownerId !== sellerId) return fail('not-seller');
+  // One read, no registry lookup: a discount code is only ever valid against
+  // its own owner's items, and we already know who that is.
+  const sellerSnap = await getDoc(doc(db, 'users', sellerId));
+  if (!sellerSnap.exists()) return fail('invalid');
+  const seller = sellerSnap.data();
 
-  // Read the owner's live rate — an expert who hasn't set one, or has set it to
-  // zero, has a code that resolves but discounts nothing.
-  const ownerSnap = await getDoc(doc(db, 'users', resolved.ownerId));
-  const discountPercent = discountPercentOf(ownerSnap.exists() ? ownerSnap.data() : null);
-  if (discountPercent <= 0) return fail('no-discount');
+  if (!matchesDiscountCode(seller, trimmed)) {
+    // Distinguish "that's a real code, just not for this expert" from a typo,
+    // so the buyer isn't sent hunting for a mistake they didn't make.
+    const referral = await resolveCouponCode(trimmed).catch(() => null);
+    return fail(referral ? 'not-seller' : 'invalid');
+  }
 
-  return { status: 'valid', ownerId: resolved.ownerId, discountPercent };
+  const state = discountCodeState(seller);
+  if (!state.active) return fail(state.reason === 'not-issued' ? 'invalid' : state.reason);
+
+  return { status: 'valid', ownerId: sellerId, discountPercent: state.percent };
 }
 
 /**

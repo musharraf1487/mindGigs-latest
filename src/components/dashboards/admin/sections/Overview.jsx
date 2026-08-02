@@ -1,80 +1,29 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { collection, doc, onSnapshot, query, orderBy } from 'firebase/firestore';
-import { db } from '../../../../config/firebase';
+import React from 'react';
 import { Users, Brain, CreditCard, CheckCircle, Clock } from 'lucide-react';
-import { formatGrouped, formatCents, DEFAULT_CURRENCY } from '../../../../utils/currency';
+import { formatGrouped, formatCents } from '../../../../utils/currency';
+import { useAdminMetrics } from '../../../../hooks/useAdminMetrics';
 
-export function Overview({ user, adminData, notify }) {
-  const [liveStats, setLiveStats] = useState(null);
-  const [liveTxns, setLiveTxns] = useState([]);
-  const [platformStats, setPlatformStats] = useState(null);
+export function Overview({ user, notify }) {
+  // Every figure below is live from Firestore. `adminData` is no longer read —
+  // AdminDashboard passes `{}` to every section, so the panels that depended on
+  // it (revenue chart, Key Metrics, Platform Health) rendered permanently empty.
+  const metrics = useAdminMetrics();
+  const { counts, money, chart, recentTransactions } = metrics;
 
-  // Real-time user count
-  useEffect(() => {
-    const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
-      const users = snap.docs.map(d => d.data());
-      const experts = users.filter(u => u.role === 'expert').length;
-      setLiveStats(prev => ({ ...prev, totalUsers: snap.size, experts }));
-    }, () => {});
-
-    const q = query(collection(db, 'bookings'), orderBy('createdAt', 'desc'));
-    const unsubTxns = onSnapshot(q, (snap) => {
-      const txns = snap.docs.slice(0, 5).map(d => {
-        const data = d.data();
-        return {
-          id: d.id.slice(0, 8).toUpperCase(),
-          user: data.clientName || 'Client',
-          type: data.sessionTitle ? 'Session' : 'Booking',
-          date: data.createdAt ? new Date(data.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—',
-          amount: formatCents(data.price || 0, data.currency),
-          status: data.paymentStatus === 'paid' ? 'completed' : 'pending',
-        };
-      });
-      setLiveTxns(txns);
-      setLiveStats(prev => ({ ...prev, totalTxns: snap.size }));
-    }, () => {});
-
-    // Single-doc aggregate the webhook keeps updated on every commission —
-    // this is mindGigs' real financial position, not a re-sum of raw booking prices.
-    const unsubPlatform = onSnapshot(doc(db, 'platformStats', 'earnings'), (snap) => {
-      setPlatformStats(snap.exists() ? snap.data() : null);
-    }, () => {});
-
-    return () => { unsubUsers(); unsubTxns(); unsubPlatform(); };
-  }, []);
-
-  // processCommissionSplit mirrors every total under byCurrency.<code>. Read
-  // that, not the flat fields beside it — those add USD and SAR into one
-  // integer and only agree with reality while the platform is single-currency.
+  // Every total is summed from the `commissions` ledger rather than read off
+  // the platformStats/earnings aggregate. The aggregate is only maintained
+  // going forward by the webhook, so on an install where it was never written
+  // — or was written before multi-currency added byCurrency — this whole row
+  // rendered as zeros. The ledger has one doc per sale and is always complete.
   //
-  // An install with no byCurrency yet (nothing sold since this shipped) falls
-  // back to the flat totals as a single USD bucket, which is exactly what they
-  // were.
-  const buckets = useMemo(() => {
-    const byCurrency = platformStats?.byCurrency;
-    const entries = byCurrency && Object.keys(byCurrency).length > 0
-      ? Object.entries(byCurrency)
-      : [[DEFAULT_CURRENCY, platformStats || {}]];
-    return entries.map(([code, s]) => ({
-      currency: code,
-      revenue: (s.totalRevenue || 0) / 100,
-      platform: (s.totalPlatformEarnings || 0) / 100,
-      seller: (s.totalSellerPayouts || 0) / 100,
-      affiliate: (s.totalAffiliatePayouts || 0) / 100,
-    })).sort((a, b) => b.revenue - a.revenue);
-  }, [platformStats]);
+  // Amounts stay bucketed per currency: "$500 + SR 500" is not a number.
+  const line = (key) => formatGrouped(money[key]);
 
-  const line = (key) => formatGrouped(buckets.map(b => ({ currency: b.currency, total: b[key] })));
-
-  const totalCommissionTxns = platformStats?.totalTransactions || 0;
-  // A ratio of like-for-like amounts is currency-free, so this one figure is
-  // still meaningful across a mixed book — each currency's cut over its own
-  // revenue, weighted by that currency's share. Guarded against a zero bucket.
-  const takeRate = (() => {
-    const rev = buckets.reduce((s, b) => s + b.revenue, 0);
-    const plat = buckets.reduce((s, b) => s + b.platform, 0);
-    return rev > 0 ? (plat / rev) * 100 : 0;
-  })();
+  // Counted off the ledger itself rather than platformStats.totalTransactions:
+  // the aggregate doc only started being maintained when the webhook began
+  // writing it, so it under-reports every sale made before that.
+  const totalCommissionTxns = counts.sales;
+  const takeRate = money.takeRate;
 
   const revenueStats = [
     { label: 'Total Revenue', val: line('revenue'), ch: 'All money through the platform', color: 'var(--gd)' },
@@ -87,30 +36,54 @@ export function Overview({ user, adminData, notify }) {
   const stats = [
     {
       label: 'Total Users',
-      val: liveStats?.totalUsers ?? (adminData?.stats?.[0]?.val || '0'),
+      val: counts.totalUsers,
       ch: 'Registered accounts',
       color: 'var(--gd)',
       icon: <Users size={18} color="var(--gd)" />,
     },
     {
+      // Was counting `role === 'expert'`, which under-reports every seller who
+      // signed up as a buyer and opened a seller profile later — they keep
+      // role:'client' for life. `isExpert` is what the rest of the app uses.
       label: 'Active Experts',
-      val: liveStats?.experts ?? (adminData?.stats?.[2]?.val || '0'),
-      ch: 'Published profiles',
+      val: counts.liveExperts,
+      ch: counts.experts === counts.liveExperts
+        ? 'Publicly visible profiles'
+        : `${counts.experts - counts.liveExperts} hidden by admin`,
       color: 'var(--teal)',
       icon: <Brain size={18} color="var(--teal)" />,
     },
     {
       label: 'Total Bookings',
-      val: liveStats?.totalTxns ?? (adminData?.stats?.[3]?.val || '0'),
+      val: counts.bookings,
       ch: 'Session bookings',
       color: 'var(--gb)',
       icon: <CreditCard size={18} color="var(--gb)" />,
     },
   ];
 
-  const recentTxns = liveTxns.length > 0 ? liveTxns : (adminData?.recentTransactions || []);
-  const bars = adminData?.chartBars || [];
-  const months = ['Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb'];
+  // Key Metrics / Platform Health used to read `adminData`, which is always
+  // `{}` — both panels rendered as empty boxes. These are computed from the
+  // ledger and the user collection instead.
+  const keyMetrics = [
+    { label: 'Sales this month', value: counts.salesThisMonth },
+    { label: 'Avg sale value', value: formatGrouped(money.avgSale) },
+    { label: 'Platform take rate', value: `${takeRate.toFixed(1)}%` },
+    { label: 'MRR', value: formatGrouped(money.mrr) },
+  ];
+
+  const platformHealth = [
+    { label: 'Selling experts', value: counts.sellingExperts, trend: `of ${counts.experts}` },
+    { label: 'Sales (30 days)', value: counts.sales30d, trend: '' },
+    { label: 'Pending payouts', value: formatGrouped(money.pendingPayouts), trend: '' },
+    { label: 'Loss-making sales', value: counts.lossMaking, trend: counts.lossMaking > 0 ? 'review' : 'none' },
+  ];
+
+  const recentTxns = recentTransactions;
+  const bars = chart.chartBars;
+  // Real trailing-12-month labels ending on the current month. The old array
+  // was a fixed Mar→Feb list that never matched the data underneath it.
+  const months = chart.months.map((m) => m.label);
 
   return (
     <div>
@@ -120,7 +93,7 @@ export function Overview({ user, adminData, notify }) {
         <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>Real-time platform metrics and insights</p>
       </div>
 
-      {/* Platform Revenue — real financial position, live from platformStats/earnings */}
+      {/* Platform Revenue — summed live from the commission ledger */}
       <div style={{ marginBottom: '28px' }}>
         <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)', marginBottom: '4px' }}>Platform Revenue</div>
         <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginBottom: '16px' }}>Live from the commission ledger — this is mindGigs' actual financial position.</div>
@@ -157,15 +130,28 @@ export function Overview({ user, adminData, notify }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
             <div>
               <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Revenue Over Time</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: '2px' }}>Last 12 months</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: '2px' }}>
+                Last 12 months · {chart.primaryCurrency}
+                {chart.otherCurrencies.length > 0 && (
+                  // Bars need one number each, and amounts in different
+                  // currencies are never summed — so the chart plots the
+                  // biggest currency and names the ones it leaves out.
+                  <span> · excludes {chart.otherCurrencies.join(', ')}</span>
+                )}
+              </div>
             </div>
             <span style={{ fontSize: '1.2rem', fontFamily: 'var(--fu)', fontWeight: 800, color: 'var(--teal)' }}>
-              {platformStats ? formatGrouped(buckets.map(b => ({ currency: b.currency, total: b.revenue })), { decimals: 0 }) : adminData?.stats?.[1]?.val}
+              {formatGrouped(money.revenue, { decimals: 0 })}
             </span>
           </div>
           <div className="chart-bars" style={{ height: '140px' }}>
             {bars.map((h, i) => (
-              <div key={i} className={`cbar ${h === 100 ? 'cbar-high' : 'cbar-main'}`} style={{ height: `${h}%` }} title={`${months[i]}: ${h}%`} />
+              <div
+                key={chart.months[i].key}
+                className={`cbar ${h === 100 ? 'cbar-high' : 'cbar-main'}`}
+                style={{ height: `${h}%` }}
+                title={`${months[i]} ${chart.months[i].year}: ${formatGrouped(chart.months[i].revenue, { decimals: 0 })} · ${chart.months[i].count} sale${chart.months[i].count === 1 ? '' : 's'}`}
+              />
             ))}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '8px' }}>
@@ -178,7 +164,7 @@ export function Overview({ user, adminData, notify }) {
         <div className="stat-card">
           <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)', marginBottom: '16px' }}>Key Metrics</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {adminData?.keyMetrics?.map((m, i) => (
+            {keyMetrics.map((m, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: 'rgba(26,184,160,0.04)', borderRadius: '8px', border: '1px solid rgba(26,184,160,0.08)' }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--mu)', fontFamily: 'var(--fu)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{m.label}</div>
                 <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.05rem', color: 'var(--gd)' }}>{m.value}</div>
@@ -187,7 +173,7 @@ export function Overview({ user, adminData, notify }) {
           </div>
           <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
             <div style={{ fontSize: '0.72rem', fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--mu)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: '10px' }}>Platform Health</div>
-            {adminData?.platformMetrics?.map((m, i) => (
+            {platformHealth.map((m, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: '8px' }}>
                 <span style={{ color: 'var(--mu)' }}>{m.label}</span>
                 <span style={{ fontWeight: 600, color: 'var(--gd)' }}>{m.value} <span style={{ color: 'var(--teal)', fontWeight: 500, fontSize: '0.75rem' }}>{m.trend}</span></span>
@@ -201,7 +187,10 @@ export function Overview({ user, adminData, notify }) {
       <div className="table-wrap">
         <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Recent Transactions</div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>Last 5</span>
+          {/* Sourced from the commission ledger, not `bookings` — a booking doc
+              only exists for session sales, so book, product and subscription
+              purchases never showed up in this table at all. */}
+          <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>Last 5 · all sale types</span>
         </div>
         <table className="table">
           <thead>
@@ -216,7 +205,7 @@ export function Overview({ user, adminData, notify }) {
                 <td style={{ fontWeight: 500 }}>{txn.user}</td>
                 <td>{txn.type}</td>
                 <td style={{ color: 'var(--mu)' }}>{txn.date}</td>
-                <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{txn.amount}</td>
+                <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{formatCents(txn.amountCents, txn.currency)}</td>
                 <td>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: txn.status === 'completed' ? 'rgba(26,184,160,0.08)' : 'rgba(255,155,81,0.08)', color: txn.status === 'completed' ? 'var(--teal)' : 'var(--gb)' }}>
                     {txn.status === 'completed' ? <CheckCircle size={10} /> : <Clock size={10} />} {txn.status}
