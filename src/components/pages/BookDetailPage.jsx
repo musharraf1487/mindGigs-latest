@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, BookOpen, Share2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
-import { formatOfferPrice } from '../../utils/price';
+import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
 import { slugify } from '../../utils/slug';
 import { getBookPurchaseFlags, getBookCustomLabel } from '../../utils/book';
@@ -43,11 +43,6 @@ export function BookDetailPage({ nav, notify, expert, book }) {
   const [pendingBuy, setPendingBuy] = useState(false);
 
   if (!book) return null;
-
-  const parsePriceCents = (priceStr) => {
-    const num = parseFloat(String(priceStr ?? '').replace(/[^0-9.]/g, ''));
-    return isNaN(num) ? 0 : Math.round(num * 100);
-  };
 
   const goToSignup = () => nav('signup', { role: 'client', expertId: expert?.id || expert?.uid });
 

@@ -22,7 +22,7 @@ import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct
 import { validateCoupon, couponDiscountCents, couponRejectionMessage } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
 import { safeExternalUrl } from '../../utils/externalUrl';
-import { formatOfferPrice } from '../../utils/price';
+import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
 import { ApproxPrice } from '../common/ApproxPrice';
 import { renderFormattedText } from '../../utils/richText';
@@ -415,11 +415,6 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
     );
     return () => unsub();
   }, [expertProp?.id, expertProp?.uid]);
-
-  const parsePriceCents = (priceStr) => {
-    const num = parseFloat(String(priceStr ?? '').replace(/[^0-9.]/g, ''));
-    return isNaN(num) ? 0 : Math.round(num * 100);
-  };
 
   const goToSignup = () => nav('signup', { role: 'client', expertId: expert?.id || expert?.uid });
 

@@ -17,6 +17,22 @@ const LEADING_SYMBOL = new RegExp(
 // `currency` is the EXPERT's currency (a code like 'GBP', or any object with a
 // `.currency` field — a user doc or an offer works). Omitting it renders USD,
 // which is what every price stored before multi-currency existed is worth.
+// Pulls the chargeable amount, in minor units, out of a stored offer price.
+// Offer prices are free text ("25000", "$199", "199/mo", "Contact for pricing"),
+// so anything without digits comes back as 0 — callers decide whether that
+// means "free" or "unpriced" (see isExplicitlyFree in PublicProfile).
+//
+// Lives here rather than inside a component because BOTH the profile page and
+// the shared OrderSummaryModal need it. It was previously declared inside
+// PublicProfile's function body while OrderSummaryModal — a separate top-level
+// component in the same file — also called it, which is not in scope: the modal
+// threw `parsePriceCents is not defined` on render and took every Buy Now,
+// Subscribe and book-detail purchase down with it.
+export function parsePriceCents(priceStr) {
+  const num = parseFloat(String(priceStr ?? '').replace(/[^0-9.]/g, ''));
+  return isNaN(num) ? 0 : Math.round(num * 100);
+}
+
 export function formatOfferPrice(price, currency) {
   if (price === null || price === undefined || price === '') return '';
   const cur = currencyOf(currency);
