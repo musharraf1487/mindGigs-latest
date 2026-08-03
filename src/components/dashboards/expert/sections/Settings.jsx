@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
-import { db, auth, storage } from '../../../../config/firebase';
+import { db, auth } from '../../../../config/firebase';
+import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, deleteUser } from 'firebase/auth';
 import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, Camera, CalendarClock, CheckCircle2, Download } from 'lucide-react';

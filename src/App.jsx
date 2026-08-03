@@ -1,17 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Notifications } from './components/common/Notifications';
 import { ImpersonationBanner } from './components/common/ImpersonationBanner';
-import { LandingPage } from './components/pages/LandingPage';
-import { LoginPage } from './components/pages/LoginPage';
-import { SignupPage } from './components/pages/SignupPage';
-import { OnboardingPage } from './components/pages/OnboardingPage';
 import { PublicProfile } from './components/pages/PublicProfile';
-import { BookingFlow } from './components/pages/BookingFlow';
 import { BookDetailPage } from './components/pages/BookDetailPage';
 import { ExpertsDirectory } from './components/pages/ExpertsDirectory';
-import { LandingBoard } from './components/pages/LandingBoard';
-import { Dashboard } from './components/dashboards/Dashboard';
-import { AdminDashboard } from './components/dashboards/admin/AdminDashboard';
+import { LoginPage } from './components/pages/LoginPage';
+import { SignupPage } from './components/pages/SignupPage';
 import { useAuth } from './context/AuthContext';
 import { db } from './config/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -75,6 +69,60 @@ function getDirectoryRouteFromLocation() {
 function directoryPath(category) {
   const slug = category ? categorySlug(categoryFromSlug(categorySlug(category)) || '') : '';
   return slug ? `/experts/${slug}` : '/experts';
+}
+
+// ─── Route-level code splitting ───────────────────────────────────────────────
+//
+// The whole app used to ship as one 1.44 MB chunk, so a visitor landing on an
+// expert profile downloaded and executed the admin dashboard, the onboarding
+// wizard, Swiper and Framer Motion before the profile could paint. Googlebot
+// pays that cost too, on a render budget it does not have to extend for us.
+//
+// What stays EAGER is what a cold visitor from search can land on:
+// PublicProfile, BookDetailPage, ExpertsDirectory — the three page types that
+// make up every indexable URL — plus the auth forms, which are small and are
+// the most common destination from a public page.
+//
+// What goes LAZY is everything reachable only after a click:
+//
+//   LandingBoard     the homepage, and the only user of Swiper (93 KB)
+//   LandingPage      "join as an expert"; with LandingBoard, the only users
+//                    of Framer Motion (121 KB between them)
+//   Dashboard        every expert/client section, and the only user of
+//                    qrcode (22 KB)
+//   AdminDashboard   admin-only, never a search entry point
+//   OnboardingPage   post-signup only
+//   BookingFlow      reached from a profile, never cold
+//
+// LandingBoard being lazy is the one real trade-off: it IS the homepage, so it
+// costs one extra round trip there. Taken because profile and book pages are
+// 71 of the 91 indexable URLs and the homepage already ranks on brand terms —
+// and because the entry chunk it leaves behind parses far faster, which claws
+// most of that round trip back.
+const LandingBoard = lazy(() => import('./components/pages/LandingBoard').then(m => ({ default: m.LandingBoard })));
+const LandingPage = lazy(() => import('./components/pages/LandingPage').then(m => ({ default: m.LandingPage })));
+const OnboardingPage = lazy(() => import('./components/pages/OnboardingPage').then(m => ({ default: m.OnboardingPage })));
+const BookingFlow = lazy(() => import('./components/pages/BookingFlow').then(m => ({ default: m.BookingFlow })));
+const Dashboard = lazy(() => import('./components/dashboards/Dashboard').then(m => ({ default: m.Dashboard })));
+const AdminDashboard = lazy(() => import('./components/dashboards/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+
+// Shown while a lazy chunk is in flight. Deliberately the same mark and
+// background as the 'resolving-handle' state below, so a cold load that passes
+// through both shows one continuous screen rather than two different ones.
+function RouteFallback() {
+  return (
+    <div style={{
+      minHeight: '100vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: 'var(--cr)',
+    }}>
+      <span style={{ fontFamily: 'var(--fb)', fontWeight: 700, fontSize: '1.1rem', color: '#0F172A' }}>
+        mind<span style={{ color: 'var(--teal)' }}>G</span>igs
+      </span>
+    </div>
+  );
 }
 
 // Browser-tab titles for the routes that carry no address of their own. They
@@ -555,37 +603,26 @@ export default function App() {
     <>
       <Notifications notifs={notifs} />
       <ImpersonationBanner notify={notify} />
-      {page === 'resolving-handle' && (
-        <div style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--cr)',
-        }}>
-          <span style={{
-            fontFamily: 'var(--fb)',
-            fontWeight: 700,
-            fontSize: '1.1rem',
-            color: '#0F172A',
-          }}>
-            mind<span style={{ color: 'var(--teal)' }}>G</span>igs
-          </span>
-        </div>
-      )}
-      {page === 'home' && <LandingPage nav={nav} onLogin={goToLogin} />}
-      {page === 'landingboard' && <LandingBoard nav={nav} onLogin={goToLogin} experts={experts} />}
-      {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
-      {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
-      {page === 'onboarding' && <OnboardingPage nav={nav} notify={notify} becomingExpert={becomingExpert} addExpert={e => setExperts(prev => [...prev, e])} />}
-      {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} onCategoryChange={onCategoryChange} />}
-      {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} />}
-      {page === 'booking' && <BookingFlow nav={nav} notify={notify} expert={resolvedExpert} session={activeSession} />}
-      {page === 'book-detail' && <BookDetailPage nav={nav} notify={notify} expert={resolvedExpert} book={activeBook} />}
-      {page === 'dashboard' && userData && userData.role !== 'admin' && (
-        <Dashboard user={userData} nav={nav} logout={logout} notify={notify} initialSection={dashboardSection} />
-      )}
-      {page === 'admin-dashboard' && userData?.role === 'admin' && <AdminDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
+      {page === 'resolving-handle' && <RouteFallback />}
+      {/* One boundary around every route rather than one per lazy route: the
+          fallback is a full-screen splash, so nesting them would only add ways
+          for two to render at once. The eager routes never suspend and pass
+          straight through. */}
+      <Suspense fallback={<RouteFallback />}>
+        {page === 'home' && <LandingPage nav={nav} onLogin={goToLogin} />}
+        {page === 'landingboard' && <LandingBoard nav={nav} onLogin={goToLogin} experts={experts} />}
+        {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
+        {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
+        {page === 'onboarding' && <OnboardingPage nav={nav} notify={notify} becomingExpert={becomingExpert} addExpert={e => setExperts(prev => [...prev, e])} />}
+        {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} onCategoryChange={onCategoryChange} />}
+        {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} />}
+        {page === 'booking' && <BookingFlow nav={nav} notify={notify} expert={resolvedExpert} session={activeSession} />}
+        {page === 'book-detail' && <BookDetailPage nav={nav} notify={notify} expert={resolvedExpert} book={activeBook} />}
+        {page === 'dashboard' && userData && userData.role !== 'admin' && (
+          <Dashboard user={userData} nav={nav} logout={logout} notify={notify} initialSection={dashboardSection} />
+        )}
+        {page === 'admin-dashboard' && userData?.role === 'admin' && <AdminDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
+      </Suspense>
     </>
   );
 }

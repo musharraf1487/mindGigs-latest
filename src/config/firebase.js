@@ -2,7 +2,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyDdzGx1e4JRX8kEYLpTV_ulY4mM3R1G2aQ",
@@ -15,9 +14,13 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase
-const app = initializeApp(firebaseConfig);
+// Exported so config/storage.js can attach to this exact app instance.
+export const app = initializeApp(firebaseConfig);
 
 // Initialize Firebase services
+//
+// Storage is NOT here on purpose — see config/storage.js. It is only used by
+// the expert dashboard and the onboarding wizard, both lazily loaded, and
+// initialising it here dragged ~33 KB of SDK onto every public page.
 export const auth = getAuth(app);
 export const db = getFirestore(app);
-export const storage = getStorage(app);

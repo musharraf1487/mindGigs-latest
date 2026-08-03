@@ -3,7 +3,8 @@ import { Trash2, Users, Check, RefreshCw, AlertTriangle, X, ExternalLink } from 
 import { usePlatformConfig } from '../../../../context/PlatformConfigContext';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
-import { db, storage } from '../../../../config/firebase';
+import { db } from '../../../../config/firebase';
+import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { getExpertBookings } from '../../../../services/bookingService';
 import { ReorderArrows } from '../../../common/ReorderArrows';

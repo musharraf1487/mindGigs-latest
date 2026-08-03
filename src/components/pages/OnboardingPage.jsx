@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { db, storage } from '../../config/firebase';
+import { db } from '../../config/firebase';
+import { storage } from '../../config/storage';
 import { doc, updateDoc } from 'firebase/firestore';
 import { CURRENCY_OPTIONS, DEFAULT_CURRENCY } from '../../utils/currency';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';

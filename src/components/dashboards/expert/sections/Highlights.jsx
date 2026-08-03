@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Trash2, Award, X } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
-import { db, storage } from '../../../../config/firebase';
+import { db } from '../../../../config/firebase';
+import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 
