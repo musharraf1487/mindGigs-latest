@@ -289,6 +289,31 @@ export function defaultMeta() {
 }
 
 /**
+ * A vanity URL that hasn't resolved yet.
+ *
+ * The app opens on `resolving-handle` and can't name the expert until the
+ * Firestore snapshot lands. Earlier this left index.html's static tags in
+ * place for the whole wait, which meant the canonical — and the page's whole
+ * identity — depended on a network round-trip completing inside a crawler's
+ * render budget. A renderer that sampled early saw the generic title AND no
+ * canonical, i.e. exactly the near-duplicate state this module exists to fix.
+ *
+ * The canonical needs no network at all: it IS the URL being visited. So it is
+ * written immediately and the title is refined a tick later. Worst case a
+ * crawler samples the generic title but still attributes it to the right URL,
+ * which is recoverable on the next crawl; a missing or wrong canonical is not.
+ *
+ * Deliberately not noindex — this is a real page mid-load, not a route without
+ * an address.
+ */
+export function resolvingMeta(handle, bookSlug) {
+  const canonical = bookSlug
+    ? siteUrl(normalizeText(handle).toLowerCase(), normalizeText(bookSlug).toLowerCase())
+    : siteUrl(normalizeText(handle).toLowerCase());
+  return { ...DEFAULT_META, canonical };
+}
+
+/**
  * Any route that has no address of its own — the marketing page, the auth
  * forms, the booking flow, the dashboards.
  *

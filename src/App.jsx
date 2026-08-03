@@ -20,7 +20,7 @@ import { categorySlug, categoryFromSlug } from './data/categories';
 import { captureReferralFromUrl } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { slugify } from './utils/slug';
-import { applySeo, expertMeta, bookMeta, directoryMeta, defaultMeta, noindexMeta } from './utils/seo';
+import { applySeo, expertMeta, bookMeta, directoryMeta, defaultMeta, noindexMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
 import './styles/utilities.css';
@@ -519,11 +519,14 @@ export default function App() {
   // 50 of the 51 URLs in sitemap.xml — were competing as near-duplicates. See
   // src/utils/seo.js.
   useEffect(() => {
-    // 'resolving-handle' is a loading state, not a page: the expert list hasn't
-    // arrived, so there is nothing to describe yet. Leaving index.html's tags
-    // in place for that moment is better than writing a generic title and then
-    // correcting it a tick later — a crawler can sample either.
-    if (page === 'resolving-handle') return;
+    // 'resolving-handle' is a loading state: the expert list hasn't arrived, so
+    // the name isn't known yet. The URL is, though — write the canonical now
+    // rather than waiting on Firestore, so a crawler that samples the page
+    // mid-load still attributes it to the right address. See resolvingMeta.
+    if (page === 'resolving-handle') {
+      if (pendingPath) applySeo(resolvingMeta(pendingPath.handle, pendingPath.bookSlug));
+      return;
+    }
 
     // Guarded on `page` on purpose. resolvedExpert falls back to experts[0]
     // when nothing is selected, so reading it outside these two branches would
@@ -546,7 +549,7 @@ export default function App() {
       meta = noindexMeta(SEO_PAGE_LABELS[page] || 'mindGigs');
     }
     applySeo(meta);
-  }, [page, resolvedExpert, activeBook, activeCategory, experts]);
+  }, [page, resolvedExpert, activeBook, activeCategory, experts, pendingPath]);
 
   return (
     <>
