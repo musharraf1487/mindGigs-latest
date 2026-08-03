@@ -5,16 +5,20 @@
  *
  * This has to be generated rather than hand-written because the crawlable URL
  * surface IS the expert list. Look at nav() in src/App.jsx: it only ever writes
- * a real address-bar path for two pages —
+ * a real address-bar path for four pages —
  *
  *   /{handle}              public-profile
  *   /{handle}/{book-slug}  book-detail
+ *   /experts               the directory
+ *   /experts/{category}    the directory, filtered
  *
- * — and leaves the URL untouched for everything else. The experts directory,
- * login, signup and the dashboards have no distinct URL at all; they render at
- * whatever path the visitor happened to be on. So apart from the homepage,
- * every indexable page on the site is an expert's vanity URL or one of their
- * book pages, and there is no static list of those.
+ * — and leaves the URL untouched for everything else. Login, signup and the
+ * dashboards have no distinct URL at all; they render at whatever path the
+ * visitor happened to be on, and src/utils/seo.js marks them noindex.
+ *
+ * The category pages come from the taxonomy in src/data/categories.js, but
+ * which of them are LISTED depends on the roster, so they belong here with the
+ * rest of the live data rather than in a static file.
  *
  * Mirrors the public query in src/App.jsx exactly: isExpert === true, minus
  * anyone the admin has toggled off with profileActive === false. An expert with
@@ -38,6 +42,7 @@ import { dirname, join } from 'path';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { slugify } from '../src/utils/slug.js';
+import { EXPERT_CATEGORIES, normalizeCategory, categorySlug } from '../src/data/categories.js';
 
 const require = createRequire(import.meta.url);
 const serviceAccount = require('./serviceAccountKey.json');
@@ -77,6 +82,7 @@ async function main() {
 
   let experts = 0;
   let books = 0;
+  let categories = 0;
   let skippedInactive = 0;
   let skippedNoHandle = 0;
 
@@ -85,6 +91,28 @@ async function main() {
   const docs = snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => String(a.handle || '').localeCompare(String(b.handle || '')));
+
+  // The directory index, plus one page per category that actually has experts
+  // behind it. Only categories in use are listed, matching the pills the
+  // directory renders — submitting /experts/{slug} for an empty category asks
+  // Google to index a page that shows nothing and reads as thin content.
+  //
+  // Collected from the same normalizeCategory() the directory filters on, so a
+  // legacy value like "Designers" counts toward the page that replaced it
+  // rather than generating a URL of its own.
+  const inUse = new Set();
+  for (const e of docs) {
+    if (e.profileActive === false || !e.handle) continue;
+    const c = normalizeCategory(e.category);
+    if (c) inUse.add(c);
+  }
+
+  entries.push(urlEntry({ loc: `${ORIGIN}/experts`, changefreq: 'daily', priority: '0.9', lastmod: today }));
+  for (const c of EXPERT_CATEGORIES) {
+    if (!inUse.has(c)) continue;
+    entries.push(urlEntry({ loc: `${ORIGIN}/experts/${categorySlug(c)}`, changefreq: 'weekly', priority: '0.7' }));
+    categories++;
+  }
 
   for (const e of docs) {
     if (e.profileActive === false) { skippedInactive++; continue; }
@@ -112,7 +140,7 @@ async function main() {
     '',
   ].join('\n');
 
-  console.log(`experts: ${experts}  books: ${books}  urls: ${entries.length}`);
+  console.log(`experts: ${experts}  books: ${books}  categories: ${categories}  urls: ${entries.length}`);
   if (skippedInactive) console.log(`skipped (profileActive false): ${skippedInactive}`);
   if (skippedNoHandle) console.log(`skipped (no handle claimed): ${skippedNoHandle}`);
 

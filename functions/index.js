@@ -2580,6 +2580,34 @@ const OG_RESERVED_HANDLES = new Set([
   'help', 'support', 'terms', 'privacy', 'pricing', 'blog', 'ref',
 ]);
 
+// KEEP IN SYNC with EXPERT_CATEGORIES in src/data/categories.js.
+//
+// Duplicated for the same reason every other list in this file is: functions/
+// cannot import from src/. Only the NAMES are mirrored — the slug comes from
+// running ogSlugify over them, which is the same transform categorySlug() uses,
+// so the two can't drift on the URL shape even if this list falls behind on
+// membership. A category missing from here degrades to the default card.
+const OG_EXPERT_CATEGORIES = [
+  'AI & Data', 'Software Development', 'Cybersecurity', 'Product & UX',
+  'Business & Strategy', 'Marketing & Growth', 'Sales', 'Finance & Investing',
+  'Operations & Supply Chain', 'International Trade', 'Real Estate',
+  'Legal & Compliance', 'HR & Recruiting', 'Career Development',
+  'Coaching & Leadership', 'Personal Development', 'Mental Health & Wellbeing',
+  'Spirituality & Faith', 'Health & Medicine', 'Fitness & Nutrition',
+  'Design & Branding', 'Writing & Publishing', 'Content & Social Media',
+  'Music & Audio', 'Film & Photography', 'Fashion & Beauty',
+  'Education & Academia', 'Engineering', 'Science & Environment', 'Languages',
+  'Food & Hospitality', 'Travel & Lifestyle', 'Sports & Performance',
+  'Gaming & Esports',
+];
+
+/** Slug -> canonical category name, or null. Mirrors categoryFromSlug(). */
+function ogCategoryFromSlug(slug) {
+  const target = ogSlugify(slug);
+  if (!target) return null;
+  return OG_EXPERT_CATEGORIES.find((c) => ogSlugify(c) === target) || null;
+}
+
 /** Same transform as src/utils/slug.js — book URLs are derived from the title. */
 function ogSlugify(text) {
   return String(text || '')
@@ -2650,12 +2678,27 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
     type: 'website',
   };
 
+  // KEEP IN SYNC with directoryMeta() in src/utils/seo.js — the rendered page
+  // and this card must describe the directory the same way.
+  const applyDirectory = (categoryName) => {
+    og.title = categoryName ? `${categoryName} Experts — mindGigs` : 'Browse Verified Experts — mindGigs';
+    og.description = categoryName
+      ? `Book a 1-on-1 video session with a verified ${categoryName} expert on mindGigs. Compare profiles, sessions and pricing, then book in minutes.`
+      : 'Find and book 1-on-1 video sessions with verified experts in business, tech, finance, law, health, creative and coaching on mindGigs.';
+    og.url = categoryName ? `${clientUrl}/experts/${ogSlugify(categoryName)}` : `${clientUrl}/experts`;
+    og.type = 'website';
+  };
+
   const applyExpert = (expert, handle) => {
     const name = expert.name || handle;
     og.title = `${name} — mindGigs`;
+    // ogPlainText and the 160 cap match expertMeta() in src/utils/seo.js. The
+    // bio previously went out raw at 200 chars, so a bio written with the app's
+    // **bold** syntax shared with the asterisks still in it, and the card read
+    // differently from the page.
     og.description = expert.headline
       ? `${expert.headline} — Book a 1-on-1 session on mindGigs`
-      : ogTruncate(expert.bio) || `Book a 1-on-1 session with ${name} on mindGigs`;
+      : ogTruncate(ogPlainText(expert.bio), 160) || `Book a 1-on-1 session with ${name} on mindGigs`;
     const image = ogRealImage(expert.image);
     if (image) og.image = image;
     // Always the canonical vanity URL, whatever shape the crawler asked for —
@@ -2687,32 +2730,51 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
     });
 
   try {
-    // Normalise the four supported shapes down to { handle, bookSlug }:
-    //   /handle                        /experts/handle
-    //   /handle/book-slug              /experts/handle/books/book-slug
-    let handle = null;
-    let bookSlug = null;
+    // The directory's own pages, which are NOT expert profiles:
+    //   /experts                 the index
+    //   /experts/{category-slug} one category
+    //
+    // Checked before the handle shapes below, because /experts/{slug} is
+    // ambiguous — it was the only /experts/x shape this function knew, and it
+    // read every one of them as a handle. A category slug therefore fell
+    // through to ogLookupExpert, found nothing, and shared as the generic card.
+    // A slug that matches no category still falls through, so the older
+    // /experts/{handle} links keep working.
+    const directoryCategory = segments[0] === 'experts' && segments.length === 2
+      ? ogCategoryFromSlug(segments[1])
+      : null;
+    const isDirectoryIndex = segments.length === 1 && segments[0] === 'experts';
 
-    if (segments.length === 1) {
-      handle = segments[0].toLowerCase();
-    } else if (segments.length === 2 && segments[0] === 'experts') {
-      handle = segments[1].toLowerCase();
-    } else if (segments.length === 2) {
-      handle = segments[0].toLowerCase();
-      bookSlug = segments[1].toLowerCase();
-    } else if (segments.length === 4 && segments[0] === 'experts' && segments[2] === 'books') {
-      handle = segments[1].toLowerCase();
-      bookSlug = segments[3].toLowerCase();
-    }
+    if (isDirectoryIndex || directoryCategory) {
+      applyDirectory(directoryCategory);
+    } else {
+      // Normalise the four supported shapes down to { handle, bookSlug }:
+      //   /handle                        /experts/handle
+      //   /handle/book-slug              /experts/handle/books/book-slug
+      let handle = null;
+      let bookSlug = null;
 
-    if (handle) {
-      const expert = await ogLookupExpert(handle);
-      if (expert) {
-        applyExpert(expert, handle);
-        if (bookSlug) {
-          const book = findBook(expert, bookSlug);
-          // No such book — the expert's own card is still the right preview.
-          if (book) applyBook(book, expert, handle, bookSlug);
+      if (segments.length === 1) {
+        handle = segments[0].toLowerCase();
+      } else if (segments.length === 2 && segments[0] === 'experts') {
+        handle = segments[1].toLowerCase();
+      } else if (segments.length === 2) {
+        handle = segments[0].toLowerCase();
+        bookSlug = segments[1].toLowerCase();
+      } else if (segments.length === 4 && segments[0] === 'experts' && segments[2] === 'books') {
+        handle = segments[1].toLowerCase();
+        bookSlug = segments[3].toLowerCase();
+      }
+
+      if (handle) {
+        const expert = await ogLookupExpert(handle);
+        if (expert) {
+          applyExpert(expert, handle);
+          if (bookSlug) {
+            const book = findBook(expert, bookSlug);
+            // No such book — the expert's own card is still the right preview.
+            if (book) applyBook(book, expert, handle, bookSlug);
+          }
         }
       }
     }

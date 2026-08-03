@@ -223,21 +223,31 @@ function ExpertGridCard({ expert, nav }) {
 }
 
 /* ─── Main Export ─── */
-export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
+export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCategoryChange }) {
     const { currentUser, userData } = useAuth();
     const isLoggedIn = !!currentUser && !!userData?.role;
     const [search, setSearch] = useState('');
     const [activeCategory, setActiveCategory] = useState('All');
     const gridRef = useRef(null);
 
-    // Sync with external category selection (e.g. from LandingBoard). Run it
-    // through normalizeCategory so an old link carrying "Designers" or "Coaches"
-    // still lands on the pill that replaced it.
+    // Sync with external category selection (e.g. from LandingBoard, or the
+    // category in a /experts/{slug} URL). Run it through normalizeCategory so
+    // an old link carrying "Designers" or "Coaches" still lands on the pill
+    // that replaced it.
+    //
+    // Falls back to 'All' when selectedCategory is null rather than ignoring
+    // it: /experts has to be able to clear a filter that /experts/{slug} set,
+    // otherwise going back to the unfiltered URL leaves the old pill active.
     React.useEffect(() => {
-        if (selectedCategory) {
-            setActiveCategory(normalizeCategory(selectedCategory) || 'All');
-        }
+        setActiveCategory(normalizeCategory(selectedCategory) || 'All');
     }, [selectedCategory]);
+
+    // Selecting a pill updates local state and, through App, the address bar.
+    // 'All' maps to null — the unfiltered /experts URL.
+    const selectCategory = (cat) => {
+        setActiveCategory(cat);
+        if (onCategoryChange) onCategoryChange(cat === 'All' ? null : cat);
+    };
 
     // One list for everyone — App.jsx no longer splits experts by onboarding
     // state, so there's no "still setting up" sub-list to append here.
@@ -253,6 +263,9 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
         );
         return ['All', ...EXPERT_CATEGORIES.filter((c) => inUse.has(c))];
     }, [allListable]);
+
+    // 'All' is the pill label for "no filter", so it isn't a category heading.
+    const isFiltered = activeCategory !== 'All' && !!activeCategory;
 
     const filtered = useMemo(() => {
         return allListable.filter((e) => {
@@ -364,7 +377,15 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
                     lineHeight: 1.08,
                     margin: '0 0 18px',
                 }}>
-                    Explore <span style={{ color: '#19b5a6' }}>Experts</span>
+                    {/* The h1 names the filtered category so /experts/{slug}
+                        isn't 34 pages sharing one heading — that near-duplicate
+                        shape is exactly what kept the profile pages from
+                        ranking before they had per-page titles. */}
+                    {isFiltered ? (
+                        <>{activeCategory} <span style={{ color: '#19b5a6' }}>Experts</span></>
+                    ) : (
+                        <>Explore <span style={{ color: '#19b5a6' }}>Experts</span></>
+                    )}
                 </h1>
 
                 <p style={{
@@ -375,7 +396,9 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
                     lineHeight: 1.65,
                     fontFamily: 'var(--fb)',
                 }}>
-                    Book 1:1 sessions, join communities, and learn from the<br />best Experts
+                    {isFiltered
+                        ? `Book a 1:1 video session with a verified ${activeCategory} expert. Compare profiles, sessions and pricing, then book in minutes.`
+                        : <>Book 1:1 sessions, join communities, and learn from the<br />best Experts</>}
                 </p>
 
                 {/* CTA Button */}
@@ -504,7 +527,7 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory }) {
                                 return (
                                     <button
                                         key={cat}
-                                        onClick={() => setActiveCategory(cat)}
+                                        onClick={() => selectCategory(cat)}
                                         style={{
                                             padding: '9px 20px', borderRadius: '999px',
                                             background: isActive ? '#19b5a6' : 'white',

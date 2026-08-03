@@ -108,6 +108,41 @@ export function normalizeCategory(raw) {
 }
 
 /**
+ * URL slug for a category — "AI & Data" -> "ai-data".
+ *
+ * The directory lives at /experts/{slug}, so this is what turns the taxonomy
+ * into addressable pages. Deliberately the same transform as src/utils/slug.js
+ * rather than an import: this file is also loaded by scripts/generateSitemap.js
+ * under plain Node, and keeping it self-contained means the sitemap and the app
+ * can never disagree about what a category's URL is.
+ *
+ * Ampersands collapse with their surrounding spaces, so "Health & Medicine"
+ * gives "health-medicine" and not "health--medicine".
+ */
+export function categorySlug(name) {
+  return String(name || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Reverses categorySlug against the taxonomy. Returns the canonical category
+ * name, or null when the slug matches nothing.
+ *
+ * Null is what makes /experts/not-a-real-category fall back to the unfiltered
+ * directory instead of rendering an empty page for a filter nobody can see.
+ * Built fresh on each call rather than cached in a module-level Map — this runs
+ * once per navigation, and a stale map is a worse bug than the work it saves.
+ */
+export function categoryFromSlug(slug) {
+  const target = categorySlug(slug);
+  if (!target) return null;
+  return EXPERT_CATEGORIES.find((c) => categorySlug(c) === target) || null;
+}
+
+/**
  * Keywords per category. Deliberately specific: single generic words like
  * "ai", "it" or "app" used to be matched as substrings, which is why almost
  * every expert on the platform ended up tagged Tech — "ai" is inside "explain",

@@ -25,6 +25,27 @@
   RewriteRule ^(.*)$ https://us-central1-mindgigs-62f27.cloudfunctions.net/ogProxy?path=$1 [R=302,L]
 </IfModule>
 
+# ── Canonical host: apex → www ───────────────────────
+# mindgigs.com and www.mindgigs.com both answered 200 with no redirect between
+# them, so every page existed at two addresses and Google had to guess which to
+# rank — splitting the signals for a page between two URLs.
+#
+# www wins because sitemap.xml, robots.txt and the canonical tag in index.html
+# already declare it. R=301, not 302: this is a permanent decision and only a
+# permanent redirect passes ranking on to the target.
+#
+# Matched on the exact apex rather than `!^www\.` so that any other subdomain
+# (staging, mail, cpanel) is left completely alone.
+#
+# Placed BELOW the crawler rule above on purpose: a social crawler on the apex
+# is proxied straight to ogProxy in one hop instead of being bounced to www
+# first. Real visitors never match that rule and fall through to here.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP_HOST} ^mindgigs\.com$ [NC]
+  RewriteRule ^(.*)$ https://www.mindgigs.com/$1 [R=301,L,QSA]
+</IfModule>
+
 # ── Browser Caching ──────────────────────────────────
 <IfModule mod_expires.c>
   ExpiresActive On

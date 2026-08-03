@@ -142,7 +142,11 @@ export function BookDetailPage({ nav, notify, expert, book }) {
           </div>
 
           <div style={{ textAlign: 'center', marginBottom: 24 }}>
-            <div style={{ fontFamily: 'var(--fu)', fontSize: '1.6rem', fontWeight: 800, color: 'var(--gd)' }}>{book.title}</div>
+            {/* An <h1>, not a <div> — the book is this page's subject, and
+                /{handle}/{book-slug} is a shareable URL that lands here cold.
+                `margin: 0` cancels the UA stylesheet's heading margin so the
+                layout is unchanged. */}
+            <h1 style={{ margin: 0, fontFamily: 'var(--fu)', fontSize: '1.6rem', fontWeight: 800, color: 'var(--gd)' }}>{book.title}</h1>
             {book.author && <div style={{ fontSize: '.9rem', color: 'var(--mu)', marginTop: 4 }}>by {book.author}</div>}
             {book.format && (
               <span

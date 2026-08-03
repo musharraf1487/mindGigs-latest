@@ -16,9 +16,11 @@ import { useAuth } from './context/AuthContext';
 import { db } from './config/firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { RESERVED_HANDLES, normalizeHandle } from './services/handleService';
+import { categorySlug, categoryFromSlug } from './data/categories';
 import { captureReferralFromUrl } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { slugify } from './utils/slug';
+import { applySeo, expertMeta, bookMeta, directoryMeta, defaultMeta, noindexMeta } from './utils/seo';
 
 import './styles/globals.css';
 import './styles/utilities.css';
@@ -27,29 +29,86 @@ import './styles/components.css';
 import './styles/pages.css';
 import './styles/landing-sections.css';
 
+function pathSegments() {
+  return window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+}
+
 // A bare path like mindgigs.com/username is an expert's vanity URL, and
 // mindgigs.com/username/book-slug is a shareable link to one of their books.
 // Shared by the `page` and `pendingPath` initializers below so the initial
 // render can go straight to a loading state instead of flashing the landing
 // page while the expert list loads.
+//
+// Returns null for /experts and /experts/{category-slug}: those resolve
+// synchronously in getDirectoryRouteFromLocation() below and never need the
+// expert list, so they must not be held in the pending-path loading state.
 function getPendingPathFromLocation() {
-  const parts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+  const parts = pathSegments();
   if (parts.length === 0) return null;
+  if (parts[0].toLowerCase() === 'experts') return null;
   const handle = normalizeHandle(parts[0]);
   if (!handle || RESERVED_HANDLES.has(handle)) return null;
   return { handle, bookSlug: parts[1] ? parts[1].toLowerCase() : null };
 }
 
+// /experts and /experts/{category-slug} — the directory's own addresses.
+//
+// Unlike a vanity URL there is nothing to resolve: the category comes straight
+// off the path, and the directory renders whatever subset of the expert list
+// has arrived. So this returns a route the first render can use immediately
+// rather than routing through 'resolving-handle'.
+//
+// 'experts' is already in RESERVED_HANDLES (and in ogProxy's mirror of it), so
+// no expert can hold that handle and these paths can't shadow a real profile.
+//
+// An unrecognised slug yields category:null, which renders the unfiltered
+// directory. That's deliberate — a retired or mistyped category should show
+// every expert, not an empty grid filtered by something the pills don't offer.
+function getDirectoryRouteFromLocation() {
+  const parts = pathSegments();
+  if (parts.length === 0 || parts[0].toLowerCase() !== 'experts') return null;
+  return { category: parts[1] ? categoryFromSlug(parts[1]) : null };
+}
+
+// Address-bar path for a directory view. Kept next to the parser above so the
+// two stay reversible.
+function directoryPath(category) {
+  const slug = category ? categorySlug(categoryFromSlug(categorySlug(category)) || '') : '';
+  return slug ? `/experts/${slug}` : '/experts';
+}
+
+// Browser-tab titles for the routes that carry no address of their own. They
+// are all noindex (see noindexMeta), so these are for the tab strip and the
+// history menu, not for search results — a visitor with six tabs open should
+// still be able to tell which one is the booking flow.
+const SEO_PAGE_LABELS = {
+  home: 'Become an Expert',
+  login: 'Log In',
+  signup: 'Sign Up',
+  onboarding: 'Set Up Your Profile',
+  booking: 'Book a Session',
+  dashboard: 'Dashboard',
+  'admin-dashboard': 'Admin',
+};
+
 export default function App() {
   const { currentUser, userData, authLoading, logout: firebaseLogout, refreshUserData, impersonating } = useAuth();
-  const [page, setPage] = useState(() => window.history.state?.page || (getPendingPathFromLocation() ? 'resolving-handle' : 'landingboard'));
+  const [page, setPage] = useState(() => {
+    if (window.history.state?.page) return window.history.state.page;
+    if (getDirectoryRouteFromLocation()) return 'experts';
+    return getPendingPathFromLocation() ? 'resolving-handle' : 'landingboard';
+  });
   const [notifs, setNotifs] = useState([]);
   const [experts, setExperts] = useState([]);
   const [activeExpert, setActiveExpert] = useState(null);
   const [activeExpertId, setActiveExpertId] = useState(() => window.history.state?.expertId || null);
   const [activeSession, setActiveSession] = useState(null);
   const [activeBook, setActiveBook] = useState(null);
-  const [activeCategory, setActiveCategory] = useState(null);
+  // Seeded from /experts/{category-slug} so a cold load on a category URL opens
+  // filtered, rather than showing every expert for a beat and then narrowing.
+  const [activeCategory, setActiveCategory] = useState(
+    () => window.history.state?.category ?? getDirectoryRouteFromLocation()?.category ?? null,
+  );
   // null until the visitor picks Expert or Client on the signup role chooser —
   // an explicit "Join as an Expert"-style CTA sets it directly via nav().
   const [signupRole, setSignupRole] = useState(() => window.history.state?.signupRole ?? null);
@@ -396,18 +455,23 @@ export default function App() {
     if (ctx?.book !== undefined) setActiveBook(ctx.book);
     else if (p !== 'book-detail') setActiveBook(null);
 
-    // Give an expert's public profile a real, shareable address-bar path.
-    // Every other page keeps today's behavior (URL left untouched) to avoid
-    // disturbing existing back/forward navigation for the rest of the app.
-    // Navigating to/from a profile always resets the path (even with no
-    // resolvable handle) so the address bar never shows a stale expert's URL.
+    // Give an expert's public profile, a book page and the experts directory
+    // real, shareable address-bar paths. Every other page keeps today's
+    // behavior (URL left untouched) to avoid disturbing existing back/forward
+    // navigation for the rest of the app. Navigating to/from one of these
+    // always resets the path (even with no resolvable handle) so the address
+    // bar never shows a stale expert's URL.
     let urlPath = window.location.href;
     if (p === 'public-profile') {
       urlPath = resolvedForNav?.handle ? '/' + resolvedForNav.handle : '/';
     } else if (p === 'book-detail') {
       const bookSlug = ctx?.book?.title ? slugify(ctx.book.title) : '';
       urlPath = resolvedForNav?.handle && bookSlug ? `/${resolvedForNav.handle}/${bookSlug}` : '/';
-    } else if (page === 'public-profile' || page === 'book-detail') {
+    } else if (p === 'experts') {
+      // Reads ctx.category rather than the activeCategory state, which this
+      // same call is still in the middle of setting above.
+      urlPath = directoryPath(ctx?.category ?? activeCategory);
+    } else if (['public-profile', 'book-detail', 'experts'].includes(page)) {
       urlPath = '/';
     }
 
@@ -425,7 +489,64 @@ export default function App() {
     setPage(p);
   };
 
+  // A category pill clicked inside the directory. The filter is a refinement of
+  // the page rather than a new destination, so this replaces the history entry
+  // instead of pushing one — pushing would make the back button walk the
+  // visitor through every filter they tried before letting them leave.
+  //
+  // Also lifts the choice into App state, which is what re-runs the metadata
+  // effect below and moves the canonical to the new category URL.
+  const onCategoryChange = (category) => {
+    const normalized = categoryFromSlug(categorySlug(category)) || null;
+    setActiveCategory(normalized);
+    window.history.replaceState(
+      { ...window.history.state, page: 'experts', category: normalized },
+      '',
+      directoryPath(normalized),
+    );
+  };
+
   const resolvedExpert = activeExpert || experts.find(e => String(e.id) === String(activeExpertId)) || experts[0];
+
+  // Per-page <head> metadata. Centralised here rather than spread across the
+  // page components because this is where `page` and the resolved entity
+  // already live together — a component setting its own tags would have to be
+  // trusted to clear them on the way out, and the one that forgot would leave
+  // the previous page's title on screen.
+  //
+  // Without this every URL on the site shares the single title and description
+  // hardcoded in index.html, which is why the expert profiles and book pages —
+  // 50 of the 51 URLs in sitemap.xml — were competing as near-duplicates. See
+  // src/utils/seo.js.
+  useEffect(() => {
+    // 'resolving-handle' is a loading state, not a page: the expert list hasn't
+    // arrived, so there is nothing to describe yet. Leaving index.html's tags
+    // in place for that moment is better than writing a generic title and then
+    // correcting it a tick later — a crawler can sample either.
+    if (page === 'resolving-handle') return;
+
+    // Guarded on `page` on purpose. resolvedExpert falls back to experts[0]
+    // when nothing is selected, so reading it outside these two branches would
+    // describe the landing page as whichever expert happens to sort first.
+    let meta;
+    if (page === 'public-profile') {
+      meta = expertMeta(resolvedExpert);
+    } else if (page === 'book-detail') {
+      meta = bookMeta(activeBook, resolvedExpert, activeBook?.title ? slugify(activeBook.title) : '');
+    } else if (page === 'experts') {
+      // `experts` feeds the ItemList — the directory's structured data lists
+      // the profiles it links to, so it has to see the roster.
+      meta = directoryMeta(activeCategory, experts);
+    } else if (page === 'landingboard') {
+      // Also the fallback when a vanity URL matches no expert (see the pending
+      // path resolver above), so the canonical here deliberately points at the
+      // homepage rather than at the /handle that failed to resolve.
+      meta = defaultMeta();
+    } else {
+      meta = noindexMeta(SEO_PAGE_LABELS[page] || 'mindGigs');
+    }
+    applySeo(meta);
+  }, [page, resolvedExpert, activeBook, activeCategory, experts]);
 
   return (
     <>
@@ -454,7 +575,7 @@ export default function App() {
       {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
       {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
       {page === 'onboarding' && <OnboardingPage nav={nav} notify={notify} becomingExpert={becomingExpert} addExpert={e => setExperts(prev => [...prev, e])} />}
-      {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} />}
+      {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} onCategoryChange={onCategoryChange} />}
       {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} />}
       {page === 'booking' && <BookingFlow nav={nav} notify={notify} expert={resolvedExpert} session={activeSession} />}
       {page === 'book-detail' && <BookDetailPage nav={nav} notify={notify} expert={resolvedExpert} book={activeBook} />}

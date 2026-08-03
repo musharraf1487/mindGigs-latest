@@ -40,3 +40,9 @@ yarn-error.log*
 # Local change notes — working documentation, deliberately not committed
 singleuserchanges.md
 affiliatesystem.md
+
+# graphify knowledge graph — generated output, cache and machine-specific state
+.graphify/
+
+# Obsidian docs vault — local documentation notes
+docs-vault/
