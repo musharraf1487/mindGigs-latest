@@ -21,6 +21,7 @@ import { buildReferralLink, buildProfileReferralLink } from '../../../services/r
 import { generateQRCodeSVG, downloadQRCode } from '../../../utils/qrCode';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
 import { formatMoney, formatGrouped, formatCents, currencyOf, groupByCurrency } from '../../../utils/currency';
+import { downloadWorkbook, todayStamp } from '../../../utils/excel';
 
 /**
  * The one affiliate screen, shown identically in both client and expert mode.
@@ -459,6 +460,135 @@ export function Affiliate({ user, notify }) {
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   })();
 
+  // ── Export ──────────────────────────────────────────────────────────────────
+  // One workbook, a sheet per table, because that's what the screen is: three
+  // views of the same account. Amounts go out as NUMBERS in major units with
+  // the currency in its own column — an affiliate earning across currencies
+  // can then sum per currency in Excel, which a "$1,234.00" string can't do
+  // and a single summed column would get wrong.
+  const exportRows = referredUsers.length + couponBuyers.length + history.length;
+
+  const major = (cents, currency) => (Number(cents) || 0) / currencyOf(currency).minorUnits;
+  // ISO rather than the locale format the tables show — it sorts correctly in a
+  // spreadsheet, which a date read as text otherwise won't.
+  const isoDate = (value) => {
+    if (!value) return '';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0];
+  };
+
+  const handleExportExcel = () => {
+    if (exportRows === 0) {
+      notify?.('Nothing to export yet.', 'warn');
+      return;
+    }
+    try {
+      const own = currencyOf(user).code;
+
+      const summary = {
+        name: 'Summary',
+        columns: [{ header: 'Figure', width: 32 }, { header: 'Value', width: 22 }, { header: 'Currency', width: 12 }],
+        rows: [
+          ['Account', user?.name || user?.email || uid || '', ''],
+          ['Referral code', couponCode || '', ''],
+          ['Referral link', referralLink || '', ''],
+          ['Exported on', isoDate(new Date()), ''],
+          [],
+          // The three running totals live on the user doc in one currency —
+          // their own. Labelled as such so nobody reads them as a cross-currency
+          // sum of the per-channel rows below.
+          ['Total affiliate earnings', total, own],
+          ['Pending payout', pending, own],
+          ['Total withdrawn', withdrawn, own],
+          [],
+          ['People referred', referredUsers.length, ''],
+          ['Coupon redemptions', couponBuyers.length, ''],
+          ['Commissions', history.length, ''],
+          [],
+          // Per channel these ARE bucketed per currency, so one row each.
+          ...sellerRefTotal.map((b) => ['From their sales', b.total, b.currency]),
+          ...buyerRefTotal.map((b) => ['From their purchases', b.total, b.currency]),
+          ...couponTotal.map((b) => ['From your coupon', b.total, b.currency]),
+        ],
+      };
+
+      const referred = {
+        name: 'People Referred',
+        columns: [
+          { header: 'Person', width: 26 },
+          { header: 'Email', width: 28 },
+          { header: 'Joined As', width: 12 },
+          { header: 'Joined', width: 14 },
+          { header: 'Earned You', width: 14 },
+          { header: 'Currency', width: 10 },
+        ],
+        rows: referredUsers.map((r) => {
+          const earned = earningsByReferee[r.id];
+          return [
+            r.name || '',
+            r.email || '',
+            r.isExpert ? 'Expert' : 'Client',
+            isoDate(r.createdAt),
+            major(earned?.amount || 0, earned?.currency),
+            currencyOf(earned?.currency).code,
+          ];
+        }),
+      };
+
+      const redemptions = {
+        name: 'Coupon Redemptions',
+        columns: [
+          { header: 'Buyer', width: 28 },
+          { header: 'Purchases', width: 12 },
+          { header: 'Last Purchase', width: 14 },
+          { header: 'You Earned', width: 14 },
+          { header: 'Currency', width: 10 },
+        ],
+        rows: couponBuyers.map((b) => [
+          b.name,
+          b.count,
+          isoDate(b.lastAt),
+          major(b.earned, b.currency),
+          currencyOf(b.currency).code,
+        ]),
+      };
+
+      // Every commission, not the 20 the table renders — the export is the
+      // record, and truncating it silently is how someone reconciles against a
+      // number that was never wrong.
+      const commissions = {
+        name: 'Commission History',
+        columns: [
+          { header: 'Date', width: 14 },
+          { header: 'Sale Type', width: 16 },
+          { header: 'Sale Amount', width: 14 },
+          { header: 'Why You Earned', width: 34 },
+          { header: 'You Earned', width: 14 },
+          { header: 'Currency', width: 10 },
+          { header: 'Status', width: 12 },
+        ],
+        rows: history.map((c) => [
+          isoDate(c.createdAt),
+          c.saleType || 'sale',
+          c.listAmount ? major(c.listAmount, c.currency) : '',
+          (c.channels || []).map((ch) => ch.label).join(', '),
+          major(c.amount || 0, c.currency),
+          currencyOf(c.currency).code,
+          c.status || 'pending',
+        ]),
+      };
+
+      downloadWorkbook(
+        [summary, referred, redemptions, commissions],
+        `affiliate-records_${todayStamp()}.xlsx`,
+      );
+      notify?.('Affiliate records downloaded.', 'success');
+    } catch (err) {
+      console.error('Affiliate export failed:', err);
+      notify?.('Could not build the export. Please try again.', 'error');
+    }
+  };
+
   const copy = (value, label) => {
     if (!value) { notify?.('Your referral code has not been assigned yet.', 'warn'); return; }
     navigator.clipboard.writeText(value);
@@ -497,11 +627,23 @@ export function Affiliate({ user, notify }) {
     <div>
       {showInvite && <InviteModal onClose={() => setShowInvite(false)} notify={notify} couponCode={couponCode} />}
 
-      <div style={{ marginBottom: 24 }}>
-        <h2 style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>Affiliate & Referrals</h2>
-        <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>
-          One referral identity for your whole account — it works the same whether you're buying or selling.
-        </p>
+      <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
+        <div>
+          <h2 style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>Affiliate & Referrals</h2>
+          <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>
+            One referral identity for your whole account — it works the same whether you're buying or selling.
+          </p>
+        </div>
+        {/* Every table on this screen, as one .xlsx with a sheet each. */}
+        <button
+          className="btn btn-gh btn-sm"
+          onClick={handleExportExcel}
+          disabled={exportRows === 0}
+          title={exportRows === 0 ? 'Nothing to export yet' : 'Download your referrals, redemptions and commissions as an Excel workbook'}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}
+        >
+          <Download size={14} /> Export Excel
+        </button>
       </div>
 
       {/* The two instruments, side by side. Keeping them visually separate is
