@@ -8,6 +8,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { claimHandle, normalizeHandle } from '../../services/handleService';
 import { EXPERT_CATEGORIES, detectCategory } from '../../data/categories';
 import { BookingConfigFields } from '../common/BookingConfigFields';
+import { PriceInput } from '../common/PriceInput';
 import { defaultBookingConfig, validateBookingConfig } from '../../utils/bookingConfig';
 import {
   Calendar,
@@ -401,7 +402,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   </div>
                   <div className="field">
                     <label className="label">Price ({currency})</label>
-                    <input className="input" type="number" min="0" placeholder="e.g. 150" value={sessionPrice} onChange={e => setSessionPrice(e.target.value)} />
+                    <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 150" value={sessionPrice} onChange={setSessionPrice} />
                   </div>
                   <div className="field">
                     <label className="label">Description</label>
@@ -419,7 +420,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   </div>
                   <div className="field">
                     <label className="label">Monthly Price ({currency})</label>
-                    <input className="input" type="number" min="0" placeholder="e.g. 99" value={subPrice} onChange={e => setSubPrice(e.target.value)} />
+                    <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 99" value={subPrice} onChange={setSubPrice} />
                   </div>
                   <div className="field">
                     <label className="label">What's Included</label>
@@ -437,7 +438,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   </div>
                   <div className="field">
                     <label className="label">Price ({currency})</label>
-                    <input className="input" type="number" min="0" placeholder="e.g. 49" value={productPrice} onChange={e => setProductPrice(e.target.value)} />
+                    <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 49" value={productPrice} onChange={setProductPrice} />
                   </div>
                   <div className="field">
                     <label className="label">Description</label>
@@ -467,7 +468,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   </div>
                   <div className="field">
                     <label className="label">Price ({currency})</label>
-                    <input className="input" type="number" min="0" placeholder="e.g. 499 — leave blank if free or contact-based" value={customPrice} onChange={e => setCustomPrice(e.target.value)} />
+                    <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 499 — leave blank if free or contact-based" value={customPrice} onChange={setCustomPrice} />
                   </div>
                   <div className="field">
                     <label className="label">Description</label>

@@ -4,6 +4,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { ReorderArrows } from '../../../common/ReorderArrows';
+import { PriceInput } from '../../../common/PriceInput';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { formatOfferPrice } from '../../../../utils/price';
 import { renderFormattedText } from '../../../../utils/richText';
@@ -57,7 +58,7 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
           <div className="grid-2" style={{ gap: 16, marginBottom: 16 }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
-              <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder={`e.g. ${currency.symbol}250`} required style={{ width: '100%' }} />
+              <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 250" required />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Duration</label>

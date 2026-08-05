@@ -9,6 +9,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { getExpertBookings } from '../../../../services/bookingService';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
+import { PriceInput } from '../../../common/PriceInput';
 import { renderFormattedText } from '../../../../utils/richText';
 import { formatOfferPrice } from '../../../../utils/price';
 import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
@@ -211,7 +212,7 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
 
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Monthly Price *</label>
-            <input className="input" type="text" value={form.price} onChange={e => setForm(p => ({ ...p, price: e.target.value }))} placeholder={`e.g. ${currency.symbol}199/mo`} required style={{ width: '100%' }} />
+            <PriceInput currency={currency} value={form.price} onChange={v => setForm(p => ({ ...p, price: v }))} placeholder="e.g. 199/mo" required />
           </div>
 
           <div style={{ marginBottom: 20 }}>

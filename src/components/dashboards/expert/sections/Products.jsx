@@ -7,6 +7,7 @@ import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { X } from 'lucide-react';
 import { ReorderArrows } from '../../../common/ReorderArrows';
+import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { formatMoney } from '../../../../utils/currency';
 
@@ -181,7 +182,7 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
           {/* Price */}
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
-            <input className="input" type="text" value={form.price} onChange={e => set('price', e.target.value)} placeholder={`e.g. ${currency.symbol}79`} required style={{ width: '100%' }} />
+            <PriceInput currency={currency} value={form.price} onChange={v => set('price', v)} placeholder="e.g. 79" required />
           </div>
 
           {/* Description */}

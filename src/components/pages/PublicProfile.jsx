@@ -29,25 +29,60 @@ import { renderFormattedText } from '../../utils/richText';
 import { getBookPurchaseFlags, getBookCustomLabel } from '../../utils/book';
 
 const BADGE_BG = 'rgba(25, 181, 166, 0.08)';
-const BIO_PREVIEW_LENGTH = 300;
+// How many lines of the bio are visible before the "more" toggle. Line-based
+// rather than character-based: a fixed character cut lands on a different
+// number of lines at every viewport width, so the card's height jumped around.
+const BIO_PREVIEW_LINES = 4;
 
 function ExpandableBio({ bio }) {
   const [expanded, setExpanded] = useState(false);
-  const isLong = bio.length > BIO_PREVIEW_LENGTH;
-  const displayText = expanded || !isLong ? bio : `${bio.slice(0, BIO_PREVIEW_LENGTH).trimEnd()}...`;
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const textRef = useRef(null);
+
+  // Whether the toggle shows at all comes from measured overflow (scrollHeight
+  // vs clientHeight while clamped), so a bio that already fits in four lines
+  // never gets a pointless "more".
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    const measure = () => setIsOverflowing(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [bio, expanded]);
 
   return (
-    <p style={{ fontSize: '.94rem', color: 'var(--sl)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-      {displayText}
-      {isLong && (
+    <div>
+      <p
+        ref={textRef}
+        style={{
+          fontSize: '.94rem',
+          color: 'var(--sl)',
+          lineHeight: 1.6,
+          whiteSpace: 'pre-wrap',
+          ...(expanded
+            ? null
+            : {
+                display: '-webkit-box',
+                WebkitLineClamp: BIO_PREVIEW_LINES,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+              }),
+        }}
+      >
+        {bio}
+      </p>
+      {(isOverflowing || expanded) && (
         <span
           onClick={() => setExpanded((v) => !v)}
-          style={{ color: 'var(--gd)', fontWeight: 600, cursor: 'pointer', marginLeft: 6 }}
+          style={{ color: 'var(--gd)', fontWeight: 600, cursor: 'pointer', fontSize: '.9rem', display: 'inline-block', marginTop: 4 }}
         >
           {expanded ? 'less' : 'more'}
         </span>
       )}
-    </p>
+    </div>
   );
 }
 

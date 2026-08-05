@@ -5,6 +5,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { formatOfferPrice } from '../../../../utils/price';
 import { RichTextEditor } from '../../../common/RichTextEditor';
+import { PriceInput } from '../../../common/PriceInput';
 
 const EMPTY_OFFER = {
   title: '',
@@ -20,8 +21,8 @@ const EMPTY_OFFER = {
 };
 
 function OfferModal({ offer, onSave, onClose }) {
-  // Placeholders quote the expert's own currency, so a SAR seller isn't
-  // prompted with dollar examples for prices that will be charged in riyals.
+  // The price field shows the expert's own currency as a fixed prefix, so a SAR
+  // seller isn't left typing a symbol for prices charged in riyals.
   const { currency } = useAuth();
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
@@ -140,14 +141,12 @@ function OfferModal({ offer, onSave, onClose }) {
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
                 Price <span style={{ color: '#e84444' }}>*</span>
               </label>
-              <input
-                className="input"
-                type="text"
+              <PriceInput
+                currency={currency}
                 value={form.price}
-                onChange={e => set('price', e.target.value)}
-                placeholder={form.category === 'Subscription' ? `${currency.symbol}199/mo` : `${currency.symbol}250`}
+                onChange={v => set('price', v)}
+                placeholder={form.category === 'Subscription' ? '199/mo' : '250'}
                 required
-                style={{ width: '100%' }}
               />
             </div>
             {form.category === 'Session' && (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Notifications } from './components/common/Notifications';
 import { ImpersonationBanner } from './components/common/ImpersonationBanner';
 import { PublicProfile } from './components/pages/PublicProfile';
@@ -8,7 +8,7 @@ import { LoginPage } from './components/pages/LoginPage';
 import { SignupPage } from './components/pages/SignupPage';
 import { useAuth } from './context/AuthContext';
 import { db } from './config/firebase';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, getDoc, getDocs, limit } from 'firebase/firestore';
 import { RESERVED_HANDLES, normalizeHandle } from './services/handleService';
 import { categorySlug, categoryFromSlug } from './data/categories';
 import { captureReferralFromUrl } from './services/referralService';
@@ -22,6 +22,22 @@ import './styles/layout.css';
 import './styles/components.css';
 import './styles/pages.css';
 import './styles/landing-sections.css';
+
+// Shape a raw expert doc the way the rest of the app expects one.
+//
+// Extracted so the two paths that can resolve a vanity URL — the direct lookup
+// and the collection listener — produce byte-identical objects. They used to be
+// one code path; a profile that rendered differently depending on which one won
+// the race would be a miserable bug to track down.
+//
+// A generated initial-avatar is flattened to null rather than passed through:
+// it isn't a photograph, and PublicProfile keys on `image` being falsy to draw
+// its own initials block instead.
+function normalizeExpertDoc(id, data) {
+  const e = { ...data, id, isLive: true };
+  const hasRealImage = e.image && !e.image.includes('placeholder') && !e.image.includes('ui-avatars.com');
+  return hasRealImage ? e : { ...e, image: null };
+}
 
 function pathSegments() {
   return window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
@@ -315,6 +331,99 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [experts]);
 
+  // Guards the two paths that can resolve a vanity URL against both firing.
+  // A ref, not state: the listener callback below closes over its render's
+  // values, so a state flag set by the fast path would still read as false in
+  // an already-registered callback. A ref is read live through that closure.
+  const vanityResolvedRef = useRef(false);
+
+  // ── Fast path: resolve /{handle} with direct document reads ────────────────
+  //
+  // The collection listener below can also resolve a vanity URL, but only once
+  // it has streamed EVERY expert doc over a long-lived WebChannel. That made
+  // the profile page's first paint wait on the slowest thing the app does, and
+  // it is why Googlebot's renderer kept sampling the page while it still showed
+  // the loading splash: the title and canonical were right (see resolvingMeta)
+  // but the body was a spinner, so profiles were being indexed as thin content.
+  //
+  // This is two small one-shot reads instead — handles/{handle} for the uid,
+  // then that one user doc. They are unary RPCs rather than a streaming
+  // channel, so they complete in a single round trip and don't depend on the
+  // listener ever delivering.
+  //
+  // Deliberately mirrors ogLookupExpert() in functions/index.js: registry
+  // first because `handles/{handle}` is what claimHandle writes and the only
+  // thing guaranteed to agree with users.handle, then a `where('handle')`
+  // query as a safety net for docs that predate the registry.
+  //
+  // NOT filtered on profileActive: a direct link to a hidden profile still
+  // resolves, matching the listener's behaviour, which resolves against the
+  // full list rather than the filtered one.
+  //
+  // The listener still runs and still owns live updates — this only removes it
+  // from the critical path for the first paint.
+  useEffect(() => {
+    if (!pendingPath || vanityResolvedRef.current) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const { handle, bookSlug } = pendingPath;
+
+        let expert = null;
+        const registry = await getDoc(doc(db, 'handles', handle));
+        const uid = registry.exists() ? registry.data()?.uid : null;
+        if (uid) {
+          const userSnap = await getDoc(doc(db, 'users', uid));
+          if (userSnap.exists()) expert = normalizeExpertDoc(userSnap.id, userSnap.data());
+        }
+        if (!expert) {
+          const fallback = await getDocs(
+            query(collection(db, 'users'), where('handle', '==', handle), limit(1)),
+          );
+          if (!fallback.empty) {
+            expert = normalizeExpertDoc(fallback.docs[0].id, fallback.docs[0].data());
+          }
+        }
+
+        // Bail if the listener won the race, or the visitor navigated away
+        // while these reads were in flight.
+        if (cancelled || vanityResolvedRef.current) return;
+        // No such handle — leave it to the listener, which falls back to the
+        // landing page. Doing that here too would race it to the same outcome
+        // while removing the listener's chance to find a doc this missed.
+        if (!expert) return;
+
+        vanityResolvedRef.current = true;
+        setActiveExpert(expert);
+        setActiveExpertId(expert.id);
+
+        const book = bookSlug
+          ? (expert.booksList || []).find(b => slugify(b.title) === bookSlug)
+          : null;
+        const nextPage = book ? 'book-detail' : 'public-profile';
+        if (book) setActiveBook(book);
+        setPage(nextPage);
+        setPendingPath(null);
+        window.history.replaceState(
+          {
+            page: nextPage, expertId: expert.id, category: null, signupRole: null,
+            signupExpertId: null, activeSession: null, activeBook: book || null,
+          },
+          '',
+          book ? `/${handle}/${bookSlug}` : `/${handle}`,
+        );
+      } catch (err) {
+        // Swallowed on purpose: the listener below is still running and will
+        // resolve the same path. Failing loudly here would replace a slower
+        // success with a hard error.
+        console.error('Vanity URL fast path failed, falling back to listener:', err);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, []);
+
   // Live-subscribe to every expert from Firestore. This was previously a
   // one-time getDocs() fetch tied to [userData] — a session left open (or any
   // visitor who isn't the expert who just onboarded) would never see a newly
@@ -340,12 +449,7 @@ export default function App() {
   useEffect(() => {
     const q = query(collection(db, 'users'), where('isExpert', '==', true));
     const unsubscribe = onSnapshot(q, (snap) => {
-      const live = snap.docs.map(d => {
-        const e = { ...d.data(), id: d.id, isLive: true };
-        const hasRealImage = e.image && !e.image.includes('placeholder') && !e.image.includes('ui-avatars.com');
-        if (hasRealImage) return e;
-        return { ...e, image: null };
-      });
+      const live = snap.docs.map(d => normalizeExpertDoc(d.id, d.data()));
       // Admin can toggle a profile off (defaults to on) to pull it from
       // public listings without deleting or otherwise disabling the account
       // — direct vanity-URL links below still resolve against the full list.
@@ -355,7 +459,13 @@ export default function App() {
       // list. Only runs once — cleared below regardless of outcome, so a
       // later snapshot update (e.g. after login, or another expert publishing)
       // can't re-trigger vanity routing after the user has already navigated elsewhere.
-      if (pendingPath) {
+      //
+      // The fast path above normally wins this race and sets the ref, in which
+      // case there is nothing left to do. This remains the fallback for a doc
+      // the direct lookup couldn't find, and the ref stops it from re-routing a
+      // visitor who has already moved on.
+      if (pendingPath && !vanityResolvedRef.current) {
+        vanityResolvedRef.current = true;
         const match = live.find(e => e.handle === pendingPath.handle);
         if (match) {
           const book = pendingPath.bookSlug

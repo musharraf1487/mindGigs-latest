@@ -8,6 +8,22 @@ const LEADING_SYMBOL = new RegExp(
   `^(?:${KNOWN_SYMBOLS.map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\s*`
 );
 
+// Drops any currency symbol sitting at the front of a price string: "$199" and
+// "SR 199" both come back as "199". Used by PriceInput, which renders the
+// symbol itself as a fixed, greyed-out prefix — the expert never types it, and
+// a value stored with one (typed by hand before, or saved under a currency
+// they've since switched away from) must not render as "$ $199" in the box.
+// Applied repeatedly so a doubled-up "$$199" still cleans up.
+export function stripCurrencySymbol(price) {
+  let str = String(price ?? '').trimStart();
+  let prev;
+  do {
+    prev = str;
+    str = str.replace(LEADING_SYMBOL, '');
+  } while (str !== prev);
+  return str;
+}
+
 // Formats a stored offer price (e.g. "25000", "$25000", "199/mo", "Contact for
 // pricing") into the standard "$25,000" web format — thousands separators on
 // the integer part, decimals and any trailing suffix (like "/mo") preserved

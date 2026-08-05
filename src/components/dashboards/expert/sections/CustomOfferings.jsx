@@ -5,6 +5,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
+import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { renderFormattedText } from '../../../../utils/richText';
 
@@ -65,7 +66,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
                 Price <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(optional)</span>
               </label>
-              <input className="input" type="text" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder={`e.g. ${currency.symbol}500 or leave blank`} style={{ width: '100%' }} />
+              <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 500 or leave blank" />
             </div>
           </div>
 
