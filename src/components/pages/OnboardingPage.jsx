@@ -625,7 +625,10 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                       rating: userData?.rating ?? 0,
                       sessions: userData?.sessions ?? 0,
                       startingPrice,
-                      verified: userData?.verified ?? false,
+                      // `verified` is deliberately NOT written here. It's the
+                      // blue tick, admin-only in firestore.rules — re-sending
+                      // even the same value from a stale userData would get the
+                      // whole profile write denied.
                       sessionsList: newSession ? [newSession] : [],
                       subscriptionsList: newSub ? [newSub] : [],
                       productsList: newProduct ? [newProduct] : [],

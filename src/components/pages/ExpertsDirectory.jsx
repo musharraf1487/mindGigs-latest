@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { ArrowRight, Zap, Star, BarChart2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
+import { VerifiedBadge } from '../common/VerifiedBadge';
 import { EXPERT_CATEGORIES, normalizeCategory } from '../../data/categories';
 
 const FEATURES = [
@@ -160,8 +161,10 @@ function ExpertGridCard({ expert, nav }) {
                 <h3 style={{
                     fontFamily: 'var(--fd)', fontWeight: 800, fontSize: '1rem',
                     color: '#1a1a40', margin: '0 0 6px', letterSpacing: '-0.01em',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
                 }}>
                     {expert.name}
+                    {expert.verified && <VerifiedBadge size={14} />}
                 </h3>
                 <p style={{
                     fontSize: '0.8rem', color: '#6b7280', fontWeight: 500,

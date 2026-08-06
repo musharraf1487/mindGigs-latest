@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
+import { VerifiedBadge } from '../common/VerifiedBadge';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
@@ -738,8 +739,9 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                 profile is the single most common way a visitor arrives from
                 search. `margin: 0` cancels the UA stylesheet's heading margin
                 so the rendered layout is byte-for-byte what it was as a div. */}
-            <h1 style={{ margin: 0, fontFamily: 'var(--fu)', fontSize: '2rem', fontWeight: 800, color: 'var(--gd)', letterSpacing: '-0.02em' }}>
+            <h1 style={{ margin: 0, fontFamily: 'var(--fu)', fontSize: '2rem', fontWeight: 800, color: 'var(--gd)', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
               {expert.name}
+              {expert.verified && <VerifiedBadge size={24} />}
             </h1>
             {expert.headline && (
               <div style={{ fontSize: '.92rem', color: 'var(--sl)', fontWeight: 500, marginTop: 6 }}>{expert.headline}</div>

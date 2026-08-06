@@ -16,6 +16,7 @@ import { CURRENCY_OPTIONS, DEFAULT_CURRENCY, currencyOf } from '../../../../util
 import { formatOfferPrice } from '../../../../utils/price';
 import { buildPriceConversion } from '../../../../utils/convertPrices';
 import { useFxRates } from '../../../../hooks/useFxRates';
+import { VerificationPanel } from '../VerificationPanel';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
@@ -367,6 +368,9 @@ export function Settings({ user, notify, logout, nav }) {
         <h2 style={{ fontSize: '24px', fontWeight: '600', marginBottom: '4px' }}>Account Settings</h2>
         <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Manage your profile, security, and notification preferences.</p>
       </div>
+
+      {/* Verification — same panel the Overview banner uses. */}
+      <VerificationPanel user={user} notify={notify} variant="card" />
 
       {/* Profile Settings */}
       <div className="card" style={{ marginBottom: '24px' }}>

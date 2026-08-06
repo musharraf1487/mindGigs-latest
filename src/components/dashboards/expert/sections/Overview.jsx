@@ -3,6 +3,8 @@ import { useAuth } from '../../../../context/AuthContext';
 import { formatMoney } from '../../../../utils/currency';
 import { getExpertBookings } from '../../../../services/bookingService';
 import { ProfIcon } from '../../../common/ProfIcon';
+import { VerificationPanel } from '../VerificationPanel';
+import { VerifiedBadge } from '../../../common/VerifiedBadge';
 
 export function Overview({ user, notify, nav, setActive }) {
   const { currentUser } = useAuth();
@@ -47,9 +49,17 @@ export function Overview({ user, notify, nav, setActive }) {
 
   return (
     <>
+      {/* Verification sits above everything else — it's the one thing on this
+          page an expert can act on that changes how they're seen. Same panel
+          as the Settings one, so both always show the same state. */}
+      <VerificationPanel user={user} notify={notify} variant="banner" />
+
       <div style={{ marginBottom: 30 }}>
         <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 8 }}>Dashboard Overview</h2>
-        <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Welcome back, {user?.name || 'Expert'}!</p>
+        <p style={{ color: 'var(--sl)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+          Welcome back, {user?.name || 'Expert'}!
+          {user?.verified && <VerifiedBadge size={15} />}
+        </p>
       </div>
 
       <div className="grid-4" style={{ marginBottom: 40, gap: 20 }}>

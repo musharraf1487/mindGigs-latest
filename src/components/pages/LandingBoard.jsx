@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useMemo } from 'react';
 import { formatOfferPrice } from '../../utils/price';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
+import { VerifiedBadge } from '../common/VerifiedBadge';
 import {
     Check,
     PhoneCall,
@@ -614,7 +615,10 @@ export function LandingBoard({ nav, onLogin, experts }) {
             price: e.sessionPrice ? `${formatOfferPrice(e.sessionPrice, e)}/session` : null,
             rating: typeof e.rating === 'number' ? e.rating : (e.averageRating || 0),
             reviews: e.reviewCount || e.reviews || 0,
-            isVerified: e.isVerified,
+            // `verified` is the flag an admin writes; the older `isVerified`
+            // alias never existed on a user doc, which is why the highlighted
+            // card border below never appeared for anyone.
+            isVerified: e.verified === true,
         }));
         normalized.sort((a, b) => (b.rating || 0) - (a.rating || 0));
         return normalized.slice(0, 7);
@@ -1142,7 +1146,11 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                             <h3 style={{
                                                 fontFamily: 'var(--fd)', fontWeight: 800, fontSize: '1.2rem',
                                                 color: 'var(--text-main)', marginBottom: 4,
-                                            }}>{expert.name}</h3>
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                                            }}>
+                                                {expert.name}
+                                                {expert.isVerified && <VerifiedBadge size={16} />}
+                                            </h3>
                                             <p style={{
                                                 fontSize: '0.82rem', color: 'var(--sl)', fontWeight: 500, margin: 0,
                                                 display: '-webkit-box', WebkitLineClamp: 1,

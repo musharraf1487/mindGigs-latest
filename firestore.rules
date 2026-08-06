@@ -68,8 +68,19 @@ service cloud.firestore {
       // only lists an empty profile publicly; it grants no reads of anyone
       // else's data and moves no money (commission attribution is written
       // exclusively by processCommissionSplit via the Admin SDK).
+      //
+      // `verified` (the blue tick) and its timestamp are frozen for the same
+      // reason `role` is: the badge is a claim the PLATFORM makes about someone,
+      // so it may only be written by an admin (who comes through the catch-all
+      // rule at the bottom of this file, not this one). Experts ask for it via
+      // the requestVerification Cloud Function, which sets verificationStatus
+      // with the Admin SDK. `.get(…, default)` rather than a plain read because
+      // most docs have neither key — an absent field must compare equal to an
+      // absent field, not error.
       allow update: if request.auth != null && request.auth.uid == uid &&
-        request.resource.data.role == resource.data.role;
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.get('verified', false) == resource.data.get('verified', false) &&
+        request.resource.data.get('verifiedAt', '') == resource.data.get('verifiedAt', '');
       // Editing a profile while impersonating is allowed (fixing something for
       // a user is a legitimate reason to be in there); deleting the account out
       // from under them is not.

@@ -3,7 +3,8 @@ import { collection, onSnapshot, doc, updateDoc, query, orderBy } from 'firebase
 import { db } from '../../../../config/firebase';
 import { useAuth } from '../../../../context/AuthContext';
 import { adminDeleteUser } from '../../../../services/adminService';
-import { Users as UsersIcon, User, Link, Shield, Mail, Plus, Search, UserCheck, UserX, RefreshCw, Trash2, Eye } from 'lucide-react';
+import { Users as UsersIcon, User, Link, Shield, Mail, Plus, Search, UserCheck, UserX, RefreshCw, Trash2, Eye, BadgeCheck } from 'lucide-react';
+import { VerifiedBadge } from '../../../common/VerifiedBadge';
 
 function InviteModal({ onClose, notify }) {
   const [email, setEmail] = useState('');
@@ -70,10 +71,12 @@ export function Users({ user, notify }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterRole, setFilterRole] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [filterVerification, setFilterVerification] = useState('all');
   const [showInvite, setShowInvite] = useState(false);
   const [suspending, setSuspending] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [togglingProfile, setTogglingProfile] = useState(null);
+  const [togglingVerified, setTogglingVerified] = useState(null);
   const [impersonatingId, setImpersonatingId] = useState(null);
 
   // Real-time Firestore listener
@@ -117,8 +120,18 @@ export function Users({ user, notify }) {
       u.email.toLowerCase().includes(searchTerm.toLowerCase());
     const matchRole = filterRole === 'all' || u.role === filterRole;
     const matchStatus = filterStatus === 'all' || u.status === filterStatus;
-    return matchSearch && matchRole && matchStatus;
+    const matchVerification =
+      filterVerification === 'all' ||
+      (filterVerification === 'pending' && !u.verified && u.verificationStatus === 'pending') ||
+      (filterVerification === 'verified' && !!u.verified) ||
+      (filterVerification === 'unverified' && !u.verified);
+    return matchSearch && matchRole && matchStatus && matchVerification;
   });
+
+  // Requests waiting on a decision, and how many badges are out — the free-100
+  // allowance is counted off the same number the expert dashboard shows.
+  const pendingVerifications = allUsers.filter(u => !u.verified && u.verificationStatus === 'pending').length;
+  const verifiedCount = allUsers.filter(u => u.verified).length;
 
   const roleCounts = allUsers.reduce((acc, u) => {
     acc[u.role] = (acc[u.role] || 0) + 1;
@@ -149,6 +162,46 @@ export function Users({ user, notify }) {
       notify('Failed to update profile visibility', 'error');
     } finally {
       setTogglingProfile(null);
+    }
+  };
+
+  /**
+   * Award or take back the blue tick. `verified` is the single source of truth
+   * for the badge everywhere it's drawn; `verificationStatus` only records what
+   * happened to the application, so both move together.
+   *
+   * This is a plain client-side write: firestore.rules blocks the OWNER from
+   * touching `verified`, and the catch-all admin rule lets an admin through, so
+   * no privileged endpoint is involved.
+   */
+  const handleToggleVerified = async (u) => {
+    const next = !u.verified;
+    setTogglingVerified(u.id);
+    try {
+      await updateDoc(doc(db, 'users', u.id), {
+        verified: next,
+        verifiedAt: next ? new Date().toISOString() : null,
+        verificationStatus: next ? 'approved' : 'none',
+      });
+      notify(next ? `${u.name} is now verified.` : `${u.name}'s verified badge has been removed.`, next ? 'success' : 'warn');
+    } catch (e) {
+      notify('Failed to update verification', 'error');
+    } finally {
+      setTogglingVerified(null);
+    }
+  };
+
+  /** Turn down a pending request without granting anything — the expert's panel
+   *  invites them to apply again rather than showing a dead end. */
+  const handleDeclineVerification = async (u) => {
+    setTogglingVerified(u.id);
+    try {
+      await updateDoc(doc(db, 'users', u.id), { verificationStatus: 'rejected' });
+      notify(`${u.name}'s verification request was declined.`, 'warn');
+    } catch (e) {
+      notify('Failed to update verification', 'error');
+    } finally {
+      setTogglingVerified(null);
     }
   };
 
@@ -244,6 +297,23 @@ export function Users({ user, notify }) {
           <span style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>Total</span>
           {loading && <RefreshCw size={10} color="var(--mu)" style={{ animation: 'spin 1s linear infinite' }} />}
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: '#fff', borderRadius: '8px', border: '1px solid rgba(0,0,0,0.06)', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
+          <VerifiedBadge size={13} title="Verified experts" />
+          <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>{verifiedCount}</span>
+          <span style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>Verified <span style={{ color: 'var(--mu)' }}>/ 100 free</span></span>
+        </div>
+        {/* Only worth a pill when there's something to act on. */}
+        {pendingVerifications > 0 && (
+          <div
+            onClick={() => setFilterVerification('pending')}
+            title="Show only pending verification requests"
+            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: 'rgba(255,155,81,0.08)', borderRadius: '8px', border: '1px solid rgba(255,155,81,0.28)', cursor: 'pointer' }}
+          >
+            <BadgeCheck size={13} color="var(--gb)" />
+            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gb)' }}>{pendingVerifications}</span>
+            <span style={{ fontSize: '0.78rem', color: 'var(--gb)' }}>Verification requests</span>
+          </div>
+        )}
       </div>
 
       {/* Search & Filter Bar */}
@@ -267,6 +337,13 @@ export function Users({ user, notify }) {
           <option value="active">Active</option>
           <option value="suspended">Suspended</option>
         </select>
+        <select value={filterVerification} onChange={e => setFilterVerification(e.target.value)}
+          style={{ padding: '10px 14px', border: '1.5px solid rgba(0,0,0,0.08)', borderRadius: '8px', background: '#fff', fontSize: '0.875rem', cursor: 'pointer', color: 'var(--ch)' }}>
+          <option value="all">All Verification</option>
+          <option value="pending">Pending requests</option>
+          <option value="verified">Verified</option>
+          <option value="unverified">Not verified</option>
+        </select>
       </div>
 
       {/* Users Table */}
@@ -285,6 +362,7 @@ export function Users({ user, notify }) {
                 <th>Email</th>
                 <th>Role</th>
                 <th>Status</th>
+                <th>Verified</th>
                 <th>Profile</th>
                 <th>Joined</th>
                 <th>Actions</th>
@@ -298,7 +376,10 @@ export function Users({ user, notify }) {
                       <div style={{ width: 34, height: 34, borderRadius: '50%', background: roleBg[u.role] || 'rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                         {roleIcon(u.role)}
                       </div>
-                      <span style={{ fontWeight: 600, color: 'var(--ch)' }}>{u.name}</span>
+                      <span style={{ fontWeight: 600, color: 'var(--ch)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        {u.name}
+                        {u.verified && <VerifiedBadge size={13} />}
+                      </span>
                     </div>
                   </td>
                   <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{u.email}</td>
@@ -311,6 +392,53 @@ export function Users({ user, notify }) {
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: u.status === 'suspended' ? 'rgba(232,68,68,0.08)' : 'rgba(26,184,160,0.08)', color: u.status === 'suspended' ? '#e84444' : 'var(--teal)' }}>
                       {u.status === 'suspended' ? <UserX size={10} /> : <UserCheck size={10} />} {u.status}
                     </span>
+                  </td>
+                  <td>
+                    {u.role === 'expert' ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          disabled={togglingVerified === u.id}
+                          onClick={() => handleToggleVerified(u)}
+                          title={u.verified ? 'Remove the blue tick' : 'Award the blue tick'}
+                          style={{
+                            padding: '5px 10px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
+                            background: u.verified ? 'rgba(29,155,240,0.1)' : 'rgba(0,0,0,0.04)',
+                            color: u.verified ? '#1d9bf0' : 'var(--mu)',
+                            border: u.verified ? '1px solid rgba(29,155,240,0.3)' : '1px solid rgba(0,0,0,0.08)',
+                            display: 'flex', alignItems: 'center', gap: 5,
+                          }}>
+                          {togglingVerified === u.id
+                            ? '...'
+                            : u.verified
+                              ? <><VerifiedBadge size={12} title="Verified" /> Verified</>
+                              : <><BadgeCheck size={12} /> Verify</>}
+                        </button>
+                        {/* A request the admin hasn't ruled on yet — the only
+                            place the pending state is actionable. */}
+                        {!u.verified && u.verificationStatus === 'pending' && (
+                          <>
+                            <span style={{ padding: '3px 8px', borderRadius: '100px', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(255,155,81,0.1)', color: 'var(--gb)' }}>
+                              Requested
+                            </span>
+                            <button
+                              disabled={togglingVerified === u.id}
+                              onClick={() => handleDeclineVerification(u)}
+                              title="Decline this request"
+                              style={{
+                                padding: '4px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer',
+                                background: 'transparent', color: 'var(--mu)', border: '1px solid rgba(0,0,0,0.08)',
+                              }}>
+                              Decline
+                            </button>
+                          </>
+                        )}
+                        {!u.verified && u.verificationStatus === 'rejected' && (
+                          <span style={{ fontSize: '0.7rem', color: 'var(--mu)' }}>declined</span>
+                        )}
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>—</span>
+                    )}
                   </td>
                   <td>
                     {u.role === 'expert' ? (

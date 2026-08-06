@@ -2867,3 +2867,185 @@ exports.adminRefreshFxRates = onRequest({ secrets: ['CLIENT_URL'] }, async (req,
     return res.status(502).json({ error: 'Could not reach the exchange-rate provider.' });
   }
 });
+
+// ─── Expert verification (blue tick) ──────────────────────────────────────────
+/**
+ * How many experts get the badge for free. Mirrors FREE_VERIFICATION_LIMIT in
+ * src/services/verificationService.js — KEEP THE TWO IN SYNC. Used here only to
+ * tell the admin, in the notification email, whether this applicant still falls
+ * inside the free allowance; nothing is refused on the strength of it.
+ */
+const FREE_VERIFICATION_LIMIT = 100;
+
+/**
+ * Every address that should hear about a verification request: whoever holds
+ * role == 'admin' in Firestore. Falls back to support@ so a request is never
+ * silently dropped if the admin doc has no email on it.
+ */
+async function adminNotificationEmails() {
+  try {
+    const snap = await db.collection('users').where('role', '==', 'admin').get();
+    const emails = snap.docs.map((d) => d.data().email).filter(Boolean);
+    if (emails.length) return emails;
+  } catch (err) {
+    console.error('[requestVerification] Could not resolve admin emails:', err);
+  }
+  return ['support@mindgigs.com'];
+}
+
+/**
+ * requestVerification — an expert applies for the blue tick.
+ *
+ * Deliberately does NOT grant anything. It records the application on the user
+ * doc and emails the admin, who awards the badge by hand from the Admin
+ * Dashboard (`verified` is admin-only in firestore.rules, so this is the only
+ * way for an expert to start the process).
+ *
+ * There is no payment step: the first FREE_VERIFICATION_LIMIT experts are free
+ * and anything past that is settled off-platform, so the endpoint's job is the
+ * same either way — it just tells the admin which side of the line the
+ * applicant fell on.
+ *
+ * Request body: { message? }  optional note from the expert
+ * Headers:      Authorization: Bearer <Firebase ID token>
+ * Response:     { success: true, alreadyPending?: boolean }
+ */
+exports.requestVerification = onRequest({ secrets: ['RESEND_API_KEY', 'CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const authHeader = req.headers.authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!idToken) return res.status(401).json({ error: 'Missing Authorization token' });
+
+  let decoded;
+  try {
+    decoded = await getAuth().verifyIdToken(idToken);
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+  }
+
+  // Applying is the expert's own decision to make — an admin looking around a
+  // borrowed session must not be able to file it for them.
+  if (decoded.impersonatedBy) {
+    return res.status(403).json({ error: 'Verification must be requested by the account holder.' });
+  }
+
+  try {
+    const uid = decoded.uid;
+    const snap = await db.collection('users').doc(uid).get();
+    if (!snap.exists) return res.status(404).json({ error: 'Profile not found.' });
+    const user = snap.data();
+
+    if (!user.isExpert && user.role !== 'expert') {
+      return res.status(400).json({ error: 'Only expert profiles can be verified.' });
+    }
+    if (user.verified) {
+      return res.status(400).json({ error: 'Your profile is already verified.' });
+    }
+    // Idempotent rather than an error: a double-click, or a second device,
+    // shouldn't look like a failure to the applicant.
+    if (user.verificationStatus === 'pending') {
+      return res.status(200).json({ success: true, alreadyPending: true });
+    }
+
+    const rawMessage = (req.body || {}).message;
+    const message = typeof rawMessage === 'string' ? rawMessage.trim().slice(0, 500) : '';
+
+    await db.collection('users').doc(uid).update({
+      verificationStatus: 'pending',
+      verificationRequestedAt: new Date().toISOString(),
+      verificationNote: message || null,
+    });
+
+    // Best-effort from here on — the request is already recorded, so a mail
+    // failure must not tell the expert their application didn't go through.
+    // The Admin Dashboard's pending filter is the backstop.
+    try {
+      const apiKey = process.env.RESEND_API_KEY;
+      if (!apiKey) {
+        console.warn('[requestVerification] RESEND_API_KEY not set — skipping admin notification');
+      } else {
+        let verifiedCount = null;
+        try {
+          const countSnap = await db.collection('users').where('verified', '==', true).count().get();
+          verifiedCount = countSnap.data().count;
+        } catch (err) {
+          console.warn('[requestVerification] Could not count verified experts:', err.message);
+        }
+        const freeLine = verifiedCount === null
+          ? 'Free allowance: unknown (count unavailable).'
+          : verifiedCount < FREE_VERIFICATION_LIMIT
+            ? `Falls inside the free allowance — ${FREE_VERIFICATION_LIMIT - verifiedCount} of ${FREE_VERIFICATION_LIMIT} free spots left.`
+            : `Free allowance used up (${verifiedCount} verified) — this one is chargeable.`;
+
+        const dashboardUrl = `${(process.env.CLIENT_URL || 'https://mindgigs.com').replace(/\/$/, '')}/admin-dashboard`;
+        const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">Admin notification</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">Verification requested</h1>
+      <p style="font-size:14px;color:#6b7280;margin:0 0 28px;">An expert has applied for the blue tick.</p>
+
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin-bottom:24px;">
+        <div style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:13px;color:#111827;">
+          <strong>Expert:</strong> ${user.name || 'Unnamed'}
+        </div>
+        <div style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:13px;color:#111827;">
+          <strong>Email:</strong> ${user.email || '—'}
+        </div>
+        <div style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:13px;color:#111827;">
+          <strong>Profile:</strong> ${user.handle ? `mindgigs.com/${user.handle}` : uid}
+        </div>
+        <div style="padding:8px 0;font-size:13px;color:#111827;">
+          <strong>Status:</strong> ${freeLine}
+        </div>
+      </div>
+
+      ${message ? `<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:16px 20px;margin-bottom:24px;font-size:13px;color:#374151;">
+        <strong style="display:block;margin-bottom:6px;color:#111827;">Their note</strong>${message}
+      </div>` : ''}
+
+      <div style="text-align:center;margin-bottom:32px;">
+        <a href="${dashboardUrl}" style="display:inline-block;background:#1ab8a0;color:#ffffff;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;">
+          Review in Admin Dashboard
+        </a>
+      </div>
+
+      <div style="border-top:1px solid #e5e7eb;padding-top:24px;">
+        <p style="font-size:12px;color:#9ca3af;margin:0;line-height:1.6;">
+          Grant the badge from Admin → Users → the Verified toggle on this expert's row.
+        </p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+        const resend = new Resend(apiKey);
+        const to = await adminNotificationEmails();
+        await resend.emails.send({
+          from: 'bookings@mindgigs.com',
+          to,
+          subject: `Verification requested — ${user.name || user.email || 'an expert'}`,
+          html,
+        });
+        console.log(`[requestVerification] Admin notified (${to.join(', ')}) for ${uid}`);
+      }
+    } catch (err) {
+      console.error('[requestVerification] Admin notification failed:', err);
+    }
+
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    console.error('[requestVerification] Error:', err);
+    return res.status(500).json({ error: 'Could not submit your verification request.' });
+  }
+});
