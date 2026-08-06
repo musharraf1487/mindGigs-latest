@@ -147,7 +147,6 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
   // history entry asking for an affiliate signup lands on the buyer form,
   // which now grants the same referral code it used to.
   const role = requestedRole === 'affiliate' ? 'client' : requestedRole;
-  const [agreed, setAgreed] = useState(false);
   const [name, setName] = useState('');
   // Pre-filled when they arrived from a failed sign-in that offered to create
   // an account instead — no point making them type the address twice.
@@ -230,7 +229,6 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
   const consumeReferral = () => clearStoredReferralCode();
 
   const handleSignup = async () => {
-    if (!agreed) return notify('Please agree to terms first.', 'warn');
     if (!name || !email || !pass) return notify('Please fill all fields', 'warn');
     if (cfg.showHandle && !username) return notify('Please enter a username', 'warn');
     if (couponStatus === 'invalid') return notify('That referral code is invalid — fix it or clear it before continuing.', 'warn');
@@ -312,7 +310,6 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
           e.currentTarget.style.borderColor = 'var(--card-border)';
         }}
         onClick={async () => {
-          if (!agreed) return notify('Please agree to terms first.', 'warn');
           setLoading(true);
           try {
             const { userDoc, isNewAccount } = await loginWithGoogle(role || 'expert', { expertId, couponCode: signupCoupon() });
@@ -439,13 +436,13 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
         {couponStatus === 'invalid' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code — fix it or clear the field to continue.</div>}
       </div>
 
-      <label className="checkbox-row" style={{ marginBottom: 20 }}>
-        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-        <span>
-          I agree to the <a href="#" style={{ color: 'var(--gb)' }}>Terms of Service</a> and{' '}
-          <a href="#" style={{ color: 'var(--gb)' }}>Privacy Policy</a>
-        </span>
-      </label>
+      {/* Passive disclaimer — agreeing is implied by creating the account, so
+          there's nothing here to tick and nothing gating submit. */}
+      <p style={{ marginBottom: 20, fontSize: '.78rem', color: 'var(--mu)', lineHeight: 1.5 }}>
+        By creating an account you agree to our{' '}
+        <a href="#" style={{ color: 'var(--gb)' }}>Terms of Service</a> and{' '}
+        <a href="#" style={{ color: 'var(--gb)' }}>Privacy Policy</a>.
+      </p>
         {/* Every signup consumes the code now, so an unresolved or invalid one
             gates the button on both paths — submitting mid-check would either
             drop the attribution or fail the whole signup. */}
