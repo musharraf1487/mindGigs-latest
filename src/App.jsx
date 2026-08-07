@@ -101,9 +101,10 @@ function directoryPath(category) {
 //
 // What goes LAZY is everything reachable only after a click:
 //
-//   LandingBoard     the homepage, and the only user of Swiper (93 KB)
-//   LandingPage      "join as an expert"; with LandingBoard, the only users
-//                    of Framer Motion (121 KB between them)
+//   LandingBoard     the homepage, and the only user of Swiper (93 KB) and of
+//                    Framer Motion. (It used to share Framer Motion with
+//                    LandingPage, the separate "join as an expert" landing
+//                    page — that route is retired, see HOME_ALIAS below.)
 //   Dashboard        every expert/client section, and the only user of
 //                    qrcode (22 KB)
 //   AdminDashboard   admin-only, never a search entry point
@@ -116,7 +117,6 @@ function directoryPath(category) {
 // and because the entry chunk it leaves behind parses far faster, which claws
 // most of that round trip back.
 const LandingBoard = lazy(() => import('./components/pages/LandingBoard').then(m => ({ default: m.LandingBoard })));
-const LandingPage = lazy(() => import('./components/pages/LandingPage').then(m => ({ default: m.LandingPage })));
 const OnboardingPage = lazy(() => import('./components/pages/OnboardingPage').then(m => ({ default: m.OnboardingPage })));
 const BookingFlow = lazy(() => import('./components/pages/BookingFlow').then(m => ({ default: m.BookingFlow })));
 const Dashboard = lazy(() => import('./components/dashboards/Dashboard').then(m => ({ default: m.Dashboard })));
@@ -141,12 +141,29 @@ function RouteFallback() {
   );
 }
 
+/**
+ * The retired 'home' route.
+ *
+ * There were two landing pages: 'landingboard' (the homepage) and 'home' (the
+ * old "join as an expert" page). 'home' is gone — LandingBoard is the only
+ * landing page now.
+ *
+ * Resolved here, in one place, rather than by editing the dozen `nav('home')`
+ * call sites scattered through the logout buttons, the account switcher and
+ * the directory header. Those calls still say 'home' and still work; a missed
+ * one would have rendered nothing at all, since no route matches 'home' any
+ * more. It also catches history entries pushed before this change — someone
+ * mid-session with 'home' in their back stack presses Back and gets the
+ * homepage, not a blank screen.
+ */
+const HOME_ALIAS = { home: 'landingboard' };
+const resolvePage = (p) => HOME_ALIAS[p] || p;
+
 // Browser-tab titles for the routes that carry no address of their own. They
 // are all noindex (see noindexMeta), so these are for the tab strip and the
 // history menu, not for search results — a visitor with six tabs open should
 // still be able to tell which one is the booking flow.
 const SEO_PAGE_LABELS = {
-  home: 'Become an Expert',
   login: 'Log In',
   signup: 'Sign Up',
   onboarding: 'Set Up Your Profile',
@@ -158,7 +175,7 @@ const SEO_PAGE_LABELS = {
 export default function App() {
   const { currentUser, userData, authLoading, logout: firebaseLogout, refreshUserData, impersonating } = useAuth();
   const [page, setPage] = useState(() => {
-    if (window.history.state?.page) return window.history.state.page;
+    if (window.history.state?.page) return resolvePage(window.history.state.page);
     if (getDirectoryRouteFromLocation()) return 'experts';
     return getPendingPathFromLocation() ? 'resolving-handle' : 'landingboard';
   });
@@ -312,7 +329,7 @@ export default function App() {
     const handlePopState = (e) => {
       const s = e.state;
       if (!s) return;
-      setPage(s.page);
+      setPage(resolvePage(s.page));
       if (s.expertId !== undefined) {
         setActiveExpertId(s.expertId);
         const found = experts.find(ex => String(ex.id) === String(s.expertId));
@@ -566,7 +583,8 @@ export default function App() {
   // where SignupPage asks (see its role chooser).
   const goToLogin = () => nav('login');
 
-  const nav = (p, ctx) => {
+  const nav = (rawPage, ctx) => {
+    const p = resolvePage(rawPage);
     if (p === 'login' && page !== 'login') setPreLoginPage(page);
     const newExpertId = ctx?.expertId !== undefined ? ctx.expertId : (p === 'public-profile' ? activeExpertId : null);
     // Resolved once and reused below for both the active-expert state and the
@@ -719,7 +737,6 @@ export default function App() {
           for two to render at once. The eager routes never suspend and pass
           straight through. */}
       <Suspense fallback={<RouteFallback />}>
-        {page === 'home' && <LandingPage nav={nav} onLogin={goToLogin} />}
         {page === 'landingboard' && <LandingBoard nav={nav} onLogin={goToLogin} experts={experts} />}
         {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
         {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}

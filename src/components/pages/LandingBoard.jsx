@@ -1,6 +1,10 @@
 /**
- * LandingBoard - Marketing landing page for mindGigs
- * "Join as an Expert" navigates to LandingPage (home)
+ * LandingBoard - Marketing landing page for mindGigs, and the site's only
+ * landing page: the separate "join as an expert" page (LandingPage, the old
+ * 'home' route) is retired and every route that pointed at it now lands here.
+ *
+ * "Join as an Expert" goes straight to signup with the expert role preselected,
+ * which is what that page existed to funnel into anyway.
  */
 
 import React, { useEffect, useRef, useMemo } from 'react';

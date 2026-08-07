@@ -1,0 +1,20 @@
+# The Authorization header is what mg.php forwards to the Cloud Function, and
+# it's the one header Apache is most likely to eat: under CGI/FastCGI (which is
+# how SiteGround runs PHP) it's stripped before PHP ever sees it, because a
+# credential meant for the web server shouldn't leak into scripts by default.
+#
+# Both directives below republish it as an environment variable PHP can read,
+# via the two mechanisms available depending on which modules the host loads.
+# Without at least one of them, every relayed call arrives unauthenticated and
+# the function correctly answers 401.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+
+<IfModule mod_setenvif.c>
+  SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+# This directory holds one endpoint, not a browsable folder.
+Options -Indexes

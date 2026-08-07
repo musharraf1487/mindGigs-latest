@@ -428,7 +428,13 @@ export function AuthProvider({ children }) {
    */
   async function refreshAuthUser() {
     if (!auth.currentUser) return;
-    await reload(auth.currentUser).catch((err) => console.error('Failed to reload auth user:', err));
+    // Deliberately NOT swallowing this. Changing an email revokes the account's
+    // refresh tokens, so reload() throwing auth/user-token-expired is the
+    // normal way this fails — and callers must hear about it. Swallowing it
+    // meant the fetchUserData below then failed too (silently, by its own
+    // design), leaving Settings rendering the old address with nothing
+    // anywhere reporting a problem.
+    await reload(auth.currentUser);
     await fetchUserData(auth.currentUser.uid, { remember: !impersonatedBy });
   }
 

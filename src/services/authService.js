@@ -7,6 +7,10 @@ import { auth } from '../config/firebase';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
+// Relative on purpose — it must resolve to whatever host the app is being
+// served from, which is the entire point of it. See public/api/mg.php.
+const SAME_ORIGIN_RELAY = '/api/mg.php';
+
 /**
  * Does an account exist for this email?
  *
@@ -60,6 +64,10 @@ export async function checkAccountExists(email) {
  * token to confirm it. A stale token still carries the OLD auth_time and would
  * be rejected as "please confirm your password again".
  *
+ * Tries the Cloud Function directly, then retries through the site's own origin
+ * if the browser refused to send the request at all — ad blockers and VPNs
+ * block *.cloudfunctions.net by domain. See public/api/mg.php.
+ *
  * @param {string} newEmail
  * @param {{targetUid?: string}} [opts]  admin only — whose account to move
  * @returns {Promise<{success: boolean, uid: string, email: string}>}
@@ -75,18 +83,59 @@ export async function changeEmail(newEmail, { targetUid } = {}) {
 
   const idToken = await auth.currentUser.getIdToken(true);
 
-  const response = await fetch(`${FUNCTIONS_URL}/changeUserEmail`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ newEmail, ...(targetUid ? { targetUid } : {}) }),
-  });
+  const payload = JSON.stringify({ newEmail, ...(targetUid ? { targetUid } : {}) });
+  const post = (url) =>
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: payload,
+    });
+
+  let response;
+  try {
+    response = await post(`${FUNCTIONS_URL}/changeUserEmail`);
+  } catch (directErr) {
+    // fetch() rejects, rather than returning a response, only when the request
+    // never completed at the transport layer: offline, DNS, an origin outside
+    // the function's CORS allowlist — or the browser refusing to send it at
+    // all, which is what an ad blocker, VPN or antivirus web-shield does to
+    // *.cloudfunctions.net. Those block by domain, so the API is unreachable
+    // from that browser no matter how healthy the server is.
+    //
+    // Second attempt through the site's own origin, which such filters have no
+    // reason to touch — see public/api/mg.php. Deliberately a FALLBACK and not
+    // the default: the direct call is one hop instead of two, and the relay is
+    // only present on the real deployment (in local dev there's no PHP, and
+    // this second attempt simply fails too).
+    console.warn('[auth] Direct API call blocked, retrying via same-origin relay:', directErr);
+    try {
+      response = await post(`${SAME_ORIGIN_RELAY}?fn=changeUserEmail`);
+    } catch (relayErr) {
+      const wrapped = new Error(
+        "Couldn't reach the server. If you're using an ad blocker or VPN, turn it off for this site and try again."
+      );
+      wrapped.code = 'net/unreachable';
+      wrapped.cause = relayErr;
+      throw wrapped;
+    }
+  }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.error || `Request failed (${response.status})`);
+    const failed = new Error(data.error || `Request failed (${response.status})`);
+    failed.status = response.status;
+    failed.code = data.code || null;
+    throw failed;
+  }
+  // A 200 alone isn't proof the change happened: anything that answers the
+  // relay path with a page instead of the function — a dev server's SPA
+  // fallback, a host that doesn't run PHP — also answers 200. Reporting that
+  // as success would tell someone their login had moved when it hadn't.
+  if (data.success !== true) {
+    throw new Error('The server gave an unexpected response. Your email was not changed.');
   }
   return data;
 }

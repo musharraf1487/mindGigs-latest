@@ -5,7 +5,9 @@ import {
   GoogleAuthProvider,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
+  signInWithEmailAndPassword,
 } from 'firebase/auth';
+import { auth } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { changeEmail } from '../../services/authService';
 
@@ -35,7 +37,7 @@ import { changeEmail } from '../../services/authService';
  * wouldn't be the half with the bug.
  */
 export function ChangeEmailModal({ onClose, notify }) {
-  const { currentUser, refreshAuthUser } = useAuth();
+  const { currentUser, refreshAuthUser, impersonating } = useAuth();
   const [newEmail, setNewEmail] = useState('');
   const [password, setPassword] = useState('');
   const [changed, setChanged] = useState('');
@@ -71,10 +73,32 @@ export function ChangeEmailModal({ onClose, notify }) {
 
       await changeEmail(next);
 
-      // The account has already moved server-side; this tab is the last thing
-      // still showing the old address. Failing to refresh wouldn't undo the
-      // change, so a broken refresh must not read as a failed change.
-      await refreshAuthUser?.().catch(() => {});
+      // PAST THE POINT OF NO RETURN. The account has already moved. Everything
+      // below is housekeeping on this tab, and none of it can be allowed to
+      // surface as "failed to change email" — that would send someone back to
+      // retry a change that already happened, against an address that is now
+      // the old one.
+      try {
+        // Changing an email through the Admin SDK REVOKES the account's refresh
+        // tokens, so this tab is holding a dead session the moment the request
+        // returns: reload() throws auth/user-token-expired and the SDK signs
+        // them out. Password accounts can be put straight back — we still have
+        // the password they just typed, and the new address is now the login.
+        // (Not while impersonating: signing in for real would quietly end the
+        // borrowed session and strand the admin inside the expert's account.)
+        if (hasPassword && !impersonating) {
+          await signInWithEmailAndPassword(auth, next, password);
+        } else {
+          await refreshAuthUser?.();
+        }
+      } catch (refreshErr) {
+        // Session couldn't be rescued — the change still stands, they just have
+        // to sign in again with the new address. Say exactly that.
+        console.error('Email changed, but re-establishing the session failed:', refreshErr);
+        setChanged(next);
+        notify?.(`Your email is now ${next}. Please sign in again with it.`, 'success');
+        return;
+      }
 
       setChanged(next);
       notify?.(`Your email is now ${next}. Use it to sign in from now on.`, 'success');
@@ -97,10 +121,30 @@ export function ChangeEmailModal({ onClose, notify }) {
     }
   };
 
+  /**
+   * Leaving the modal after a successful change — a hard reload, not a state
+   * update.
+   *
+   * The old address is cached in more places than any one refresh reaches: the
+   * dashboard's `user` prop, Settings' own `email` field state, the profile
+   * menu, the saved-accounts switcher. Worse, the paths out of handleSubmit
+   * don't agree on what's live — the session may have been rescued by a
+   * re-sign-in, or revoked and beyond recovery. Reloading is the single action
+   * that is correct in all of them, and it costs one page load on something
+   * done about once in an account's lifetime.
+   *
+   * If the session couldn't be rescued the reload lands on the login page,
+   * which is exactly where that person needs to be, with their new address.
+   */
+  const finishAndReload = () => {
+    onClose();
+    window.location.reload();
+  };
+
   return (
     <div
       style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => e.target === e.currentTarget && (changed ? finishAndReload() : onClose())}
     >
       <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 440, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', padding: 30 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
@@ -123,9 +167,10 @@ export function ChangeEmailModal({ onClose, notify }) {
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--mu)', lineHeight: 1.6, marginBottom: 24 }}>
               Sign in with the new address from now on — your old one no longer
-              works. Your password is unchanged, and you stay signed in here.
+              works. Your password is unchanged. Closing this refreshes the page
+              so everything shows the new address.
             </div>
-            <button className="btn btn-gr" style={{ width: '100%' }} onClick={onClose}>Done</button>
+            <button className="btn btn-gr" style={{ width: '100%' }} onClick={finishAndReload}>Done</button>
           </>
         ) : (
           <form onSubmit={handleSubmit}>
