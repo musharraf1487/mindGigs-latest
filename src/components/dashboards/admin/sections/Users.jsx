@@ -5,6 +5,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { adminDeleteUser } from '../../../../services/adminService';
 import { Users as UsersIcon, User, Link, Shield, Mail, Plus, Search, UserCheck, UserX, RefreshCw, Trash2, Eye, BadgeCheck } from 'lucide-react';
 import { VerifiedBadge } from '../../../common/VerifiedBadge';
+import { FREE_VERIFICATION_LIMIT } from '../../../../services/verificationService';
 
 function InviteModal({ onClose, notify }) {
   const [email, setEmail] = useState('');
@@ -137,6 +138,23 @@ export function Users({ user, notify }) {
     acc[u.role] = (acc[u.role] || 0) + 1;
     return acc;
   }, {});
+
+  /**
+   * What a summary pill does when clicked. One filter dimension at a time:
+   * picking a role clears any verification filter and vice versa, so a pill
+   * click can never produce an empty table by silently combining with a filter
+   * the admin forgot was on. Clicking the pill that's already applied clears it.
+   */
+  const applyPillFilter = ({ role, verification }) => {
+    if (role !== undefined) {
+      const alreadyOn = filterRole === role && filterVerification === 'all';
+      setFilterRole(alreadyOn ? 'all' : role);
+      setFilterVerification('all');
+      return;
+    }
+    setFilterVerification(filterVerification === verification ? 'all' : verification);
+    setFilterRole('all');
+  };
 
   const handleSuspend = async (u) => {
     const newStatus = u.status === 'suspended' ? 'active' : 'suspended';
@@ -276,44 +294,62 @@ export function Users({ user, notify }) {
         </button>
       </div>
 
-      {/* Role summary pills */}
+      {/* Summary pills — every one is a filter shortcut, and clicking the
+          active one clears it again, so a pill can never leave the table in a
+          state the pills themselves can't undo. They drive the same two filter
+          selects below, which stay in sync. */}
       <div style={{ display: 'flex', gap: '10px', marginBottom: '20px', flexWrap: 'wrap' }}>
         {[
-          { role: 'expert', label: 'Experts', count: roleCounts.expert || 0, color: 'var(--gb)', icon: <User size={12} color="var(--gb)" /> },
+          { key: 'expert', label: 'Experts', count: roleCounts.expert || 0, accent: 'var(--gb)', icon: <User size={12} color="var(--gb)" />, active: filterRole === 'expert' && filterVerification === 'all', apply: () => applyPillFilter({ role: 'expert' }) },
           // Kept post-merge purely to surface stragglers the migration missed —
           // this should read 0. Anything here still needs role flipping to client.
-          { role: 'affiliate', label: 'Affiliates (legacy)', count: roleCounts.affiliate || 0, color: 'var(--teal)', icon: <Link size={12} color="var(--teal)" /> },
-          { role: 'client', label: 'Clients', count: roleCounts.client || 0, color: 'var(--mu)', icon: <UsersIcon size={12} color="var(--mu)" /> },
-        ].map(({ role, label, count, color, icon }) => (
-          <div key={role} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: '#fff', borderRadius: '8px', border: '1px solid rgba(0,0,0,0.06)', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
-            {icon}
-            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>{count}</span>
-            <span style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>{label}</span>
-          </div>
-        ))}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: '#fff', borderRadius: '8px', border: '1px solid rgba(0,0,0,0.06)', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
-          <UsersIcon size={12} color="var(--gd)" />
-          <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>{allUsers.length}</span>
-          <span style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>Total</span>
-          {loading && <RefreshCw size={10} color="var(--mu)" style={{ animation: 'spin 1s linear infinite' }} />}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: '#fff', borderRadius: '8px', border: '1px solid rgba(0,0,0,0.06)', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
-          <VerifiedBadge size={13} title="Verified experts" />
-          <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>{verifiedCount}</span>
-          <span style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>Verified <span style={{ color: 'var(--mu)' }}>/ 100 free</span></span>
-        </div>
-        {/* Only worth a pill when there's something to act on. */}
-        {pendingVerifications > 0 && (
-          <div
-            onClick={() => setFilterVerification('pending')}
-            title="Show only pending verification requests"
-            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: 'rgba(255,155,81,0.08)', borderRadius: '8px', border: '1px solid rgba(255,155,81,0.28)', cursor: 'pointer' }}
+          { key: 'affiliate', label: 'Affiliates (legacy)', count: roleCounts.affiliate || 0, accent: 'var(--teal)', icon: <Link size={12} color="var(--teal)" />, active: filterRole === 'affiliate' && filterVerification === 'all', apply: () => applyPillFilter({ role: 'affiliate' }) },
+          { key: 'client', label: 'Clients', count: roleCounts.client || 0, accent: 'var(--mu)', icon: <UsersIcon size={12} color="var(--mu)" />, active: filterRole === 'client' && filterVerification === 'all', apply: () => applyPillFilter({ role: 'client' }) },
+          {
+            key: 'total', label: 'Total', count: allUsers.length, accent: 'var(--gd)',
+            icon: <UsersIcon size={12} color="var(--gd)" />,
+            // "Total" is the reset: it's only lit when nothing is filtered.
+            active: filterRole === 'all' && filterVerification === 'all' && filterStatus === 'all',
+            apply: () => { setFilterRole('all'); setFilterVerification('all'); setFilterStatus('all'); },
+            trailing: loading ? <RefreshCw size={10} color="var(--mu)" style={{ animation: 'spin 1s linear infinite' }} /> : null,
+          },
+          {
+            key: 'verified', label: `Verified / ${FREE_VERIFICATION_LIMIT} free`, count: verifiedCount, accent: '#1d9bf0',
+            icon: <VerifiedBadge size={13} title="Verified experts" />,
+            active: filterVerification === 'verified',
+            apply: () => applyPillFilter({ verification: 'verified' }),
+          },
+          // Only worth a pill when there's something to act on.
+          ...(pendingVerifications > 0 ? [{
+            key: 'pending', label: 'Verification requests', count: pendingVerifications, accent: 'var(--gb)',
+            icon: <BadgeCheck size={13} color="var(--gb)" />,
+            active: filterVerification === 'pending',
+            apply: () => applyPillFilter({ verification: 'pending' }),
+            highlight: true,
+          }] : []),
+        ].map(({ key, label, count, accent, icon, active, apply, trailing, highlight }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={apply}
+            title={active ? 'Clear this filter' : `Show ${label.toLowerCase()}`}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px',
+              borderRadius: '8px', cursor: 'pointer', font: 'inherit', textAlign: 'left',
+              background: active ? 'rgba(26,184,160,0.08)' : highlight ? 'rgba(255,155,81,0.08)' : '#fff',
+              border: active
+                ? '1px solid var(--teal)'
+                : highlight ? '1px solid rgba(255,155,81,0.28)' : '1px solid rgba(0,0,0,0.06)',
+              boxShadow: active ? 'none' : '0 1px 4px rgba(0,0,0,0.04)',
+              transition: 'background 0.15s, border-color 0.15s',
+            }}
           >
-            <BadgeCheck size={13} color="var(--gb)" />
-            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gb)' }}>{pendingVerifications}</span>
-            <span style={{ fontSize: '0.78rem', color: 'var(--gb)' }}>Verification requests</span>
-          </div>
-        )}
+            {icon}
+            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: highlight ? accent : 'var(--gd)' }}>{count}</span>
+            <span style={{ fontSize: '0.78rem', color: highlight ? accent : 'var(--mu)' }}>{label}</span>
+            {trailing}
+          </button>
+        ))}
       </div>
 
       {/* Search & Filter Bar */}
