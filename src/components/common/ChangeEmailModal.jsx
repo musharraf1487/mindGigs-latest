@@ -5,36 +5,40 @@ import {
   GoogleAuthProvider,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
-  verifyBeforeUpdateEmail,
 } from 'firebase/auth';
 import { useAuth } from '../../context/AuthContext';
+import { changeEmail } from '../../services/authService';
 
 /**
  * Change-email flow, shared by the expert and client Settings screens.
  *
- * Deliberately verifyBeforeUpdateEmail() and not updateEmail(): Firebase
- * rejects the latter outright on any project with Email Enumeration Protection
- * switched on (the default), and even where it works it would move the account
- * onto an address nobody has proven they can read. This sends a confirmation
- * link to the NEW address and swaps the login only once it's clicked, so a
- * typo'd address can't lock anyone out of their own account.
+ * Two steps, and only the first is Firebase's: reauthenticate the person
+ * sitting here (password, or a Google popup for accounts with no password),
+ * then hand the actual change to the changeUserEmail Cloud Function, which
+ * moves Firebase Auth and users/{uid}.email together through the Admin SDK.
  *
- * Nothing is written to Firestore here — at the moment this resolves, the
- * change HASN'T happened. The user may click the link days later, on another
- * device, with this app not running. AuthContext's fetchUserData reconciles
- * users.email on the first load after it actually takes effect; that field
- * feeds payout requests, the account switcher and booking emails, so letting
- * it drift is not cosmetic.
+ * This used to call verifyBeforeUpdateEmail() instead. That mails a link to
+ * the new address and changes NOTHING until someone opens it — so when the
+ * link went unread (spam, or an admin fixing up an expert's placeholder
+ * address on their behalf) Firebase Auth silently kept the old email. Signing
+ * in with the new address then found no account, the login page offered
+ * signup, and people landed in a fresh empty profile under a second uid. The
+ * server-side write can't half-happen like that.
+ *
+ * What that costs: the new address is never proven readable, so a typo here
+ * moves the login to an inbox nobody can open. The backend writes
+ * emailVerified: false to record that honestly, and an admin can always change
+ * it back — see the changeUserEmail comment in functions/index.js.
  *
  * Lives in common/ rather than being written twice: two copies of a
  * reauthentication path would inevitably diverge, and the half that got fixed
  * wouldn't be the half with the bug.
  */
 export function ChangeEmailModal({ onClose, notify }) {
-  const { currentUser } = useAuth();
+  const { currentUser, refreshAuthUser } = useAuth();
   const [newEmail, setNewEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [sent, setSent] = useState(false);
+  const [changed, setChanged] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Accounts created through "Sign up with Google" have no password to
@@ -65,21 +69,27 @@ export function ChangeEmailModal({ onClose, notify }) {
         await reauthenticateWithPopup(currentUser, new GoogleAuthProvider());
       }
 
-      await verifyBeforeUpdateEmail(currentUser, next);
-      setSent(true);
-      notify?.(`Confirmation sent to ${next}. Your email changes once you click the link.`, 'success');
+      await changeEmail(next);
+
+      // The account has already moved server-side; this tab is the last thing
+      // still showing the old address. Failing to refresh wouldn't undo the
+      // change, so a broken refresh must not read as a failed change.
+      await refreshAuthUser?.().catch(() => {});
+
+      setChanged(next);
+      notify?.(`Your email is now ${next}. Use it to sign in from now on.`, 'success');
     } catch (err) {
       console.error(err);
       const code = err?.code || '';
-      if (code === 'auth/email-already-in-use') {
-        notify?.('That email is already used by another mindGigs account.', 'error');
-      } else if (code === 'auth/invalid-email') {
-        notify?.('That email address is not valid.', 'error');
-      } else if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
         notify?.('That password is incorrect.', 'error');
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         notify?.('Verification was cancelled.', 'warn');
+      } else if (code === 'auth/too-many-requests') {
+        notify?.('Too many attempts. Please wait a moment and try again.', 'error');
       } else {
+        // Errors from changeUserEmail arrive as plain Error messages already
+        // written for a user to read — pass them straight through.
         notify?.(err.message?.replace('Firebase: ', '') || 'Failed to change email', 'error');
       }
     } finally {
@@ -100,30 +110,28 @@ export function ChangeEmailModal({ onClose, notify }) {
           <h3 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--gd)' }}>Change Email</h3>
         </div>
 
-        {sent ? (
-          // The change is PENDING in the new inbox, not applied. Saying "email
-          // updated" here would be a lie, and would leave people wondering why
-          // signing in with the new address fails.
+        {changed ? (
+          // Done, not pending — the login moved the moment the request
+          // returned. The one thing worth spelling out is that the OLD address
+          // no longer signs in, since that's what people try first.
           <>
             <div style={{ display: 'flex', gap: 10, padding: '14px 16px', borderRadius: 10, background: 'rgba(26,184,160,0.06)', border: '1px solid rgba(26,184,160,0.18)', marginBottom: 20 }}>
               <CheckCircle2 size={18} color="var(--teal)" style={{ flexShrink: 0, marginTop: 1 }} />
               <div style={{ fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.55 }}>
-                We sent a confirmation link to <strong style={{ color: 'var(--gd)', overflowWrap: 'anywhere' }}>{newEmail.trim().toLowerCase()}</strong>.
-                Open it to finish the change.
+                Your email is now <strong style={{ color: 'var(--gd)', overflowWrap: 'anywhere' }}>{changed}</strong>.
               </div>
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--mu)', lineHeight: 1.6, marginBottom: 24 }}>
-              Until you click that link, keep signing in with your current address —
-              nothing has changed yet. Afterwards you'll sign in with the new one.
-              If the email doesn't arrive, check spam.
+              Sign in with the new address from now on — your old one no longer
+              works. Your password is unchanged, and you stay signed in here.
             </div>
             <button className="btn btn-gr" style={{ width: '100%' }} onClick={onClose}>Done</button>
           </>
         ) : (
           <form onSubmit={handleSubmit}>
             <div style={{ fontSize: '0.82rem', color: 'var(--mu)', marginBottom: 18, lineHeight: 1.55 }}>
-              We'll send a confirmation link to the new address. Your login only
-              changes once you open it, so a typo can't lock you out.
+              This changes the address you sign in with, straight away. Check it
+              carefully — you'll need to be able to receive email there.
             </div>
             <div style={{ marginBottom: 16 }}>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Current Email</label>

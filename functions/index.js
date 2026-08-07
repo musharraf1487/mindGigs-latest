@@ -8,6 +8,7 @@
  *   getAvailableSlots      — called by the booking calendar, returns genuinely free slots
  *   googleCalendarAuth     — starts an expert's (optional) Google Calendar connection
  *   googleCalendarCallback — OAuth redirect target, stores the expert's tokens
+ *   changeUserEmail        — moves an account onto a new email (Auth + Firestore, immediately)
  *   adminDeleteUser        — called by the Admin Dashboard, permanently removes a user profile
  *   adminImpersonateUser   — called by the Admin Dashboard, mints a "log in as this user" token
  *   endImpersonation       — hands a borrowed session back to the admin who started it
@@ -2351,6 +2352,132 @@ exports.checkAccountExists = onRequest({ secrets: ['CLIENT_URL'] }, async (req, 
     if (err.code === 'auth/invalid-email') return res.status(200).json({ exists: false });
     console.error('[checkAccountExists] lookup failed:', err);
     return res.status(500).json({ error: 'Lookup failed' });
+  }
+});
+
+// ─── changeUserEmail ───────────────────────────────────────────────────────────
+/**
+ * changeUserEmail — move an account onto a new email address, for real.
+ *
+ * This replaces a client-side verifyBeforeUpdateEmail() flow that did NOT work
+ * in practice. That call doesn't change anything by itself: it mails a
+ * confirmation link to the new address and Firebase only swaps the Auth email
+ * once somebody opens that link. If the link is never clicked — it lands in
+ * spam, or the address belongs to an expert whose profile an admin is fixing
+ * up on their behalf — Firebase Auth keeps the OLD address forever while the
+ * app cheerfully reports the change as sent. Signing in with the new address
+ * then finds no account, the login page offers signup, and the person ends up
+ * in a brand-new empty profile with a second uid. That is the bug this fixes.
+ *
+ * So the write happens here instead, through the Admin SDK, and it takes
+ * effect immediately: Firebase Auth and users/{uid}.email both move in the
+ * same request. Nothing depends on an email being delivered or a link clicked.
+ *
+ * The cost, stated plainly: nobody has proven they can read the new address.
+ * A typo now moves the login onto an inbox its owner can't open, and only an
+ * admin (or this endpoint again) can undo it. That is the deliberate trade for
+ * a flow that actually completes — mitigated by writing emailVerified: false,
+ * so the account is honestly marked as unproven rather than inheriting the old
+ * address's verified status.
+ *
+ * Two ways in, with different gates:
+ *   • SELF  — any signed-in user changing their own address. The client
+ *     reauthenticates first (password or Google popup); this checks the ID
+ *     token's auth_time to confirm that actually happened recently, because a
+ *     client-side reauth the server never sees is not a security control. This
+ *     is the same "recent login required" rule Firebase enforces on
+ *     updateEmail(), reimplemented here since the Admin SDK bypasses it.
+ *   • ADMIN — role === 'admin' passing someone else's targetUid, for fixing up
+ *     the placeholder addresses expert profiles are seeded with. No reauth
+ *     window: an admin who can already delete accounts and mint sign-in tokens
+ *     for them gains nothing from being made to retype a password.
+ *
+ * Request body: { newEmail, targetUid? }
+ * Headers:      Authorization: Bearer <Firebase ID token>
+ * Response:     { success, uid, email }
+ */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// How long after a reauthentication a self-service email change stays allowed.
+// Long enough to absorb a slow Google popup and a moment's hesitation, short
+// enough that a stolen token from an idle session is useless here.
+const REAUTH_MAX_AGE_SECONDS = 10 * 60;
+
+exports.changeUserEmail = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const authHeader = req.headers.authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!idToken) return res.status(401).json({ error: 'Missing Authorization token' });
+
+  let decoded;
+  try {
+    decoded = await getAuth().verifyIdToken(idToken);
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+  }
+
+  const { newEmail, targetUid } = req.body || {};
+  const email = typeof newEmail === 'string' ? newEmail.trim().toLowerCase() : '';
+  if (!email) return res.status(400).json({ error: 'newEmail is required' });
+  if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'That email address is not valid.' });
+
+  // Whose account is moving, and what earns the right to move it.
+  let uid = decoded.uid;
+  if (targetUid && targetUid !== decoded.uid) {
+    const caller = await requireAdmin(req, res);
+    if (!caller) return;
+    uid = targetUid;
+  } else {
+    const age = Math.floor(Date.now() / 1000) - (decoded.auth_time || 0);
+    if (!decoded.auth_time || age > REAUTH_MAX_AGE_SECONDS) {
+      return res.status(403).json({
+        code: 'reauth-required',
+        error: 'For your security, please confirm your password again before changing your email.',
+      });
+    }
+  }
+
+  try {
+    // Taken by someone else? updateUser would reject this anyway, but its
+    // error text isn't something to put in front of a user.
+    try {
+      const existing = await getAuth().getUserByEmail(email);
+      if (existing.uid !== uid) {
+        return res.status(409).json({ error: 'That email is already used by another mindGigs account.' });
+      }
+      // Already this account's address — nothing to do, and reporting success
+      // is honest: the requested end state is the current one.
+      return res.status(200).json({ success: true, uid, email });
+    } catch (err) {
+      if (err.code !== 'auth/user-not-found') throw err;
+    }
+
+    // emailVerified resets: the old address was proven, this one isn't, and
+    // carrying the flag across would silently launder that.
+    await getAuth().updateUser(uid, { email, emailVerified: false });
+
+    // Auth is the credential, but users.email is what payout requests, the
+    // account switcher and every booking email read. Letting the two drift is
+    // precisely the failure being fixed, so this is not fire-and-forget: if it
+    // throws, the caller hears about it.
+    await db.collection('users').doc(uid).set({ email }, { merge: true });
+
+    console.log(`[changeUserEmail] ${decoded.uid} changed ${uid} to ${email}`);
+    return res.status(200).json({ success: true, uid, email });
+  } catch (err) {
+    if (err.code === 'auth/email-already-exists') {
+      return res.status(409).json({ error: 'That email is already used by another mindGigs account.' });
+    }
+    if (err.code === 'auth/invalid-email') {
+      return res.status(400).json({ error: 'That email address is not valid.' });
+    }
+    if (err.code === 'auth/user-not-found') {
+      return res.status(404).json({ error: 'That account no longer exists.' });
+    }
+    console.error('[changeUserEmail] Failed:', err);
+    return res.status(500).json({ error: 'Failed to change email. Please try again.' });
   }
 });
 

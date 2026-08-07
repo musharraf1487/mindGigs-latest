@@ -3,6 +3,8 @@
  * Login-flow helpers that need a server round trip.
  */
 
+import { auth } from '../config/firebase';
+
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
 /**
@@ -41,4 +43,50 @@ export async function checkAccountExists(email) {
     console.error('[auth] Account lookup failed:', err);
     return null;
   }
+}
+
+/**
+ * Moves the signed-in account (or, for an admin, `targetUid`'s account) onto a
+ * new email address.
+ *
+ * The change lands in Firebase Auth AND users/{uid}.email server-side, and it
+ * is done the moment this resolves — unlike verifyBeforeUpdateEmail(), which
+ * only mails a link and leaves Auth on the old address until somebody clicks
+ * it. See the changeUserEmail comment in functions/index.js for why that flow
+ * was abandoned and what this costs.
+ *
+ * `getIdToken(true)` forces a refresh rather than reusing the cached token: the
+ * caller has just reauthenticated, and the backend reads auth_time off the
+ * token to confirm it. A stale token still carries the OLD auth_time and would
+ * be rejected as "please confirm your password again".
+ *
+ * @param {string} newEmail
+ * @param {{targetUid?: string}} [opts]  admin only — whose account to move
+ * @returns {Promise<{success: boolean, uid: string, email: string}>}
+ * @throws {Error} with the server's user-facing message
+ */
+export async function changeEmail(newEmail, { targetUid } = {}) {
+  if (!FUNCTIONS_URL) {
+    throw new Error('Email changes are not configured. Please contact support.');
+  }
+  if (!auth.currentUser) {
+    throw new Error('You must be logged in to do this.');
+  }
+
+  const idToken = await auth.currentUser.getIdToken(true);
+
+  const response = await fetch(`${FUNCTIONS_URL}/changeUserEmail`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ newEmail, ...(targetUid ? { targetUid } : {}) }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || `Request failed (${response.status})`);
+  }
+  return data;
 }

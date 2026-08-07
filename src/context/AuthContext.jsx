@@ -7,6 +7,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signInWithCustomToken,
+  reload,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
@@ -375,14 +376,13 @@ export function AuthProvider({ children }) {
         // and there is no affiliate portal left for it to point at.
         const data = { ...snap.data(), role: effectiveRole(snap.data().role) };
 
-        // Reconcile a completed email change. Settings uses
-        // verifyBeforeUpdateEmail(), which only swaps the Auth email once the
-        // user clicks the link in their NEW inbox — possibly days later, on
-        // another device, with this app never running. So Firestore can't be
-        // written at request time; it catches up here instead, on the first
-        // load after the change actually took effect. users.email feeds payout
-        // requests, the account switcher and booking emails, so leaving it
-        // stale is not cosmetic.
+        // Reconcile an email change that happened outside this app: an admin
+        // editing the account in the Firebase console, or a stale
+        // verifyBeforeUpdateEmail link from the old flow finally being clicked.
+        // The current flow (ChangeEmailModal → changeUserEmail) writes both
+        // sides server-side, so this is a safety net rather than the mechanism.
+        // Keeping it matters because users.email feeds payout requests, the
+        // account switcher and booking emails — drift there is not cosmetic.
         const authEmail = auth.currentUser?.email;
         if (authEmail && data.email && authEmail !== data.email) {
           data.email = authEmail;
@@ -408,6 +408,28 @@ export function AuthProvider({ children }) {
 
   async function refreshUserData() {
     if (currentUser?.uid) await fetchUserData(currentUser.uid, { remember: !impersonatedBy });
+  }
+
+  /**
+   * Re-read the Firebase Auth account itself, then the Firestore doc behind it.
+   *
+   * Needed after a server-side credential change (ChangeEmailModal): the Admin
+   * SDK moved the account, but this tab's `currentUser` is a local snapshot and
+   * would keep rendering the old email until something forced it to refetch.
+   * onAuthStateChanged does NOT fire for this — the session is unchanged, only
+   * its contents are.
+   *
+   * The ordering matters: reload() mutates the existing user object IN PLACE
+   * rather than handing back a new one, so setCurrentUser(auth.currentUser)
+   * would be a no-op reference-wise and React would skip the render. The
+   * fetchUserData() call underneath always sets a fresh userData object, which
+   * is what actually repaints the provider — and by then currentUser.email has
+   * already been mutated to the new address.
+   */
+  async function refreshAuthUser() {
+    if (!auth.currentUser) return;
+    await reload(auth.currentUser).catch((err) => console.error('Failed to reload auth user:', err));
+    await fetchUserData(auth.currentUser.uid, { remember: !impersonatedBy });
   }
 
   /**
@@ -547,6 +569,7 @@ export function AuthProvider({ children }) {
       loginWithGoogle,
       logout,
       refreshUserData,
+      refreshAuthUser,
       switchMode,
       completeExpertOnboarding,
       impersonate,
