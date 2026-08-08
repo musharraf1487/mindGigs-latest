@@ -289,6 +289,34 @@ export function defaultMeta() {
 }
 
 /**
+ * The privacy policy.
+ *
+ * Indexable, unlike the other non-expert routes: it owns a fixed address
+ * (/privacy, see STATIC_ROUTES in App.jsx), the same content renders there
+ * every time, and it's a page people legitimately search for by name — "does
+ * this site sell my data" is a real query. It's also the kind of page Google
+ * and app-store reviewers expect to be able to reach and cite.
+ *
+ * No jsonLd. There is nothing here to mark up that a WebPage node wouldn't be
+ * restating from the title, and this file's rule is to emit structured data
+ * only for things actually rendered on the page.
+ */
+export function privacyMeta() {
+  return {
+    ...DEFAULT_META,
+    title: composeTitle('Privacy Policy'),
+    // Written to land under DESC_MAX on its own rather than relying on
+    // truncate() — a snippet cut mid-clause with an ellipsis is what Google
+    // shows searchers, and this one is short enough not to need cutting.
+    description:
+      'How mindGigs collects, uses, shares, and protects your personal information — '
+      + 'payments, bookings, calendars, newsletters, cookies, retention, and your rights.',
+    canonical: siteUrl('privacy'),
+    noindex: false,
+  };
+}
+
+/**
  * A vanity URL that hasn't resolved yet.
  *
  * The app opens on `resolving-handle` and can't name the expert until the

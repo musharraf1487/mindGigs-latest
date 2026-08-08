@@ -14,7 +14,7 @@ import { categorySlug, categoryFromSlug } from './data/categories';
 import { captureReferralFromUrl } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { slugify } from './utils/slug';
-import { applySeo, expertMeta, bookMeta, directoryMeta, defaultMeta, noindexMeta, resolvingMeta } from './utils/seo';
+import { applySeo, expertMeta, bookMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
 import './styles/utilities.css';
@@ -78,6 +78,29 @@ function getDirectoryRouteFromLocation() {
   const parts = pathSegments();
   if (parts.length === 0 || parts[0].toLowerCase() !== 'experts') return null;
   return { category: parts[1] ? categoryFromSlug(parts[1]) : null };
+}
+
+// ── Static routes ─────────────────────────────────────────────────────────────
+// Pages that own a fixed address and need nothing resolved to render — no
+// expert, no category, no Firestore read.
+//
+// They have to be recognised BEFORE the vanity-URL check below, and they can't
+// simply fall through it: every one of these words is in RESERVED_HANDLES, so
+// getPendingPathFromLocation() returns null for them and the app quietly
+// treated /privacy as "no route at all" and rendered the homepage. Being
+// reserved is what stops an expert claiming the handle; it is not a route.
+const STATIC_ROUTES = { privacy: 'privacy' };
+
+function getStaticRouteFromLocation() {
+  const parts = pathSegments();
+  if (parts.length !== 1) return null;
+  return STATIC_ROUTES[parts[0].toLowerCase()] || null;
+}
+
+/** Reverse of the above, so nav() and the parser can't drift apart. */
+function staticRoutePath(page) {
+  const entry = Object.entries(STATIC_ROUTES).find(([, target]) => target === page);
+  return entry ? `/${entry[0]}` : null;
 }
 
 // Address-bar path for a directory view. Kept next to the parser above so the
@@ -179,6 +202,11 @@ const SEO_PAGE_LABELS = {
 export default function App() {
   const { currentUser, userData, authLoading, logout: firebaseLogout, refreshUserData, impersonating } = useAuth();
   const [page, setPage] = useState(() => {
+    // The URL wins for a static route, ahead of history.state: the path IS the
+    // page for these, and a stale state entry (say 'landingboard', left over
+    // from before /privacy was routable) must not override an explicit address.
+    const staticRoute = getStaticRouteFromLocation();
+    if (staticRoute) return staticRoute;
     if (window.history.state?.page) return resolvePage(window.history.state.page);
     if (getDirectoryRouteFromLocation()) return 'experts';
     return getPendingPathFromLocation() ? 'resolving-handle' : 'landingboard';
@@ -328,7 +356,11 @@ export default function App() {
   // History state init + popstate handler
   useEffect(() => {
     if (!window.history.state?.page) {
-      window.history.replaceState({ page: 'landingboard', expertId: null, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: null }, '', window.location.href);
+      // Seeded with the route the URL actually names, not a blanket
+      // 'landingboard' — otherwise a cold load of /privacy records the homepage
+      // in its own history entry, and the first Back lands on the wrong page.
+      const initialPage = getStaticRouteFromLocation() || 'landingboard';
+      window.history.replaceState({ page: initialPage, expertId: null, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: null }, '', window.location.href);
     }
     const handlePopState = (e) => {
       const s = e.state;
@@ -642,7 +674,13 @@ export default function App() {
     // always resets the path (even with no resolvable handle) so the address
     // bar never shows a stale expert's URL.
     let urlPath = window.location.href;
-    if (p === 'public-profile') {
+    const staticPath = staticRoutePath(p);
+    if (staticPath) {
+      // A static page has a real, shareable address — without this the policy
+      // opened while the address bar still read '/', so the link couldn't be
+      // copied and a reload bounced back to whatever the previous page was.
+      urlPath = staticPath;
+    } else if (p === 'public-profile') {
       urlPath = resolvedForNav?.handle ? '/' + resolvedForNav.handle : '/';
     } else if (p === 'book-detail') {
       const bookSlug = ctx?.book?.title ? slugify(ctx.book.title) : '';
@@ -651,7 +689,9 @@ export default function App() {
       // Reads ctx.category rather than the activeCategory state, which this
       // same call is still in the middle of setting above.
       urlPath = directoryPath(ctx?.category ?? activeCategory);
-    } else if (['public-profile', 'book-detail', 'experts'].includes(page)) {
+    } else if (['public-profile', 'book-detail', 'experts'].includes(page) || staticRoutePath(page)) {
+      // Leaving a page that owns a path — reset, or the address bar keeps
+      // showing /privacy while the homepage renders underneath it.
       urlPath = '/';
     }
 
@@ -720,6 +760,10 @@ export default function App() {
       // `experts` feeds the ItemList — the directory's structured data lists
       // the profiles it links to, so it has to see the roster.
       meta = directoryMeta(activeCategory, experts);
+    } else if (page === 'privacy') {
+      // The one non-expert route that IS indexable — it has a fixed address and
+      // fixed content. See privacyMeta().
+      meta = privacyMeta();
     } else if (page === 'landingboard') {
       // Also the fallback when a vanity URL matches no expert (see the pending
       // path resolver above), so the canonical here deliberately points at the

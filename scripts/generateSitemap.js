@@ -5,12 +5,13 @@
  *
  * This has to be generated rather than hand-written because the crawlable URL
  * surface IS the expert list. Look at nav() in src/App.jsx: it only ever writes
- * a real address-bar path for four pages —
+ * a real address-bar path for five pages —
  *
  *   /{handle}              public-profile
  *   /{handle}/{book-slug}  book-detail
  *   /experts               the directory
  *   /experts/{category}    the directory, filtered
+ *   /privacy               the privacy policy
  *
  * — and leaves the URL untouched for everything else. Login, signup and the
  * dashboards have no distinct URL at all; they render at whatever path the
@@ -108,6 +109,13 @@ async function main() {
   }
 
   entries.push(urlEntry({ loc: `${ORIGIN}/experts`, changefreq: 'daily', priority: '0.9', lastmod: today }));
+
+  // The privacy policy. The only non-expert page here besides the homepage and
+  // the directory — it has a fixed address and fixed content, so unlike the
+  // signed-in app screens it's a real, citable URL. Low priority and yearly:
+  // it should be findable, not competing with the pages that sell anything.
+  entries.push(urlEntry({ loc: `${ORIGIN}/privacy`, changefreq: 'yearly', priority: '0.3' }));
+
   for (const c of EXPERT_CATEGORIES) {
     if (!inUse.has(c)) continue;
     entries.push(urlEntry({ loc: `${ORIGIN}/experts/${categorySlug(c)}`, changefreq: 'weekly', priority: '0.7' }));
