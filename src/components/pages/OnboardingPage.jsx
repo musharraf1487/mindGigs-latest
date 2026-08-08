@@ -95,7 +95,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
     [headline, tags, bio]
   );
 
-  // Highlights & Achievements
+  // Highlights
   const [highlightTitle, setHighlightTitle] = useState('');
   const [highlightLink, setHighlightLink] = useState('');
 
@@ -477,7 +477,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                 </>
               )}
 
-              {/* Highlights & Achievements */}
+              {/* Highlights */}
               {offerTab === 4 && (
                 <>
                   <div style={{ background: 'rgba(25,181,166,0.05)', border: '1px solid rgba(25,181,166,0.15)', borderRadius: 10, padding: '12px 16px', marginBottom: 20, fontSize: '.82rem', color: 'var(--sl)' }}>

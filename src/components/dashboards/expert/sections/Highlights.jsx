@@ -284,7 +284,7 @@ export function Highlights({ user, expertData, notify }) {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 30 }}>
         <div>
-          <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Highlights & Achievements</h2>
+          <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Highlights</h2>
           <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Showcase awards, press mentions, and other achievements.</p>
         </div>
         <button className="btn btn-gr" onClick={() => setShowCreate(true)}>+ Add Highlight</button>

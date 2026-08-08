@@ -336,18 +336,20 @@ function SectionHeader({ icon, eyebrow, title }) {
         {icon}
       </div>
       <div>
-        <div
-          style={{
-            fontFamily: 'var(--fu)',
-            fontSize: '.68rem',
-            fontWeight: 700,
-            letterSpacing: '0.08em',
-            color: 'var(--teal)',
-            textTransform: 'uppercase',
-          }}
-        >
-          {eyebrow}
-        </div>
+        {eyebrow && (
+          <div
+            style={{
+              fontFamily: 'var(--fu)',
+              fontSize: '.68rem',
+              fontWeight: 700,
+              letterSpacing: '0.08em',
+              color: 'var(--teal)',
+              textTransform: 'uppercase',
+            }}
+          >
+            {eyebrow}
+          </div>
+        )}
         <div style={{ fontFamily: 'var(--fu)', fontSize: '1.25rem', fontWeight: 700, color: 'var(--gd)', marginTop: 2 }}>
           {title}
         </div>
@@ -811,13 +813,12 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           )}
         </div>
 
-        {/* Highlights & Achievements */}
+        {/* Highlights */}
         {highlights.length > 0 && (
         <div style={{ marginTop: 56 }}>
           <SectionHeader
             icon={<Award size={18} color="var(--teal)" />}
-            eyebrow="Highlights"
-            title="Achievements"
+            title="Highlights"
           />
           <div className="grid-3" style={{ gap: 16 }}>
             {highlights.map((h, i) => {
