@@ -679,7 +679,12 @@ export default function App() {
       // A static page has a real, shareable address — without this the policy
       // opened while the address bar still read '/', so the link couldn't be
       // copied and a reload bounced back to whatever the previous page was.
-      urlPath = staticPath;
+      //
+      // ctx.hash deep-links a section (the footer's "Cookie Policy" points at
+      // the privacy policy's cookies section). It goes in the URL rather than
+      // being passed as a prop so the page scrolls the same way whether it was
+      // reached by click or by someone pasting the link.
+      urlPath = ctx?.hash ? `${staticPath}#${ctx.hash}` : staticPath;
     } else if (p === 'public-profile') {
       urlPath = resolvedForNav?.handle ? '/' + resolvedForNav.handle : '/';
     } else if (p === 'book-detail') {

@@ -1244,18 +1244,26 @@ export function LandingBoard({ nav, onLogin, experts }) {
                         <div>
                             <h4 className="lb-footer-heading">Company</h4>
                             <ul className="lb-footer-links">
-                                <li><a href="#">About Us</a></li>
-                                <li><a href="#">Careers</a></li>
-                                <li><a href="#">Affiliate Program</a></li>
-                                <li><a href="#">Contact</a></li>
+                                {/* No About page exists — this points at the section that
+                                    actually says who the platform is for, rather than at
+                                    a '#' that goes nowhere. */}
+                                <li><a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')}>About Us</a></li>
+                                <li><a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')}>Affiliate Program</a></li>
+                                <li><a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')}>FAQs</a></li>
+                                {/* A real mailbox rather than a contact page that doesn't
+                                    exist — this is the address the booking emails already
+                                    tell people to write to. */}
+                                <li><a href="mailto:support@mindgigs.com">Contact</a></li>
                             </ul>
                         </div>
                         <div>
                             <h4 className="lb-footer-heading">Legal</h4>
                             <ul className="lb-footer-links">
-                                <li><a href="#">Privacy Policy</a></li>
-                                <li><a href="#">Terms of Service</a></li>
-                                <li><a href="#">Cookie Policy</a></li>
+                                <li><a href="/privacy" onClick={(e) => { e.preventDefault(); nav('privacy'); }}>Privacy Policy</a></li>
+                                {/* The cookie policy IS section 10 of the privacy policy —
+                                    deep-linked there rather than promising a separate
+                                    document that was never written. */}
+                                <li><a href="/privacy#cookies-and-local-storage" onClick={(e) => { e.preventDefault(); nav('privacy', { hash: 'cookies-and-local-storage' }); }}>Cookie Policy</a></li>
                             </ul>
                         </div>
                     </div>

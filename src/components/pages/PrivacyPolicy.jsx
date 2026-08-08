@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 
 /**
@@ -303,7 +303,35 @@ function Paragraph({ item }) {
   );
 }
 
+/**
+ * Stable anchor for a section, derived from its heading with the leading
+ * number dropped: '10. Cookies and Local Storage' → 'cookies-and-local-storage'.
+ * Renumbering the document therefore doesn't break a link someone shared, but
+ * renaming a heading does — which is the right trade for a legal page where
+ * headings are the stable part.
+ */
+function sectionId(heading) {
+  return heading
+    .replace(/^\d+\.\s*/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
 export function PrivacyPolicy({ nav }) {
+  // The footer's "Cookie Policy" links straight at section 10, and the ids make
+  // any section shareable. Deferred a frame because the sections don't exist in
+  // the DOM until after this first paint.
+  useEffect(() => {
+    const id = window.location.hash.replace(/^#/, '');
+    if (!id) return;
+    const frame = requestAnimationFrame(() => {
+      const el = document.getElementById(id);
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 80 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   // nav() pushes real history entries (see App.jsx), so Back returns wherever
   // they came from — the signup form, most often. Falls back to the homepage
   // for someone who landed here with nothing behind them.
@@ -372,7 +400,7 @@ export function PrivacyPolicy({ nav }) {
         <div style={{ height: 1, background: 'rgba(0,0,0,0.06)', margin: '24px 0 8px' }} />
 
         {SECTIONS.map((section) => (
-          <section key={section.heading} style={{ marginTop: 28 }}>
+          <section key={section.heading} id={sectionId(section.heading)} style={{ marginTop: 28, scrollMarginTop: 80 }}>
             <h2 style={headingStyle}>{section.heading}</h2>
             {section.paragraphs.map((item, i) => (
               <Paragraph key={i} item={item} />
