@@ -158,7 +158,13 @@ export function Newsletter({ user, notify }) {
       const result = await sendNewsletter(id);
 
       setSendResult(result);
-      notify(`Sent to ${result.delivered} subscribers.`, 'success');
+      const missed = (result.bounced || 0) + (result.failed || 0);
+      notify(
+        missed > 0
+          ? `Sent to ${result.delivered} subscribers — ${missed} didn't go through.`
+          : `Sent to ${result.delivered} subscribers.`,
+        missed > 0 ? 'warn' : 'success',
+      );
       resetCompose();
       await loadData();
     } catch (err) {
@@ -547,20 +553,29 @@ export function Newsletter({ user, notify }) {
             </div>
           )}
 
-          {/* Result */}
-          {sendResult && !sendResult.error && (
-            <div style={{
-              marginTop: 20, padding: 16, background: 'rgba(25,181,166,0.06)',
-              border: '1px solid rgba(25,181,166,0.15)', borderRadius: 8,
-            }}>
-              <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--teal)' }}>
-                ✓ Newsletter sent
-              </p>
-              <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 4 }}>
-                Delivered: {sendResult.delivered} · Bounced: {sendResult.bounced} · Failed: {sendResult.failed}
-              </p>
-            </div>
-          )}
+          {/* Result. A run that delivered nothing comes back as an error from
+              the function, so it can never reach the tick below. Anything that
+              partly failed is reported in amber rather than dressed up as a
+              clean success. */}
+          {sendResult && !sendResult.error && (() => {
+            const imperfect = (sendResult.bounced || 0) + (sendResult.failed || 0) > 0;
+            return (
+              <div style={{
+                marginTop: 20, padding: 16, borderRadius: 8,
+                background: imperfect ? 'rgba(255,155,81,0.08)' : 'rgba(25,181,166,0.06)',
+                border: `1px solid ${imperfect ? 'rgba(255,155,81,0.25)' : 'rgba(25,181,166,0.15)'}`,
+              }}>
+                <p style={{ fontSize: '0.88rem', fontWeight: 600, color: imperfect ? '#b45309' : 'var(--teal)' }}>
+                  {imperfect
+                    ? `Sent to ${sendResult.delivered} of ${sendResult.total} subscribers`
+                    : '✓ Newsletter sent'}
+                </p>
+                <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 4 }}>
+                  Delivered: {sendResult.delivered} · Bounced: {sendResult.bounced} · Failed: {sendResult.failed}
+                </p>
+              </div>
+            );
+          })()}
           {sendResult?.error && (
             <div style={{
               marginTop: 20, padding: 16, background: 'rgba(232,68,68,0.06)',
@@ -673,6 +688,11 @@ export function Newsletter({ user, notify }) {
                       {nl.bounced > 0 && ` · ${nl.bounced} bounced`}
                       {nl.failed > 0 && ` · ${nl.failed} failed`}
                     </div>
+                    {nl.status === 'failed' && nl.lastError && (
+                      <div style={{ fontSize: '0.72rem', color: '#e84444', marginTop: 4, overflowWrap: 'anywhere' }}>
+                        {nl.lastError}
+                      </div>
+                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {isEditable(nl) && (

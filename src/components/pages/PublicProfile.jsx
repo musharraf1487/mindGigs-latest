@@ -741,36 +741,114 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
       <div style={{ maxWidth: 880, margin: '0 auto', padding: '48px 24px 64px' }}>
         {/* Profile Header */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-          <div style={{ position: 'relative', width: 200, height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div
-              style={{
-                position: 'absolute',
-                inset: -24,
-                borderRadius: 24,
-                background: 'radial-gradient(circle, rgba(25,148,136,0.22) 0%, rgba(15,23,42,0.12) 55%, rgba(15,23,42,0) 75%)',
-                filter: 'blur(2px)',
-              }}
-            />
-            <div
-              style={{
-                position: 'relative',
-                width: 200,
-                height: 250,
-                borderRadius: 16,
-                background: 'linear-gradient(135deg, var(--gd), var(--teal))',
-                boxShadow: '0 12px 32px rgba(15,23,42,0.25)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                overflow: 'hidden',
-              }}
-            >
-              {expert.image ? (
-                <img src={expert.image} alt={expert.name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center' }} />
-              ) : (
-                <span style={{ fontFamily: 'var(--fu)', fontSize: 72, fontWeight: 700, color: '#fff' }}>{initials}</span>
-              )}
+          {/* Portrait, with the newsletter box beside it. `gap` clears the
+              radial glow bleeding 24px out of the portrait's box; wrapping
+              drops the box underneath on a narrow screen rather than
+              squeezing either of them. */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 40, flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', width: 200, height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: -24,
+                  borderRadius: 24,
+                  background: 'radial-gradient(circle, rgba(25,148,136,0.22) 0%, rgba(15,23,42,0.12) 55%, rgba(15,23,42,0) 75%)',
+                  filter: 'blur(2px)',
+                }}
+              />
+              <div
+                style={{
+                  position: 'relative',
+                  width: 200,
+                  height: 250,
+                  borderRadius: 16,
+                  background: 'linear-gradient(135deg, var(--gd), var(--teal))',
+                  boxShadow: '0 12px 32px rgba(15,23,42,0.25)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                {expert.image ? (
+                  <img src={expert.image} alt={expert.name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center' }} />
+                ) : (
+                  <span style={{ fontFamily: 'var(--fu)', fontSize: 72, fontWeight: 700, color: '#fff' }}>{initials}</span>
+                )}
+              </div>
             </div>
+
+            {/* Newsletter signup — only on a finished profile (an unpublished one
+                has no newsletter to send yet) and never on your own. */}
+            {expert.onboardingComplete && !isOwnProfile && (
+              <div style={{ width: 240, maxWidth: '100%', textAlign: 'left' }}>
+                {!showSubForm ? (
+                  <button
+                    onClick={() => {
+                      setShowSubForm(true);
+                      if (!subEmail && currentUser?.email) setSubEmail(currentUser.email);
+                    }}
+                    style={{
+                      width: '100%', padding: '16px 18px', borderRadius: 12,
+                      border: '1px solid rgba(25,181,166,0.22)', background: 'rgba(25,181,166,0.04)',
+                      cursor: 'pointer', textAlign: 'left',
+                    }}
+                  >
+                    <Mail size={18} color="var(--teal)" />
+                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--gd)', marginTop: 8 }}>
+                      {firstName}'s newsletter
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--mu)', marginTop: 4, lineHeight: 1.5 }}>
+                      Straight to your inbox. Unsubscribe any time.
+                    </div>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--teal)', marginTop: 10 }}>
+                      Subscribe →
+                    </div>
+                  </button>
+                ) : subStatus === 'subscribed' || subStatus === 'resubscribed' ? (
+                  <div style={{
+                    padding: '16px 18px', borderRadius: 12,
+                    background: 'rgba(25,181,166,0.06)', border: '1px solid rgba(25,181,166,0.15)',
+                  }}>
+                    <p style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--teal)', margin: 0, lineHeight: 1.5 }}>
+                      ✓ Subscribed to {firstName}'s newsletter
+                    </p>
+                  </div>
+                ) : (
+                  <div style={{
+                    padding: '16px 18px', borderRadius: 12,
+                    border: '1px solid rgba(25,181,166,0.22)', background: '#fff',
+                  }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 10 }}>
+                      Get {firstName}'s newsletter
+                    </div>
+                    {/* Stacked, not side by side — at this width an inline input
+                        and button leave room for neither. */}
+                    <input
+                      className="input"
+                      placeholder="Your email"
+                      type="email"
+                      value={subEmail}
+                      onChange={(e) => { setSubEmail(e.target.value); setSubStatus(null); }}
+                      style={{ width: '100%', fontSize: '0.84rem' }}
+                    />
+                    <button
+                      className="btn btn-gr btn-sm"
+                      disabled={subLoading || !subEmail.trim() || !subEmail.includes('@')}
+                      onClick={handleNewsletterSubscribe}
+                      style={{ width: '100%', marginTop: 8 }}
+                    >
+                      {subLoading ? '…' : 'Subscribe'}
+                    </button>
+                    {subStatus === 'already_subscribed' && (
+                      <p style={{ fontSize: '0.74rem', color: 'var(--mu)', marginTop: 8, lineHeight: 1.5 }}>
+                        You're already subscribed to this newsletter.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div style={{ marginTop: 24 }}>
@@ -849,71 +927,6 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             </div>
           )}
 
-          {/* Newsletter signup — only on a finished profile (an unpublished one
-              has no newsletter to send yet) and never on your own. */}
-          {expert.onboardingComplete && !isOwnProfile && (
-            <div style={{ marginTop: 24, width: '100%' }}>
-              {!showSubForm ? (
-                <button
-                  onClick={() => {
-                    setShowSubForm(true);
-                    if (!subEmail && currentUser?.email) setSubEmail(currentUser.email);
-                  }}
-                  style={{
-                    width: '100%', padding: '14px 20px', borderRadius: 10,
-                    border: '1px solid rgba(25,181,166,0.2)', background: 'rgba(25,181,166,0.03)',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center',
-                    justifyContent: 'center', gap: 8, fontSize: '0.88rem',
-                    fontWeight: 600, color: 'var(--teal)',
-                  }}
-                >
-                  <Mail size={16} />
-                  Subscribe to {firstName}'s newsletter
-                </button>
-              ) : subStatus === 'subscribed' || subStatus === 'resubscribed' ? (
-                <div style={{
-                  width: '100%', padding: '16px 20px', borderRadius: 10,
-                  background: 'rgba(25,181,166,0.06)', border: '1px solid rgba(25,181,166,0.15)',
-                  textAlign: 'center',
-                }}>
-                  <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--teal)', margin: 0 }}>
-                    ✓ Subscribed to {firstName}'s newsletter
-                  </p>
-                </div>
-              ) : (
-                <div className="card" style={{ padding: 20, width: '100%', textAlign: 'left' }}>
-                  <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 12 }}>
-                    Get {firstName}'s newsletter
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <input
-                      className="input"
-                      placeholder="Your email"
-                      type="email"
-                      value={subEmail}
-                      onChange={(e) => { setSubEmail(e.target.value); setSubStatus(null); }}
-                      style={{ flex: 1, minWidth: 200 }}
-                    />
-                    <button
-                      className="btn btn-gr btn-sm"
-                      disabled={subLoading || !subEmail.trim() || !subEmail.includes('@')}
-                      onClick={handleNewsletterSubscribe}
-                    >
-                      {subLoading ? '…' : 'Subscribe'}
-                    </button>
-                  </div>
-                  {subStatus === 'already_subscribed' && (
-                    <p style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 8 }}>
-                      You're already subscribed to this newsletter.
-                    </p>
-                  )}
-                  <p style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 10 }}>
-                    Sent by {expert.name} via mindGigs. Unsubscribe any time from any email.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Highlights */}

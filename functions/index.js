@@ -3591,38 +3591,30 @@ exports.sendNewsletter = onRequest(
         return res.status(400).json({ error: 'You have no active subscribers yet.' });
       }
 
+      // Two distinct things, even though they hold the same address today:
+      //   impersonateUser — WHO we authenticate as. Must be a real Workspace
+      //                     user; domain-wide delegation cannot assume an alias.
+      //   senderEmail     — what goes in the From: header, below.
+      // newsletter@mindgigs.com started life as an alias and is now a full
+      // Workspace user, which is what makes it usable as a delegation subject
+      // at all. Keep the two reads separate: if the impersonated account ever
+      // moves, only the subject changes and the From: line stays put.
+      const impersonateUser = (process.env.GOOGLE_IMPERSONATE_USER || '').trim();
+      if (!impersonateUser) {
+        console.error('[sendNewsletter] GOOGLE_IMPERSONATE_USER not set — nobody to authenticate as');
+        return res.status(500).json({ error: 'Newsletter sending is not configured yet.' });
+      }
+
       // Authorize BEFORE flipping the doc to 'sending' — a credentials problem
       // should leave the draft editable rather than stuck mid-send.
       let gmail;
       try {
-        gmail = await gmailClientFor(senderEmail, credentials);
+        gmail = await gmailClientFor(impersonateUser, credentials);
       } catch (err) {
-        // newsletter@ is an alias, and Google will not always accept an alias
-        // as a delegation subject. Fall back to the real Workspace user the
-        // calendar integration already impersonates: the From: header still
-        // says newsletter@mindgigs.com as long as it's a send-as alias on that
-        // account (Gmail silently rewrites From: to the primary address if it
-        // isn't — which is the symptom to look for if mail arrives from the
-        // wrong sender).
-        const fallback = (process.env.GOOGLE_IMPERSONATE_USER || '').trim();
-        if (!fallback || fallback === senderEmail) {
-          console.error('[sendNewsletter] Gmail delegation failed for %s: %s', senderEmail, err?.message || err);
-          return res.status(500).json({
-            error: 'Could not authenticate with Gmail. Check the domain-wide delegation grant for the gmail.send scope.',
-          });
-        }
-        console.warn(
-          '[sendNewsletter] Delegation to %s failed (%s) — falling back to %s',
-          senderEmail, err?.message || err, fallback,
-        );
-        try {
-          gmail = await gmailClientFor(fallback, credentials);
-        } catch (fallbackErr) {
-          console.error('[sendNewsletter] Fallback delegation to %s also failed: %s', fallback, fallbackErr?.message || fallbackErr);
-          return res.status(500).json({
-            error: 'Could not authenticate with Gmail. Check the domain-wide delegation grant for the gmail.send scope.',
-          });
-        }
+        console.error('[sendNewsletter] Gmail delegation failed for %s: %s', impersonateUser, err?.message || err);
+        return res.status(500).json({
+          error: 'Could not authenticate with Gmail. Check the domain-wide delegation grant for the gmail.send scope.',
+        });
       }
 
       await nlRef.update({ status: 'sending', sendStartedAt: new Date().toISOString() });
@@ -3646,6 +3638,10 @@ exports.sendNewsletter = onRequest(
       let delivered = 0;
       let bounced = 0;
       let failed = 0;
+      // Kept so a run that delivers nothing can say WHY, rather than reporting
+      // a cheerful zero. Overwhelmingly the same error for every recipient
+      // (a misconfigured sending account), so the last one is representative.
+      let lastError = null;
 
       for (let i = 0; i < subscribers.length; i += NEWSLETTER_BATCH_SIZE) {
         const batch = subscribers.slice(i, i + NEWSLETTER_BATCH_SIZE);
@@ -3692,6 +3688,7 @@ exports.sendNewsletter = onRequest(
             delivered++;
           } catch (err) {
             const message = err?.message || String(err);
+            lastError = message;
             console.error(`[sendNewsletter] Failed to send to ${sub.email}: ${message}`);
 
             // Only a REJECTED ADDRESS counts as a bounce. Gmail accepting a
@@ -3716,18 +3713,45 @@ exports.sendNewsletter = onRequest(
         }
       }
 
+      // Finishing the loop is not the same thing as sending the newsletter.
+      // A run where every single message was rejected — a sending account with
+      // Gmail switched off, a revoked delegation — used to be recorded as
+      // 'sent' and reported with a tick, which is the most misleading thing
+      // this endpoint could possibly do: the expert believes their audience
+      // heard from them and never looks again.
+      const nothingDelivered = delivered === 0;
+
       await nlRef.update({
-        status: 'sent',
-        sentAt: new Date().toISOString(),
+        status: nothingDelivered ? 'failed' : 'sent',
+        // Only stamped when something actually left — the history reads
+        // "Sent <date>" off this.
+        sentAt: nothingDelivered ? null : new Date().toISOString(),
         totalRecipients: subscribers.length,
         delivered,
         bounced,
         failed,
+        lastError: lastError ? String(lastError).slice(0, 500) : null,
       });
 
       console.log(
         `[sendNewsletter] ${newsletterId}: ${delivered} delivered, ${bounced} bounced, ${failed} failed of ${subscribers.length}`,
       );
+
+      if (nothingDelivered) {
+        // 502, and the underlying Gmail message verbatim: "Mail service not
+        // enabled" or "unauthorized_client" tells whoever is looking exactly
+        // which knob to turn, where "sending failed" would start a hunt.
+        return res.status(502).json({
+          error: lastError
+            ? `Nothing was delivered — Gmail rejected every message: ${lastError}`
+            : 'Nothing was delivered. No subscriber could be reached.',
+          delivered,
+          bounced,
+          failed,
+          total: subscribers.length,
+        });
+      }
+
       return res.status(200).json({ delivered, bounced, failed, total: subscribers.length });
     } catch (err) {
       console.error('[sendNewsletter] Error:', err);
