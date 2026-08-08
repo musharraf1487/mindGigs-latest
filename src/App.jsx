@@ -121,6 +121,9 @@ const OnboardingPage = lazy(() => import('./components/pages/OnboardingPage').th
 const BookingFlow = lazy(() => import('./components/pages/BookingFlow').then(m => ({ default: m.BookingFlow })));
 const Dashboard = lazy(() => import('./components/dashboards/Dashboard').then(m => ({ default: m.Dashboard })));
 const AdminDashboard = lazy(() => import('./components/dashboards/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+// Lazy for the same reason as the rest: reached only from the signup form's
+// disclaimer, so no visitor should pay for the policy text on first paint.
+const PrivacyPolicy = lazy(() => import('./components/pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
 
 // Shown while a lazy chunk is in flight. Deliberately the same mark and
 // background as the 'resolving-handle' state below, so a cold load that passes
@@ -170,6 +173,7 @@ const SEO_PAGE_LABELS = {
   booking: 'Book a Session',
   dashboard: 'Dashboard',
   'admin-dashboard': 'Admin',
+  privacy: 'Privacy Policy',
 };
 
 export default function App() {
@@ -749,6 +753,7 @@ export default function App() {
           <Dashboard user={userData} nav={nav} logout={logout} notify={notify} initialSection={dashboardSection} />
         )}
         {page === 'admin-dashboard' && userData?.role === 'admin' && <AdminDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
+        {page === 'privacy' && <PrivacyPolicy nav={nav} />}
       </Suspense>
     </>
   );

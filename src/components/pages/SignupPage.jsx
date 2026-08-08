@@ -441,7 +441,13 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
       <p style={{ marginBottom: 20, fontSize: '.78rem', color: 'var(--mu)', lineHeight: 1.5 }}>
         By creating an account you agree to our{' '}
         <a href="#" style={{ color: 'var(--gb)' }}>Terms of Service</a> and{' '}
-        <a href="#" style={{ color: 'var(--gb)' }}>Privacy Policy</a>.
+        <a
+          href="#"
+          style={{ color: 'var(--gb)' }}
+          onClick={(e) => { e.preventDefault(); nav('privacy'); }}
+        >
+          Privacy Policy
+        </a>.
       </p>
         {/* Every signup consumes the code now, so an unresolved or invalid one
             gates the button on both paths — submitting mid-check would either
