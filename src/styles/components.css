@@ -391,3 +391,43 @@
     transform: translateY(6px);
   }
 }
+/* ── PUBLIC PROFILE HERO ──
+   The portrait stays exactly where it always was: dead centre of the content
+   column, untouched by anything beside it. The newsletter box is lifted out of
+   the flow and pinned to the column's right edge, so adding it can't nudge the
+   photo off centre.
+
+   Below 900px there isn't room for a 240px panel either side of a 200px
+   portrait, and an absolutely-positioned one would sit on top of the photo —
+   so it returns to the flow and stacks underneath. */
+.profile-hero {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.profile-hero-aside {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 240px;
+  text-align: left;
+}
+
+@media (max-width: 900px) {
+
+  .profile-hero {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .profile-hero-aside {
+    position: static;
+    transform: none;
+    width: 100%;
+    max-width: 320px;
+    margin-top: 24px;
+  }
+}

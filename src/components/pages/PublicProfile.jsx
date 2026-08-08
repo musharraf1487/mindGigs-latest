@@ -741,11 +741,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
       <div style={{ maxWidth: 880, margin: '0 auto', padding: '48px 24px 64px' }}>
         {/* Profile Header */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-          {/* Portrait, with the newsletter box beside it. `gap` clears the
-              radial glow bleeding 24px out of the portrait's box; wrapping
-              drops the box underneath on a narrow screen rather than
-              squeezing either of them. */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 40, flexWrap: 'wrap' }}>
+          {/* Portrait, unchanged and still centred. The newsletter box hangs
+              off the right edge out of the flow, so it can't shift the photo —
+              see .profile-hero in components.css for the narrow-screen fallback. */}
+          <div className="profile-hero">
             <div style={{ position: 'relative', width: 200, height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <div
                 style={{
@@ -781,7 +780,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             {/* Newsletter signup — only on a finished profile (an unpublished one
                 has no newsletter to send yet) and never on your own. */}
             {expert.onboardingComplete && !isOwnProfile && (
-              <div style={{ width: 240, maxWidth: '100%', textAlign: 'left' }}>
+              <div className="profile-hero-aside">
                 {!showSubForm ? (
                   <button
                     onClick={() => {
