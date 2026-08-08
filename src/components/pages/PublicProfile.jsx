@@ -13,6 +13,7 @@ import {
   User,
   Lock,
   ExternalLink,
+  Mail,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -22,6 +23,7 @@ import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
 import { validateCoupon, couponDiscountCents, couponRejectionMessage } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
+import { subscribeToExpert } from '../../services/newsletterService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
@@ -397,6 +399,17 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // it to show the discount line, and it's no longer a platform-wide constant.
   const [couponPercent, setCouponPercent] = useState(0);
 
+  // ── Newsletter signup ───────────────────────────────────────────────────────
+  // Open to signed-out visitors on purpose — an email address is the whole ask,
+  // and making someone create an account first is exactly the friction that
+  // stops a list ever growing. The write itself is server-side
+  // (subscribeToNewsletter), so nothing here needs Firestore permissions.
+  const [subEmail, setSubEmail] = useState('');
+  // null | 'subscribed' | 'resubscribed' | 'already_subscribed'
+  const [subStatus, setSubStatus] = useState(null);
+  const [subLoading, setSubLoading] = useState(false);
+  const [showSubForm, setShowSubForm] = useState(false);
+
   const handleCouponBlur = async () => {
     if (!couponCode.trim()) { setCouponStatus(null); setCouponPercent(0); return; }
     setCouponStatus('checking');
@@ -611,6 +624,30 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
     nav('booking', { session: { title: c.title, duration: c.duration || 'Flexible', freeCall: true } });
   };
 
+  const handleNewsletterSubscribe = async () => {
+    const expertId = expert?.id || expert?.uid;
+    if (!expertId) return;
+    setSubLoading(true);
+    try {
+      const result = await subscribeToExpert(
+        expertId,
+        subEmail,
+        // Only sent for a signed-in visitor — there's no name field on the
+        // form, and asking for one halves the signups.
+        userData?.name || null,
+        'profile',
+      );
+      setSubStatus(result);
+      if (result === 'already_subscribed') {
+        notify("You're already on this list.", 'success');
+      }
+    } catch (err) {
+      notify(err.message || 'Failed to subscribe.', 'error');
+    } finally {
+      setSubLoading(false);
+    }
+  };
+
   if (!expert) return null;
 
   const initials = (expert.name || 'E')
@@ -809,6 +846,72 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           {expert.bio && (
             <div className="card" style={{ marginTop: 20, width: '100%', padding: '24px 32px', textAlign: 'left' }}>
               <ExpandableBio bio={expert.bio} />
+            </div>
+          )}
+
+          {/* Newsletter signup — only on a finished profile (an unpublished one
+              has no newsletter to send yet) and never on your own. */}
+          {expert.onboardingComplete && !isOwnProfile && (
+            <div style={{ marginTop: 24, width: '100%' }}>
+              {!showSubForm ? (
+                <button
+                  onClick={() => {
+                    setShowSubForm(true);
+                    if (!subEmail && currentUser?.email) setSubEmail(currentUser.email);
+                  }}
+                  style={{
+                    width: '100%', padding: '14px 20px', borderRadius: 10,
+                    border: '1px solid rgba(25,181,166,0.2)', background: 'rgba(25,181,166,0.03)',
+                    cursor: 'pointer', display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', gap: 8, fontSize: '0.88rem',
+                    fontWeight: 600, color: 'var(--teal)',
+                  }}
+                >
+                  <Mail size={16} />
+                  Subscribe to {firstName}'s newsletter
+                </button>
+              ) : subStatus === 'subscribed' || subStatus === 'resubscribed' ? (
+                <div style={{
+                  width: '100%', padding: '16px 20px', borderRadius: 10,
+                  background: 'rgba(25,181,166,0.06)', border: '1px solid rgba(25,181,166,0.15)',
+                  textAlign: 'center',
+                }}>
+                  <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--teal)', margin: 0 }}>
+                    ✓ Subscribed to {firstName}'s newsletter
+                  </p>
+                </div>
+              ) : (
+                <div className="card" style={{ padding: 20, width: '100%', textAlign: 'left' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 12 }}>
+                    Get {firstName}'s newsletter
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <input
+                      className="input"
+                      placeholder="Your email"
+                      type="email"
+                      value={subEmail}
+                      onChange={(e) => { setSubEmail(e.target.value); setSubStatus(null); }}
+                      style={{ flex: 1, minWidth: 200 }}
+                    />
+                    <button
+                      className="btn btn-gr btn-sm"
+                      disabled={subLoading || !subEmail.trim() || !subEmail.includes('@')}
+                      onClick={handleNewsletterSubscribe}
+                    >
+                      {subLoading ? '…' : 'Subscribe'}
+                    </button>
+                  </div>
+                  {subStatus === 'already_subscribed' && (
+                    <p style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 8 }}>
+                      You're already subscribed to this newsletter.
+                    </p>
+                  )}
+                  <p style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 10 }}>
+                    Sent by {expert.name} via mindGigs. Unsubscribe any time from any email.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -222,6 +222,48 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
 
+    // Newsletter subscribers — owned by the expert they subscribed to.
+    //
+    // There is deliberately NO create rule. Subscribing is open to signed-out
+    // visitors (an email box on a public profile), and a create rule loose
+    // enough to allow that would let anyone with the project ID fill the
+    // collection from devtools. subscribeToNewsletter writes these with the
+    // Admin SDK instead, after validating the address and the expert.
+    //
+    // Read is the expert's own list only — these are other people's email
+    // addresses. The query in newsletterService.js filters on expertId, which
+    // is what lets this rule pass for a list read.
+    //
+    // Update is how the expert removes someone by hand (status →
+    // 'unsubscribed'); the unsubscribe link itself is a Cloud Function, since
+    // the recipient clicking it is not signed in as anybody.
+    match /subscribers/{id} {
+      allow read: if request.auth != null &&
+        resource.data.expertId == request.auth.uid;
+      allow update, delete: if request.auth != null &&
+        resource.data.expertId == request.auth.uid;
+    }
+
+    // Newsletters — drafts and send reports, private to their author.
+    //
+    // `expertId` is pinned on create and frozen on update: it decides whose
+    // subscriber list sendNewsletter mails, so a doc created with someone
+    // else's id would be an invitation to send as them (sendNewsletter checks
+    // ownership again server-side — this is the other half of that lock).
+    //
+    // The counters and `sentAt` are written exclusively by sendNewsletter via
+    // the Admin SDK; nothing stops an author overwriting their own report from
+    // a console, which only misleads themselves.
+    match /newsletters/{id} {
+      allow read: if request.auth != null &&
+        resource.data.expertId == request.auth.uid;
+      allow create: if request.auth != null &&
+        request.resource.data.expertId == request.auth.uid;
+      allow update, delete: if request.auth != null &&
+        resource.data.expertId == request.auth.uid &&
+        request.resource.data.expertId == resource.data.expertId;
+    }
+
     // Platform config — public read, admin write only
     match /config/{id} {
       allow read: if true;

@@ -13,6 +13,9 @@
  *   adminImpersonateUser   — called by the Admin Dashboard, mints a "log in as this user" token
  *   endImpersonation       — hands a borrowed session back to the admin who started it
  *   ogProxy                — serves Open Graph tags to social crawlers (see public/.htaccess)
+ *   subscribeToNewsletter  — public signup for an expert's newsletter (no login)
+ *   sendNewsletter         — mails a saved newsletter to that expert's list via Gmail
+ *   unsubscribe            — one-click opt-out target carried in every newsletter
  *
  * Environment variables / secrets (set via Firebase CLI):
  *   STRIPE_SECRET_KEY           — your Stripe secret key (sk_live_...)
@@ -27,6 +30,9 @@
  *                                 links and for attendee invites to send
  *   GOOGLE_OAUTH_CLIENT_ID      — expert-side calendar connection (busy check)
  *   GOOGLE_OAUTH_CLIENT_SECRET  — ditto
+ *   GMAIL_NEWSLETTER_SENDER     — the mailbox newsletters are sent from
+ *                                 (newsletter@mindgigs.com); same service
+ *                                 account, gmail.send scope, same DWD grant
  *
  * Meetings are Google Meet links carried on Google Calendar events. Two distinct
  * Google identities are involved, deliberately:
@@ -3174,5 +3180,637 @@ exports.requestVerification = onRequest({ secrets: ['RESEND_API_KEY', 'CLIENT_UR
   } catch (err) {
     console.error('[requestVerification] Error:', err);
     return res.status(500).json({ error: 'Could not submit your verification request.' });
+  }
+});
+
+// ─── Newsletter ───────────────────────────────────────────────────────────────
+//
+// Experts write newsletters in their dashboard; these three endpoints own the
+// list and the sending.
+//
+// ── Why Gmail and not Resend ─────────────────────────────────────────────────
+// Booking/purchase mail stays on Resend (bookings@mindgigs.com) — it's
+// transactional, one message per event. A newsletter is bulk mail from a
+// Workspace mailbox that already exists, so it goes out over the Gmail API
+// using the SAME service account and Domain-Wide Delegation grant that creates
+// Meet links, with the gmail.send scope added. Nothing here touches Resend or
+// any of the booking paths.
+//
+// ── Who the mail is from ─────────────────────────────────────────────────────
+//   From:      "{Expert Name} via mindGigs" <newsletter@mindgigs.com>
+//   Reply-To:  the expert's own address, read server-side from their user doc
+// One authenticated sending domain keeps SPF/DKIM/DMARC aligned (an expert's
+// own gmail.com address in From: would fail DMARC outright), while replies
+// still reach a human.
+//
+// ── Bulk-sender requirements ─────────────────────────────────────────────────
+// Gmail and Yahoo require bulk senders to carry a working one-click
+// unsubscribe. Every message therefore ships List-Unsubscribe +
+// List-Unsubscribe-Post, both pointing at the `unsubscribe` function below,
+// which accepts the POST (RFC 8058) as well as a human clicking the link.
+
+const NEWSLETTER_TEAL = '#1AB8A0';
+const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+
+/** Pacing. Gmail's per-user send quota is not generous — see sendNewsletter. */
+const NEWSLETTER_BATCH_SIZE = 10;
+const NEWSLETTER_DELAY_BETWEEN_MS = 200;
+const NEWSLETTER_BATCH_DELAY_MS = 2000;
+
+/**
+ * How long a newsletter may sit in 'sending' before a retry is allowed.
+ *
+ * The catch in sendNewsletter marks a crashed run 'failed', but a hard timeout
+ * (or an instance being killed) never reaches it, and a doc stuck in 'sending'
+ * is otherwise unrecoverable — not editable, not re-sendable, permanently
+ * mid-flight. Comfortably past the 540s ceiling so it can only ever fire on a
+ * run that is genuinely dead, never on one still working through the list.
+ */
+const NEWSLETTER_STALE_SEND_MS = 30 * 60 * 1000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Where the unsubscribe link points.
+ *
+ * Built from the runtime's own project rather than hardcoded, so a deploy into
+ * a different project (or the emulator) doesn't mail out links to production.
+ * The region matches setGlobalOptions at the top of this file.
+ */
+function functionsOrigin() {
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'mindgigs-62f27';
+  return `https://us-central1-${project}.cloudfunctions.net`;
+}
+
+function unsubscribeUrl(subscriberId) {
+  return `${functionsOrigin()}/unsubscribe?id=${encodeURIComponent(subscriberId)}`;
+}
+
+function escapeHtml(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Only http(s) links survive — see the matching note in the frontend copy. */
+function newsletterSafeHref(url) {
+  const decoded = String(url).replace(/&amp;/g, '&').trim();
+  if (!/^https?:\/\//i.test(decoded)) return null;
+  return decoded.replace(/&/g, '&amp;').replace(/"/g, '%22');
+}
+
+/**
+ * The expert's mini formatting syntax → email HTML.
+ *
+ * ── KEEP IN SYNC with src/utils/newsletterMarkdown.js ────────────────────────
+ * That copy renders the dashboard preview; this one builds the mail. If they
+ * drift, experts approve something they didn't send. (Duplicated rather than
+ * shared for the same reason SUPPORTED_STRIPE_CURRENCIES is — functions/ has
+ * its own package.json and cannot import from the Vite app.)
+ *
+ * Escapes first, so nothing an expert types reaches the recipient as markup.
+ */
+function newsletterBodyToHtml(body) {
+  return escapeHtml(body)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, url) => {
+      const href = newsletterSafeHref(url);
+      // A rejected link stays as the literal text the expert typed, so they can
+      // see in the preview which one didn't take.
+      return href
+        ? `<a href="${href}" style="color:${NEWSLETTER_TEAL};font-weight:600;">${label}</a>`
+        : match;
+    })
+    .replace(/\n/g, '<br>');
+}
+
+/**
+ * Strips anything that could start a new header line.
+ *
+ * A subject or display name is expert-supplied text going straight into an
+ * RFC 5322 header, so a bare "\n" in it would let them append headers of their
+ * own — a Bcc: to an arbitrary list, for instance, sent from our authenticated
+ * domain. Folding whitespace is collapsed rather than kept.
+ */
+function sanitizeHeaderText(value) {
+  return String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+}
+
+/**
+ * RFC 2047 encoding for a header that may contain non-ASCII.
+ * A raw UTF-8 subject line is not legal in a header and arrives as mojibake in
+ * some clients, so anything outside printable ASCII goes out base64-encoded.
+ */
+function encodeHeaderText(value) {
+  const clean = sanitizeHeaderText(value);
+  // eslint-disable-next-line no-control-regex
+  if (!/[^\x20-\x7E]/.test(clean)) return clean;
+  return `=?UTF-8?B?${Buffer.from(clean, 'utf8').toString('base64')}?=`;
+}
+
+/** A display name in a From: header — quoted, so punctuation can't break it. */
+function encodeDisplayName(name) {
+  const clean = sanitizeHeaderText(name).replace(/["\\]/g, '');
+  // eslint-disable-next-line no-control-regex
+  if (!/[^\x20-\x7E]/.test(clean)) return `"${clean}"`;
+  return `=?UTF-8?B?${Buffer.from(clean, 'utf8').toString('base64')}?=`;
+}
+
+/** Deliberately permissive — the real test is whether Gmail accepts it. */
+function isPlausibleEmail(value) {
+  return typeof value === 'string' && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(value.trim());
+}
+
+/** base64 body lines must not exceed 76 characters (RFC 2045). */
+function wrapBase64(value) {
+  return value.replace(/(.{76})/g, '$1\r\n');
+}
+
+/**
+ * A Gmail API client acting AS a real mailbox via Domain-Wide Delegation.
+ *
+ * Same grant as createGoogleMeetSession, plus the gmail.send scope: the SA's
+ * numeric client ID must be authorized for it in Admin console > Security >
+ * API controls > Domain-wide delegation. Authorizes eagerly so a bad subject
+ * or a missing scope fails here, once, instead of on the first recipient.
+ */
+async function gmailClientFor(subject, credentials) {
+  const { google } = require('googleapis');
+  const jwt = new google.auth.JWT({
+    email: credentials.client_email,
+    key: credentials.private_key,
+    scopes: [GMAIL_SEND_SCOPE],
+    subject,
+  });
+  await jwt.authorize();
+  return google.gmail({ version: 'v1', auth: jwt });
+}
+
+/** The email template. One HTML string per recipient — only the link differs. */
+function buildNewsletterHtml(nl, subscriberId, clientUrl) {
+  const unsubLink = unsubscribeUrl(subscriberId);
+  const htmlBody = newsletterBodyToHtml(nl.body || '');
+  const expertName = escapeHtml(nl.expertName || 'Your expert');
+  const firstName = escapeHtml((nl.expertName || '').split(' ')[0] || 'them');
+  const handle = encodeURIComponent(nl.expertHandle || '');
+  const profileUrl = `${clientUrl.replace(/\/$/, '')}/${handle}`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(nl.subject || 'Newsletter')}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+<div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+
+  <div style="background:${NEWSLETTER_TEAL};padding:18px 32px;">
+    <span style="font-size:18px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</span>
+    <span style="font-size:12px;color:rgba(255,255,255,0.65);margin-left:8px;">Newsletter</span>
+  </div>
+
+  <div style="padding:32px;">
+
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="padding-right:12px;vertical-align:middle;">
+          ${nl.expertImage
+            ? `<img src="${escapeHtml(nl.expertImage)}" alt="" width="44" height="44" style="width:44px;height:44px;border-radius:50%;object-fit:cover;display:block;">`
+            : `<div style="width:44px;height:44px;border-radius:50%;background:#0F172A;color:#ffffff;font-weight:700;font-size:18px;line-height:44px;text-align:center;">${escapeHtml((nl.expertName || 'E')[0])}</div>`}
+        </td>
+        <td style="vertical-align:middle;">
+          <div style="font-weight:700;color:#0F172A;font-size:15px;">${expertName}</div>
+          ${nl.expertHeadline ? `<div style="font-size:12px;color:#64748B;">${escapeHtml(nl.expertHeadline)}</div>` : ''}
+        </td>
+      </tr>
+    </table>
+
+    <div style="height:1px;background:#e5e7eb;margin-bottom:24px;"></div>
+
+    <h1 style="font-size:22px;font-weight:700;color:#0F172A;line-height:1.3;margin:0 0 20px;">${escapeHtml(nl.subject || '')}</h1>
+
+    ${nl.imageUrl ? `<img src="${escapeHtml(nl.imageUrl)}" alt="" style="width:100%;max-width:100%;border-radius:8px;margin-bottom:20px;display:block;">` : ''}
+
+    <div style="font-size:15px;color:#334155;line-height:1.75;">
+${htmlBody}
+    </div>
+
+    <div style="margin-top:36px;text-align:center;">
+      <a href="${profileUrl}" style="display:inline-block;background:${NEWSLETTER_TEAL};color:#ffffff;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;">
+        Book a Session with ${firstName} &rarr;
+      </a>
+      <div style="font-size:12px;color:#9ca3af;margin-top:8px;">
+        mindgigs.com/${escapeHtml(nl.expertHandle || '')}
+      </div>
+    </div>
+
+  </div>
+
+  <div style="border-top:1px solid #e5e7eb;padding:16px 32px;font-size:11px;color:#9ca3af;line-height:1.6;">
+    You received this because you subscribed to ${expertName}'s newsletter on mindGigs.<br>
+    <a href="${unsubLink}" style="color:${NEWSLETTER_TEAL};">Unsubscribe</a> &middot; mindgigs.com
+  </div>
+
+</div>
+</body>
+</html>`;
+}
+
+/**
+ * subscribeToNewsletter — anyone, signed in or not, joins an expert's list.
+ *
+ * This exists so firestore.rules can keep subscribers/ closed to client writes
+ * entirely. A create rule permissive enough for a signed-out visitor would be
+ * permissive enough for anyone with the project ID to fill the collection;
+ * here the address is validated, the expert is checked to exist, and the write
+ * goes through the Admin SDK.
+ *
+ * Request body: { expertId, email, name?, source? }
+ * Response:     { result: 'subscribed' | 'resubscribed' | 'already_subscribed' }
+ */
+exports.subscribeToNewsletter = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const { expertId, email, name, source } = req.body || {};
+
+  if (!expertId || typeof expertId !== 'string') {
+    return res.status(400).json({ error: 'expertId is required.' });
+  }
+  if (!isPlausibleEmail(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+
+  const normalized = email.toLowerCase().trim();
+  // Free-text from a public form — capped so a doc can't be used as storage.
+  const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 120) : null;
+  const cleanSource = ['profile', 'booking', 'manual'].includes(source) ? source : 'profile';
+
+  try {
+    const existing = await db.collection('subscribers')
+      .where('expertId', '==', expertId)
+      .where('email', '==', normalized)
+      .limit(1)
+      .get();
+
+    if (!existing.empty) {
+      const doc = existing.docs[0];
+      const status = doc.data().status;
+      // A previous unsubscribe is reversible by the person who made it —
+      // they're the one typing their address in again. A BOUNCED row is not
+      // resurrected here: it came back undeliverable, and re-adding it on a
+      // form submission is how a sending reputation gets ruined.
+      if (status === 'unsubscribed') {
+        await doc.ref.update({ status: 'active', subscribedAt: new Date().toISOString() });
+        return res.status(200).json({ result: 'resubscribed' });
+      }
+      return res.status(200).json({ result: 'already_subscribed' });
+    }
+
+    const expertDoc = await db.collection('users').doc(expertId).get();
+    if (!expertDoc.exists) return res.status(404).json({ error: 'Expert not found.' });
+
+    await db.collection('subscribers').add({
+      expertId,
+      email: normalized,
+      name: cleanName,
+      status: 'active',
+      subscribedAt: new Date().toISOString(),
+      source: cleanSource,
+    });
+
+    return res.status(200).json({ result: 'subscribed' });
+  } catch (err) {
+    console.error('[subscribeToNewsletter] Error:', err);
+    return res.status(500).json({ error: 'Could not complete your subscription.' });
+  }
+});
+
+/**
+ * sendNewsletter — mails a saved newsletter to its author's active subscribers.
+ *
+ * Headers:      Authorization: Bearer <Firebase ID token>
+ * Request body: { newsletterId }
+ * Response:     { delivered, bounced, failed, total }
+ *
+ * The caller must own the newsletter. Without that check a doc ID — which any
+ * subscriber could guess at, and which the author's own browser has in plain
+ * sight — would be enough to mail someone else's list under their name.
+ *
+ * timeoutSeconds is the maximum: the pacing below spends ~200ms per recipient
+ * plus 2s per batch of ten, so 500 subscribers is roughly 3½ minutes of
+ * wall-clock and the default 60s would kill the run halfway through the list.
+ * Past ~1,500 recipients this needs to become a queue rather than one request;
+ * Gmail's own per-user daily send cap (2,000 on Workspace) bites first.
+ */
+exports.sendNewsletter = onRequest(
+  {
+    secrets: ['GOOGLE_SERVICE_ACCOUNT_KEY', 'GMAIL_NEWSLETTER_SENDER', 'GOOGLE_IMPERSONATE_USER', 'CLIENT_URL'],
+    timeoutSeconds: 540,
+    memory: '512MiB',
+  },
+  async (req, res) => {
+    setCors(res, req);
+    if (req.method === 'OPTIONS') return res.status(204).send('');
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    const clientUrl = process.env.CLIENT_URL || 'https://mindgigs.com';
+
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (!idToken) return res.status(401).json({ error: 'Missing Authorization token' });
+
+    let decoded;
+    try {
+      decoded = await getAuth().verifyIdToken(idToken);
+    } catch (err) {
+      return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+    }
+    // Same line as requestVerification: an admin looking around a borrowed
+    // session must not be able to mail an expert's audience as that expert.
+    if (decoded.impersonatedBy) {
+      return res.status(403).json({ error: 'A newsletter can only be sent by the account holder.' });
+    }
+
+    const { newsletterId } = req.body || {};
+    if (!newsletterId) return res.status(400).json({ error: 'newsletterId is required.' });
+
+    const nlRef = db.collection('newsletters').doc(newsletterId);
+
+    try {
+      const nlDoc = await nlRef.get();
+      if (!nlDoc.exists) return res.status(404).json({ error: 'Newsletter not found.' });
+
+      const nl = nlDoc.data();
+      if (nl.expertId !== decoded.uid) {
+        return res.status(403).json({ error: 'That newsletter belongs to another account.' });
+      }
+      if (nl.status === 'sent') return res.status(400).json({ error: 'This newsletter has already been sent.' });
+      if (nl.status === 'sending') {
+        const startedAt = Date.parse(nl.sendStartedAt || '');
+        const stale = !Number.isFinite(startedAt) || Date.now() - startedAt > NEWSLETTER_STALE_SEND_MS;
+        if (!stale) return res.status(409).json({ error: 'This newsletter is already being sent.' });
+        // Half an hour past a run that can live at most nine minutes: that send
+        // is dead. Retrying re-mails everyone still active, INCLUDING anyone the
+        // dead run already reached — a duplicate for some beats a newsletter
+        // nobody can ever finish sending or edit.
+        console.warn('[sendNewsletter] %s stuck in sending since %s — allowing retry', newsletterId, nl.sendStartedAt || 'unknown');
+      }
+      if (!nl.subject || !nl.body) return res.status(400).json({ error: 'Subject and body are required.' });
+
+      const rawKey = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
+      const senderEmail = (process.env.GMAIL_NEWSLETTER_SENDER || '').trim();
+      if (!rawKey || !senderEmail) {
+        console.error('[sendNewsletter] GOOGLE_SERVICE_ACCOUNT_KEY or GMAIL_NEWSLETTER_SENDER not set');
+        return res.status(500).json({ error: 'Newsletter sending is not configured yet.' });
+      }
+
+      let credentials;
+      try {
+        credentials = JSON.parse(rawKey);
+      } catch (err) {
+        // Same trap as GoogleMeet's: answering `functions:secrets:set` at the
+        // interactive prompt stores one line of the key file.
+        console.error('[sendNewsletter] GOOGLE_SERVICE_ACCOUNT_KEY is not valid JSON — re-set it with --data-file.');
+        return res.status(500).json({ error: 'Newsletter sending is not configured correctly.' });
+      }
+
+      const subSnap = await db.collection('subscribers')
+        .where('expertId', '==', nl.expertId)
+        .where('status', '==', 'active')
+        .get();
+
+      const subscribers = subSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (subscribers.length === 0) {
+        return res.status(400).json({ error: 'You have no active subscribers yet.' });
+      }
+
+      // Authorize BEFORE flipping the doc to 'sending' — a credentials problem
+      // should leave the draft editable rather than stuck mid-send.
+      let gmail;
+      try {
+        gmail = await gmailClientFor(senderEmail, credentials);
+      } catch (err) {
+        // newsletter@ is an alias, and Google will not always accept an alias
+        // as a delegation subject. Fall back to the real Workspace user the
+        // calendar integration already impersonates: the From: header still
+        // says newsletter@mindgigs.com as long as it's a send-as alias on that
+        // account (Gmail silently rewrites From: to the primary address if it
+        // isn't — which is the symptom to look for if mail arrives from the
+        // wrong sender).
+        const fallback = (process.env.GOOGLE_IMPERSONATE_USER || '').trim();
+        if (!fallback || fallback === senderEmail) {
+          console.error('[sendNewsletter] Gmail delegation failed for %s: %s', senderEmail, err?.message || err);
+          return res.status(500).json({
+            error: 'Could not authenticate with Gmail. Check the domain-wide delegation grant for the gmail.send scope.',
+          });
+        }
+        console.warn(
+          '[sendNewsletter] Delegation to %s failed (%s) — falling back to %s',
+          senderEmail, err?.message || err, fallback,
+        );
+        try {
+          gmail = await gmailClientFor(fallback, credentials);
+        } catch (fallbackErr) {
+          console.error('[sendNewsletter] Fallback delegation to %s also failed: %s', fallback, fallbackErr?.message || fallbackErr);
+          return res.status(500).json({
+            error: 'Could not authenticate with Gmail. Check the domain-wide delegation grant for the gmail.send scope.',
+          });
+        }
+      }
+
+      await nlRef.update({ status: 'sending', sendStartedAt: new Date().toISOString() });
+
+      // Reply-To is read from the user doc, not from the newsletter's
+      // denormalized copy: that copy was written by the browser, and it decides
+      // where a stranger's reply lands.
+      let replyTo = senderEmail;
+      try {
+        const expertDoc = await db.collection('users').doc(nl.expertId).get();
+        const liveEmail = expertDoc.exists ? expertDoc.data().email : null;
+        if (isPlausibleEmail(liveEmail)) replyTo = liveEmail.trim();
+        else if (isPlausibleEmail(nl.expertEmail)) replyTo = nl.expertEmail.trim();
+      } catch (err) {
+        console.warn('[sendNewsletter] Could not read expert email, replies go to the sender:', err.message);
+      }
+
+      const fromHeader = `${encodeDisplayName(`${nl.expertName || 'An expert'} via mindGigs`)} <${senderEmail}>`;
+      const encodedSubject = encodeHeaderText(nl.subject);
+
+      let delivered = 0;
+      let bounced = 0;
+      let failed = 0;
+
+      for (let i = 0; i < subscribers.length; i += NEWSLETTER_BATCH_SIZE) {
+        const batch = subscribers.slice(i, i + NEWSLETTER_BATCH_SIZE);
+
+        for (const sub of batch) {
+          // A malformed address is a certain bounce — marked without spending a
+          // Gmail call (and a slice of the daily quota) proving it.
+          if (!isPlausibleEmail(sub.email)) {
+            bounced++;
+            await db.collection('subscribers').doc(sub.id)
+              .update({ status: 'bounced', bouncedAt: new Date().toISOString() })
+              .catch(() => {});
+            continue;
+          }
+
+          try {
+            const html = buildNewsletterHtml(nl, sub.id, clientUrl);
+            const unsubLink = unsubscribeUrl(sub.id);
+
+            const headers = [
+              `From: ${fromHeader}`,
+              `Reply-To: ${replyTo}`,
+              `To: ${sub.email}`,
+              `Subject: ${encodedSubject}`,
+              'MIME-Version: 1.0',
+              'Content-Type: text/html; charset=utf-8',
+              'Content-Transfer-Encoding: base64',
+              // Bulk-sender requirement — see the note at the top of this
+              // section. The Post header is what makes Gmail render its own
+              // one-click "Unsubscribe" beside the sender name.
+              `List-Unsubscribe: <${unsubLink}>`,
+              'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
+              'Precedence: bulk',
+            ].join('\r\n');
+
+            const raw = `${headers}\r\n\r\n${wrapBase64(Buffer.from(html, 'utf8').toString('base64'))}`;
+            const encodedEmail = Buffer.from(raw)
+              .toString('base64')
+              .replace(/\+/g, '-')
+              .replace(/\//g, '_')
+              .replace(/=+$/, '');
+
+            await gmail.users.messages.send({ userId: 'me', requestBody: { raw: encodedEmail } });
+            delivered++;
+          } catch (err) {
+            const message = err?.message || String(err);
+            console.error(`[sendNewsletter] Failed to send to ${sub.email}: ${message}`);
+
+            // Only a REJECTED ADDRESS counts as a bounce. Gmail accepting a
+            // message and the far end rejecting it later is an asynchronous
+            // bounce that comes back to the sending mailbox — it never surfaces
+            // here, so newsletter@mindgigs.com still needs watching by hand.
+            if (/invalid to header|invalid recipient|address not found|recipient address rejected|invalid email/i.test(message)) {
+              bounced++;
+              await db.collection('subscribers').doc(sub.id)
+                .update({ status: 'bounced', bouncedAt: new Date().toISOString() })
+                .catch(() => {});
+            } else {
+              failed++;
+            }
+          }
+
+          await sleep(NEWSLETTER_DELAY_BETWEEN_MS);
+        }
+
+        if (i + NEWSLETTER_BATCH_SIZE < subscribers.length) {
+          await sleep(NEWSLETTER_BATCH_DELAY_MS);
+        }
+      }
+
+      await nlRef.update({
+        status: 'sent',
+        sentAt: new Date().toISOString(),
+        totalRecipients: subscribers.length,
+        delivered,
+        bounced,
+        failed,
+      });
+
+      console.log(
+        `[sendNewsletter] ${newsletterId}: ${delivered} delivered, ${bounced} bounced, ${failed} failed of ${subscribers.length}`,
+      );
+      return res.status(200).json({ delivered, bounced, failed, total: subscribers.length });
+    } catch (err) {
+      console.error('[sendNewsletter] Error:', err);
+      // 'failed', not back to 'draft': some of the list may already have
+      // received it, and a doc that looks like an untouched draft invites a
+      // second send to the same people.
+      await nlRef.update({ status: 'failed' }).catch(() => {});
+      return res.status(500).json({ error: 'Sending stopped partway through. Check the history for what went out.' });
+    }
+  },
+);
+
+/**
+ * unsubscribe — the opt-out target carried in every newsletter.
+ *
+ * Answers GET (a human clicking the footer link, which gets a page back) and
+ * POST (Gmail/Yahoo's one-click button, RFC 8058, which gets 200 and no body).
+ * Unauthenticated by design: nobody can be asked to log in to stop receiving
+ * mail. The subscriber doc ID is the token — it's random, single-purpose, and
+ * the worst a guessed one can do is unsubscribe someone.
+ *
+ * Idempotent, and deliberately quiet about whether the ID existed: an already-
+ * unsubscribed or unknown link still shows the confirmation, because "that
+ * didn't work" on an unsubscribe page is worse than useless.
+ */
+exports.unsubscribe = onRequest(async (req, res) => {
+  const subscriberId = req.query.id || (req.body && req.body.id);
+
+  if (req.method === 'POST') {
+    // One-click. No page to render — the mail client only reads the status.
+    if (subscriberId) {
+      try {
+        await db.collection('subscribers').doc(String(subscriberId))
+          .update({ status: 'unsubscribed', unsubscribedAt: new Date().toISOString() });
+      } catch (err) {
+        console.error('[unsubscribe] One-click failed:', err);
+      }
+    }
+    return res.status(200).send('');
+  }
+
+  const page = (heading, message) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${heading} — mindGigs</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+<div style="max-width:400px;margin:80px auto;padding:40px;background:#ffffff;border-radius:12px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+  <div style="font-size:22px;font-weight:700;color:#0F172A;">mind<span style="color:${NEWSLETTER_TEAL};">G</span>igs</div>
+  <div style="height:1px;background:#e5e7eb;margin:20px 0;"></div>
+  <p style="font-size:16px;color:#0F172A;font-weight:600;margin:0 0 8px;">${heading}</p>
+  <p style="font-size:14px;color:#64748B;margin:0 0 24px;line-height:1.6;">${message}</p>
+  <a href="https://mindgigs.com" style="display:inline-block;background:${NEWSLETTER_TEAL};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">Visit mindGigs</a>
+</div>
+</body>
+</html>`;
+
+  res.set('Content-Type', 'text/html; charset=utf-8');
+
+  if (!subscriberId) {
+    return res.status(400).send(page(
+      'That link is incomplete',
+      'The unsubscribe link was missing its ID. Reply to the email and we\'ll take you off the list by hand.',
+    ));
+  }
+
+  try {
+    const ref = db.collection('subscribers').doc(String(subscriberId));
+    const snap = await ref.get();
+    if (snap.exists) {
+      await ref.update({ status: 'unsubscribed', unsubscribedAt: new Date().toISOString() });
+    }
+    return res.status(200).send(page(
+      "You've been unsubscribed",
+      'You won\'t receive any more newsletter emails from this expert. You can resubscribe from their profile whenever you like.',
+    ));
+  } catch (err) {
+    console.error('[unsubscribe] Error:', err);
+    return res.status(500).send(page(
+      'Something went wrong',
+      'We couldn\'t process that just now. Please try the link again in a moment.',
+    ));
   }
 });
