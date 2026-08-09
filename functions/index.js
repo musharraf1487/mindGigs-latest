@@ -67,10 +67,12 @@ setGlobalOptions({ region: 'us-central1' });
 //                    7.5% of everything you ever buy OR sell. EVERY account has
 //                    one, buyer or seller.
 //
-//   COUPON CODE    — a discount, and EXPERTS ONLY. Used at CHECKOUT, and only
-//                    against that expert's OWN items. The expert chooses the
-//                    percentage themselves (users.discountPercent) and funds it
-//                    out of their own cut.
+//   COUPON CODES   — discounts, and EXPERTS ONLY. Used at CHECKOUT, and only
+//                    against that expert's OWN items. An expert holds a LIST of
+//                    them (users.discountCodes), each with its own percentage,
+//                    end date and usage cap, so a summer promo and a
+//                    friends-and-family rate can run side by side. The expert
+//                    chooses each percentage and funds it out of their own cut.
 //
 // ── Why a coupon only works on its owner's items ─────────────────────────────
 // The discount now comes off the price BEFORE the split, so whoever sells the
@@ -1016,16 +1018,18 @@ async function validateCheckoutCoupon(couponCode, buyerUid, sellerId) {
     if (!snap.exists) return fail('unknown');
     const seller = snap.data();
 
-    // Compared against the seller's own live code — no registry, no query. The
-    // code only ever works on this expert's items, so their doc is the lookup.
-    const typed = String(couponCode).trim().toUpperCase();
-    const live = String(seller.discountCode || '').trim().toUpperCase();
-    if (!live || live !== typed) return fail('not-seller');
+    // Compared against the seller's own coupons — no registry, no query. A code
+    // only ever works on this expert's items, so their doc is the lookup.
+    const typed = normalizeDiscountCode(couponCode);
+    const coupon = sellerCoupons(seller).find((c) => c.code === typed);
+    if (!coupon) return fail('not-seller');
 
-    const state = discountCodeState(seller);
+    const state = couponState(coupon);
     if (!state.active) return fail(state.reason);
 
-    return { ownerId: sellerId, valid: true, reason: 'ok', discountPercent: state.percent };
+    // `code` rides back so the webhook can count the redemption against THIS
+    // coupon rather than a seller-wide counter — the cap is per code.
+    return { ownerId: sellerId, valid: true, reason: 'ok', discountPercent: state.percent, code: coupon.code };
   } catch (err) {
     // Never block a sale over this — no discount is the safe direction.
     console.error('[validateCheckoutCoupon] lookup failed, applying no discount:', err);
@@ -1034,45 +1038,133 @@ async function validateCheckoutCoupon(couponCode, buyerUid, sellerId) {
 }
 
 /**
- * Whether an expert's discount code is usable right now, and why not if it
- * isn't. MIRRORS discountCodeState() in src/services/affiliateService.js — that
- * one drives the message the buyer sees, THIS one decides the actual charge.
- * Keep the two in step.
+ * The 15-day life the single pre-list `discountCode` was issued under. Applied
+ * ONLY to that legacy shape — see sellerCoupons(). Coupons in `discountCodes`
+ * have no automatic expiry beyond what the expert sets.
+ */
+const LEGACY_CODE_LIFETIME_MS = 15 * 24 * 60 * 60 * 1000;
+
+/** Uppercased, punctuation-free. MIRRORS normalizeDiscountCode() on the client. */
+function normalizeDiscountCode(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+}
+
+/**
+ * An expert's discount coupons, normalized, from either storage shape.
  *
- * Three independent things switch a code off, all computed from the clock and
- * the counters rather than a stored flag, so a doc nobody has touched can never
+ * MIRRORS expertCoupons() in src/services/affiliateService.js. `discountCodes`
+ * is the current shape — a list, because an expert can run several campaigns at
+ * once. The single `discountCode` + `discount*` scalars are what every account
+ * had before that, and are still honoured until the expert saves from the
+ * coupons screen (which writes the array and clears them in one go). Reading
+ * the array FIRST is what makes a deleted code actually stop working.
+ */
+function sellerCoupons(seller) {
+  const list = Array.isArray(seller?.discountCodes) ? seller.discountCodes : null;
+  const clampPct = (raw) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(Math.round(n), MAX_DISCOUNT_PERCENT);
+  };
+  if (list) {
+    return list.filter((c) => c && c.code).map((c) => ({
+      code: normalizeDiscountCode(c.code),
+      percent: clampPct(c.percent),
+      expiresAt: c.expiresAt || null,
+      maxRedemptions: Math.max(0, Math.floor(Number(c.maxRedemptions) || 0)),
+      redemptions: Math.max(0, Math.floor(Number(c.redemptions) || 0)),
+    }));
+  }
+  if (!seller?.discountCode) return [];
+  // A pre-list code keeps the 15-day life it was issued under. Rotation is gone
+  // for coupons the expert names and manages, but applying that retroactively
+  // would resurrect an old generated code that has been dead for weeks.
+  const issuedAtMs = seller.discountCodeIssuedAt ? Date.parse(seller.discountCodeIssuedAt) : NaN;
+  if (!Number.isFinite(issuedAtMs) || Date.now() >= issuedAtMs + LEGACY_CODE_LIFETIME_MS) return [];
+  return [{
+    code: normalizeDiscountCode(seller.discountCode),
+    percent: clampPct(seller.discountPercent),
+    expiresAt: seller.discountExpiresAt || null,
+    maxRedemptions: Math.max(0, Math.floor(Number(seller.discountMaxRedemptions) || 0)),
+    redemptions: Math.max(0, Math.floor(Number(seller.discountRedemptions) || 0)),
+  }];
+}
+
+/**
+ * Whether ONE coupon is usable right now, and why not if it isn't. MIRRORS
+ * couponState() in src/services/affiliateService.js — that one drives the
+ * message the buyer sees, THIS one decides the actual charge. Keep the two in
+ * step.
+ *
+ * Two independent things switch a coupon off, both computed from the clock and
+ * the counter rather than a stored flag, so a doc nobody has touched can never
  * report a dead code as live:
- *   stale    — issued more than DISCOUNT_CODE_LIFETIME_DAYS ago
  *   expired  — the expert's own end date has passed
  *   capped   — the per-code redemption limit is used up
+ *
+ * The 15-day auto-rotation this used to enforce is gone: codes are named and
+ * managed by the expert now, and one that stopped working on a timer they never
+ * set was worse than useless in a caption or a printed flyer.
  */
-function discountCodeState(seller, now = Date.now()) {
-  const rawPct = Number(seller?.discountPercent);
-  const percent = Number.isFinite(rawPct) && rawPct > 0
-    ? Math.min(Math.round(rawPct), MAX_DISCOUNT_PERCENT)
-    : DEFAULT_DISCOUNT_PERCENT;
+function couponState(coupon, now = Date.now()) {
+  const percent = Math.min(Math.max(Math.round(Number(coupon?.percent) || 0), 0), MAX_DISCOUNT_PERCENT);
 
-  const issuedAtMs = seller?.discountCodeIssuedAt ? Date.parse(seller.discountCodeIssuedAt) : NaN;
-  const hasIssue = Boolean(seller?.discountCode) && Number.isFinite(issuedAtMs);
-  const stale = hasIssue ? now >= issuedAtMs + DISCOUNT_CODE_LIFETIME_MS : true;
-
-  const endsAtMs = seller?.discountExpiresAt
-    ? Date.parse(`${seller.discountExpiresAt}T23:59:59`)
-    : NaN;
+  const endsAtMs = coupon?.expiresAt ? Date.parse(`${coupon.expiresAt}T23:59:59`) : NaN;
   const dateExpired = Number.isFinite(endsAtMs) && now > endsAtMs;
 
-  const maxRedemptions = Math.max(0, Math.floor(Number(seller?.discountMaxRedemptions) || 0));
-  const redemptions = Math.max(0, Math.floor(Number(seller?.discountRedemptions) || 0));
+  const maxRedemptions = Math.max(0, Math.floor(Number(coupon?.maxRedemptions) || 0));
+  const redemptions = Math.max(0, Math.floor(Number(coupon?.redemptions) || 0));
   const capped = maxRedemptions > 0 && redemptions >= maxRedemptions;
 
   let reason = 'ok';
   if (percent <= 0) reason = 'no-discount';
-  else if (!hasIssue) reason = 'not-issued';
-  else if (stale) reason = 'stale';
   else if (dateExpired) reason = 'expired';
   else if (capped) reason = 'capped';
 
-  return { percent, active: reason === 'ok', reason, stale, dateExpired, capped };
+  return { percent, active: reason === 'ok', reason, dateExpired, capped };
+}
+
+/**
+ * Adds one to the redemption count of the coupon that was actually used.
+ *
+ * A transaction because the counter lives inside the `discountCodes` array, and
+ * FieldValue.increment can only address a whole field — the entry has to be
+ * read, bumped and written back. Two buyers checking out in the same instant
+ * are serialized by the transaction, so a limited run can't be oversold the way
+ * the old seller-wide counter could.
+ *
+ * Legacy docs (single `discountCode`, no array) still increment the old scalar,
+ * so an expert who hasn't opened the coupons screen keeps a working cap.
+ */
+async function countCouponRedemption(sellerId, couponCode) {
+  const wanted = normalizeDiscountCode(couponCode);
+  if (!sellerId || !wanted) return;
+  const ref = db.collection('users').doc(sellerId);
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return;
+    const seller = snap.data();
+
+    const list = Array.isArray(seller.discountCodes) ? seller.discountCodes : null;
+    if (!list) {
+      // Pre-list doc — the scalar counter is still the one being read.
+      if (normalizeDiscountCode(seller.discountCode) === wanted) {
+        tx.update(ref, { discountRedemptions: FieldValue.increment(1) });
+      }
+      return;
+    }
+
+    let hit = false;
+    const next = list.map((c) => {
+      if (hit || normalizeDiscountCode(c?.code) !== wanted) return c;
+      hit = true;
+      return { ...c, redemptions: Math.max(0, Math.floor(Number(c.redemptions) || 0)) + 1 };
+    });
+    // The coupon was deleted between checkout and the webhook — the sale keeps
+    // its discount (it was valid when charged), there's just nothing to count.
+    if (hit) tx.update(ref, { discountCodes: next });
+  });
 }
 
 /** List price → what the buyer actually pays, at the expert's own rate. */
@@ -1297,15 +1389,13 @@ async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAm
   // not at checkout-session creation: an abandoned checkout must not burn one
   // of a limited run, so the counter only moves once Stripe says money landed.
   //
-  // Reset to 0 when the code is reissued, which is what makes the cap per-code
-  // rather than lifetime. Soft under load: two buyers checking out in the same
-  // instant both pass validation and can take the count one past the cap. With
-  // a marketing discount that's a fair trade against transaction overhead.
-  if (discountAmount > 0) {
+  // Against the SPECIFIC coupon that was used — the cap is per code, and an
+  // expert running two campaigns at once must not have one eat the other's
+  // allowance. A read-modify-write in a transaction rather than
+  // FieldValue.increment, which cannot address an element inside an array.
+  if (discountAmount > 0 && couponCode) {
     try {
-      await db.collection('users').doc(sellerId).update({
-        discountRedemptions: FieldValue.increment(1),
-      });
+      await countCouponRedemption(sellerId, couponCode);
     } catch (err) {
       // The sale is already done and recorded — a miscounted redemption must
       // never fail the webhook and trigger a Stripe retry.

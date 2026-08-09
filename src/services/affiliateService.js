@@ -47,110 +47,166 @@ import { isHandleAvailable } from './handleService';
 /** Ceiling on an expert's self-set discount. Mirrors MAX_DISCOUNT_PERCENT. */
 export const MAX_DISCOUNT_PERCENT = 50;
 
-/** How long a discount code lives before it must be reissued. */
-export const DISCOUNT_CODE_LIFETIME_DAYS = 15;
-const DISCOUNT_CODE_LIFETIME_MS = DISCOUNT_CODE_LIFETIME_DAYS * 24 * 60 * 60 * 1000;
+/** How many coupons one expert may hold. A guard rail, not a product limit. */
+export const MAX_COUPONS = 20;
 
 /**
- * ── The two codes, and why they are two ──────────────────────────────────────
+ * The 15-day life the single pre-list `discountCode` was issued under. Applied
+ * ONLY to that legacy shape — see expertCoupons(). Coupons in `discountCodes`
+ * have no automatic expiry at all.
+ */
+const LEGACY_CODE_LIFETIME_MS = 15 * 24 * 60 * 60 * 1000;
+
+/**
+ * ── The two kinds of code, and why they are two ──────────────────────────────
  *
- *   users.couponCode    PERMANENT. The referral identity — the ?ref= token in
- *                       every link they share, and what sets referredById at
- *                       signup. It must never change: attribution is for life,
- *                       and rotating it would kill every link already shared.
+ *   users.couponCode     PERMANENT, one per account. The referral identity —
+ *                        the ?ref= token in every link they share, and what
+ *                        sets referredById at signup. It must never change:
+ *                        attribution is for life, and rotating it would kill
+ *                        every link already shared.
  *
- *   users.discountCode  ROTATING, 15 days. The checkout discount, and nothing
- *                       else. Expires, gets reissued, and grants no attribution.
+ *   users.discountCodes  A LIST, experts only. Checkout discounts and nothing
+ *                        else: they expire, they can be deleted, and they grant
+ *                        no attribution.
  *
  * Conflating them is what the split fixed. An expert's `handle` still resolves
  * as a REFERRAL code (their profile link uses it) but is deliberately NOT a
- * discount code — a permanent alias would walk straight around the 15-day life.
+ * discount code.
  *
- * A discount code needs no global registry and no uniqueness: it is only ever
- * checked against the seller of the item being bought, so validation reads that
- * one user doc and compares. Two experts holding the same string is harmless.
+ * Each entry:
+ *   { code, percent, expiresAt|null, maxRedemptions, redemptions, createdAt }
+ *
+ * The expert names the code themselves ("SUMMER20"), which is the whole point
+ * of holding more than one — a per-campaign code you can read in a caption and
+ * retire on its own. Codes need no global registry and no cross-account
+ * uniqueness: one is only ever checked against the seller of the item being
+ * bought, so two experts holding "SUMMER20" is harmless. Uniqueness is enforced
+ * WITHIN one expert's list, where a duplicate would be genuinely ambiguous.
  */
-const DISCOUNT_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I/O/0/1
 
-/** e.g. "SAVE-7QK2". Prefixed so it reads as a discount, not a referral code. */
-export function generateDiscountCode() {
-  let out = '';
-  for (let i = 0; i < 4; i++) {
-    out += DISCOUNT_CODE_CHARS[Math.floor(Math.random() * DISCOUNT_CODE_CHARS.length)];
-  }
-  return `SAVE-${out}`;
+/** Uppercased, whitespace-free, punctuation-free. The stored form of a code. */
+export function normalizeDiscountCode(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
 }
 
-/** An expert's own discount rate as a whole percent, clamped and safe on any doc. */
-export function discountPercentOf(expert) {
-  const raw = Number(expert?.discountPercent);
-  if (!Number.isFinite(raw) || raw <= 0) return 0;
-  return Math.min(Math.round(raw), MAX_DISCOUNT_PERCENT);
+/** Clamps a percent to a whole number inside [0, MAX_DISCOUNT_PERCENT]. */
+function clampPercent(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(Math.round(n), MAX_DISCOUNT_PERCENT);
 }
 
 /**
- * Everything about an expert's current discount code, from their user doc.
+ * An expert's coupons, normalized, from either storage shape.
  *
- * The single source of truth for "is this coupon usable right now", shared by
- * the dashboard, the checkout pre-check and (mirrored) the server. Three
- * independent things can switch it off, and the reason matters because each
- * needs a different message:
+ * Falls back to the pre-list fields (`discountCode` + the `discount*` scalars)
+ * when there's no array yet, so an expert who hasn't touched the new screen
+ * keeps the exact code they've already shared. The first save from the coupons
+ * UI writes the array and clears the legacy fields, and this stops looking at
+ * them from then on.
+ */
+export function expertCoupons(user) {
+  const list = Array.isArray(user?.discountCodes) ? user.discountCodes : null;
+  if (list) {
+    return list
+      .filter((c) => c && c.code)
+      .map((c) => ({
+        code: normalizeDiscountCode(c.code),
+        percent: clampPercent(c.percent),
+        expiresAt: c.expiresAt || null,
+        maxRedemptions: Math.max(0, Math.floor(Number(c.maxRedemptions) || 0)),
+        redemptions: Math.max(0, Math.floor(Number(c.redemptions) || 0)),
+        createdAt: c.createdAt || null,
+      }));
+  }
+  if (!user?.discountCode) return [];
+  // A pre-list code keeps the rules it was issued under. Rotation is gone for
+  // coupons the expert names and manages, but applying that retroactively would
+  // RESURRECT an old generated code that has been dead for weeks — one its
+  // owner has every reason to believe is no longer working.
+  const issuedAtMs = user.discountCodeIssuedAt ? Date.parse(user.discountCodeIssuedAt) : NaN;
+  if (!Number.isFinite(issuedAtMs) || Date.now() >= issuedAtMs + LEGACY_CODE_LIFETIME_MS) return [];
+  return [{
+    code: normalizeDiscountCode(user.discountCode),
+    percent: clampPercent(user.discountPercent),
+    expiresAt: user.discountExpiresAt || null,
+    maxRedemptions: Math.max(0, Math.floor(Number(user.discountMaxRedemptions) || 0)),
+    redemptions: Math.max(0, Math.floor(Number(user.discountRedemptions) || 0)),
+    createdAt: user.discountCodeIssuedAt || null,
+  }];
+}
+
+/**
+ * Whether one coupon is usable right now, and why not if it isn't. The single
+ * source of truth for that question on the client, mirrored server-side in
+ * functions/index.js — that copy decides the actual charge, this one decides
+ * what the buyer is told. Keep the two in step.
  *
- *   rotation  — issued more than 15 days ago; reissue to fix
- *   expiry    — the expert set an end date and it has passed
- *   redeemed  — the per-code redemption cap is used up
+ * Both switches are computed from the clock and the counter rather than a
+ * stored flag, so a doc nobody has touched can never report a dead code as
+ * live. There is deliberately no automatic rotation any more: a code the expert
+ * named and put in a caption shouldn't stop working on a timer they never set.
  *
- * Everything is computed rather than stored, so a stale doc can never report a
- * code as live: the clock decides, not a flag someone forgot to flip.
- *
- * @param {object} expert  a user doc
+ * @param {object} coupon  one entry from expertCoupons()
  * @param {number} now     ms epoch, injectable for tests
  */
-export function discountCodeState(expert, now = Date.now()) {
-  const percent = discountPercentOf(expert);
-  const code = expert?.discountCode || null;
-  const issuedAtMs = expert?.discountCodeIssuedAt ? Date.parse(expert.discountCodeIssuedAt) : NaN;
-  const hasIssue = Boolean(code) && Number.isFinite(issuedAtMs);
+export function couponState(coupon, now = Date.now()) {
+  const percent = clampPercent(coupon?.percent);
+  const maxRedemptions = Math.max(0, Math.floor(Number(coupon?.maxRedemptions) || 0));
+  const redemptions = Math.max(0, Math.floor(Number(coupon?.redemptions) || 0));
 
-  const rotatesAtMs = hasIssue ? issuedAtMs + DISCOUNT_CODE_LIFETIME_MS : null;
-  // Whole days remaining, rounded up — "expires in 1 day" should hold right up
-  // to the moment it actually goes, not flip to 0 half a day early.
-  const daysLeft = rotatesAtMs ? Math.max(0, Math.ceil((rotatesAtMs - now) / 86400000)) : 0;
-  const stale = hasIssue ? now >= rotatesAtMs : true;
-
-  // Optional hard end date the expert sets. Stored as a plain YYYY-MM-DD, read
-  // as end-of-day so "expires 5 Aug" includes all of the 5th.
-  const endsAtMs = expert?.discountExpiresAt
-    ? Date.parse(`${expert.discountExpiresAt}T23:59:59`)
-    : NaN;
+  // A plain YYYY-MM-DD read as end-of-day, so "expires 5 Aug" includes all of
+  // the 5th.
+  const endsAtMs = coupon?.expiresAt ? Date.parse(`${coupon.expiresAt}T23:59:59`) : NaN;
   const dateExpired = Number.isFinite(endsAtMs) && now > endsAtMs;
-
-  const maxRedemptions = Math.max(0, Math.floor(Number(expert?.discountMaxRedemptions) || 0));
-  const redemptions = Math.max(0, Math.floor(Number(expert?.discountRedemptions) || 0));
-  // Per-code, so rotation resets it — the counter is zeroed alongside a reissue.
   const capped = maxRedemptions > 0 && redemptions >= maxRedemptions;
 
   let reason = 'ok';
   if (percent <= 0) reason = 'no-discount';
-  else if (!hasIssue) reason = 'not-issued';
-  else if (stale) reason = 'stale';
   else if (dateExpired) reason = 'expired';
   else if (capped) reason = 'capped';
 
   return {
-    code,
+    ...coupon,
     percent,
-    active: reason === 'ok',
-    reason,
-    daysLeft,
-    rotatesAt: rotatesAtMs ? new Date(rotatesAtMs).toISOString() : null,
-    stale,
-    dateExpired,
-    capped,
     redemptions,
     maxRedemptions,
+    active: reason === 'ok',
+    reason,
+    dateExpired,
+    capped,
     remaining: maxRedemptions > 0 ? Math.max(0, maxRedemptions - redemptions) : null,
   };
+}
+
+/** Every coupon with its state attached, in the order the expert added them. */
+export function expertCouponStates(user, now = Date.now()) {
+  return expertCoupons(user).map((c) => couponState(c, now));
+}
+
+/**
+ * The best discount this expert is currently advertising, as a whole percent.
+ *
+ * With several coupons live at once, "their discount" is the biggest one a
+ * buyer could actually get — that's what the "up to N% off" hints on the
+ * profile and booking flow mean. 0 when nothing is live.
+ */
+export function discountPercentOf(expert, now = Date.now()) {
+  const active = expertCouponStates(expert, now).filter((c) => c.active);
+  return active.reduce((best, c) => Math.max(best, c.percent), 0);
+}
+
+/** The expert's coupon matching a typed string, or null. Case-insensitive. */
+export function findDiscountCoupon(expert, typed) {
+  const wanted = normalizeDiscountCode(typed);
+  if (!wanted) return null;
+  return expertCoupons(expert).find((c) => c.code === wanted) || null;
+}
+
+/** Does this typed string match ANY of the expert's discount codes? */
+export function matchesDiscountCode(expert, typed) {
+  return Boolean(findDiscountCoupon(expert, typed));
 }
 
 /**
@@ -166,18 +222,13 @@ export function couponRejectionMessage(status) {
     case 'self':        return 'That’s your own code — you can’t use it on your own purchases.';
     case 'not-seller':  return 'That code belongs to a different expert — it only works on their own offers.';
     case 'no-discount': return 'That code isn’t offering a discount right now.';
-    case 'stale':       return 'That code has expired. Ask them for their current one — codes are reissued every ' + DISCOUNT_CODE_LIFETIME_DAYS + ' days.';
+    // 'stale' is retired with the old 15-day rotation, but a checkout in flight
+    // against the previous build can still come back with it.
+    case 'stale':       return 'That code has expired. Ask them for their current one.';
     case 'expired':     return 'That offer has ended.';
     case 'capped':      return 'That code has been fully redeemed.';
     default:            return null;
   }
-}
-
-/** Does this typed string match the expert's live discount code? Case-insensitive. */
-export function matchesDiscountCode(expert, typed) {
-  const a = String(expert?.discountCode || '').trim().toUpperCase();
-  const b = String(typed || '').trim().toUpperCase();
-  return Boolean(a) && a === b;
 }
 
 /** What a coupon takes off a list price, in cents, at the expert's own rate. */
@@ -216,15 +267,16 @@ export async function validateCoupon(code, buyerUid, sellerId) {
   if (!sellerSnap.exists()) return fail('invalid');
   const seller = sellerSnap.data();
 
-  if (!matchesDiscountCode(seller, trimmed)) {
+  const coupon = findDiscountCoupon(seller, trimmed);
+  if (!coupon) {
     // Distinguish "that's a real code, just not for this expert" from a typo,
     // so the buyer isn't sent hunting for a mistake they didn't make.
     const referral = await resolveCouponCode(trimmed).catch(() => null);
     return fail(referral ? 'not-seller' : 'invalid');
   }
 
-  const state = discountCodeState(seller);
-  if (!state.active) return fail(state.reason === 'not-issued' ? 'invalid' : state.reason);
+  const state = couponState(coupon);
+  if (!state.active) return fail(state.reason);
 
   return { status: 'valid', ownerId: sellerId, discountPercent: state.percent };
 }

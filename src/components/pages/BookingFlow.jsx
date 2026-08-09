@@ -761,9 +761,11 @@ export function BookingFlow({ nav, notify, expert, session }) {
             {!isFreeCall && (
               <div className="field">
                 <label className="label">Coupon code (optional)</label>
+                {/* "up to", because an expert can run several codes at
+                    different rates — expertDiscount is the best one going. */}
                 <input
                   className="input"
-                  placeholder={expertDiscount > 0 ? `Have a coupon code? Save ${expertDiscount}%` : 'Have a coupon code?'}
+                  placeholder={expertDiscount > 0 ? `Have a coupon code? Save up to ${expertDiscount}%` : 'Have a coupon code?'}
                   value={couponCode}
                   onChange={(e) => { setCouponCode(e.target.value); setCouponStatus(null); setCouponOwnerName(''); }}
                   onBlur={checkCoupon}

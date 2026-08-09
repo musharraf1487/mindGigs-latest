@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Users, DollarSign, Copy, Mail, Plus, Lightbulb, User, Link as LinkIcon, Clock, CheckCircle, Download, Printer } from 'lucide-react';
+import { Users, DollarSign, Copy, Mail, Plus, Lightbulb, User, Link as LinkIcon, Clock, CheckCircle, Download, Printer, Trash2 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { usePlatformConfig } from '../../../context/PlatformConfigContext';
 import { db } from '../../../config/firebase';
@@ -12,10 +12,11 @@ import {
   earnedFromCommission,
   channelsForUser,
   discountPercentOf,
-  discountCodeState,
-  generateDiscountCode,
+  expertCouponStates,
+  couponState,
+  normalizeDiscountCode,
   MAX_DISCOUNT_PERCENT,
-  DISCOUNT_CODE_LIFETIME_DAYS,
+  MAX_COUPONS,
 } from '../../../services/affiliateService';
 import { buildReferralLink, buildProfileReferralLink } from '../../../services/referralService';
 import { generateQRCodeSVG, downloadQRCode } from '../../../utils/qrCode';
@@ -216,116 +217,132 @@ export function Affiliate({ user, notify }) {
   const referralLink = buildReferralLink(couponCode);
   const profileLink = handle ? buildProfileReferralLink(handle) : null;
 
-  // ── The expert's own discount rate ──────────────────────────────────────────
-  // Held as a string so the input can be emptied mid-edit without snapping to 0,
-  // and saved separately from everything else on this screen: it changes what
-  // buyers pay and what the expert keeps, so it shouldn't ride along with an
-  // unrelated save.
+  // ── The expert's discount coupons ───────────────────────────────────────────
+  // A LIST now, not one rotating code: an expert running a summer promo and a
+  // friends-and-family rate needs two codes with two different percentages, and
+  // deleting one must not touch the other.
+  //
+  // Everything is edited against a local draft and written in one save. The
+  // terms move money — what the buyer pays and what the expert keeps — so this
+  // stays a deliberate, reviewable action rather than a field that saves as you
+  // type. `redemptions` is carried through untouched: it's the server's count,
+  // and re-saving must never reset someone's cap.
+  const savedCoupons = expertCouponStates(user);
+  // The best rate a buyer could actually get right now, across every live
+  // coupon — what the "up to N% off" copy on this screen means.
   const savedDiscount = discountPercentOf(user);
-  const codeState = discountCodeState(user);
-  const [discountInput, setDiscountInput] = useState(String(savedDiscount));
-  const [expiryInput, setExpiryInput] = useState(user?.discountExpiresAt || '');
-  const [maxInput, setMaxInput] = useState(
-    user?.discountMaxRedemptions ? String(user.discountMaxRedemptions) : ''
+  const savedSignature = JSON.stringify(
+    savedCoupons.map((c) => [c.code, c.percent, c.expiresAt, c.maxRedemptions, c.redemptions])
   );
-  const [savingDiscount, setSavingDiscount] = useState(false);
-  const [reissuing, setReissuing] = useState(false);
+
+  const [couponDraft, setCouponDraft] = useState([]);
+  const [savingCoupons, setSavingCoupons] = useState(false);
+  const [addingCoupon, setAddingCoupon] = useState(false);
+  const [newCoupon, setNewCoupon] = useState({ code: '', percent: '10', expiresAt: '', maxRedemptions: '' });
 
   useEffect(() => {
-    setDiscountInput(String(discountPercentOf(user)));
-    setExpiryInput(user?.discountExpiresAt || '');
-    setMaxInput(user?.discountMaxRedemptions ? String(user.discountMaxRedemptions) : '');
-  }, [user?.discountPercent, user?.discountExpiresAt, user?.discountMaxRedemptions]);
+    setCouponDraft(savedCoupons.map((c) => ({
+      code: c.code,
+      percent: String(c.percent),
+      expiresAt: c.expiresAt || '',
+      maxRedemptions: c.maxRedemptions ? String(c.maxRedemptions) : '',
+      redemptions: c.redemptions,
+      createdAt: c.createdAt || null,
+    })));
+    // Keyed on the stored coupons themselves, so an unrelated user-doc refresh
+    // (a commission landing, say) can't wipe an edit in progress.
+  }, [savedSignature]);
 
-  const parsedDiscount = Math.min(Math.max(Math.round(Number(discountInput) || 0), 0), MAX_DISCOUNT_PERCENT);
-  const parsedMax = Math.max(0, Math.floor(Number(maxInput) || 0));
-  const discountDirty =
-    String(parsedDiscount) !== String(savedDiscount) ||
-    (expiryInput || '') !== (user?.discountExpiresAt || '') ||
-    parsedMax !== (Number(user?.discountMaxRedemptions) || 0);
+  /** Draft row → the shape stored on the user doc. */
+  const toStored = (row) => ({
+    code: normalizeDiscountCode(row.code),
+    percent: Math.min(Math.max(Math.round(Number(row.percent) || 0), 0), MAX_DISCOUNT_PERCENT),
+    expiresAt: row.expiresAt || null,
+    maxRedemptions: Math.max(0, Math.floor(Number(row.maxRedemptions) || 0)),
+    redemptions: Math.max(0, Math.floor(Number(row.redemptions) || 0)),
+    createdAt: row.createdAt || new Date().toISOString(),
+  });
 
-  /**
-   * Issue a fresh code. Also the reset point for the redemption counter — that
-   * is what makes the cap per-code rather than lifetime.
-   *
-   * `silent` is the lazy-rotation path: a code past its 15 days is dead
-   * server-side already, so the dashboard quietly mints the replacement on view
-   * rather than showing the expert a code that would be rejected at checkout.
-   */
-  const issueDiscountCode = async ({ silent = false } = {}) => {
-    if (!uid) return;
-    if (!silent) setReissuing(true);
-    try {
-      await updateDoc(doc(db, 'users', uid), {
-        discountCode: generateDiscountCode(),
-        discountCodeIssuedAt: new Date().toISOString(),
-        discountRedemptions: 0,
-      });
-      await refreshUserData?.();
-      if (!silent) notify?.('New code issued. The previous one no longer works.', 'success');
-    } catch (err) {
-      console.error('Failed to issue discount code:', err);
-      if (!silent) notify?.('Could not issue a new code. Please try again.', 'error');
-    } finally {
-      if (!silent) setReissuing(false);
+  const draftSignature = JSON.stringify(
+    couponDraft.map(toStored).map((c) => [c.code, c.percent, c.expiresAt, c.maxRedemptions, c.redemptions])
+  );
+  const couponsDirty = draftSignature !== savedSignature;
+
+  const updateCouponRow = (index, key, value) =>
+    setCouponDraft((prev) => prev.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
+
+  const removeCouponRow = (index) =>
+    setCouponDraft((prev) => prev.filter((_, i) => i !== index));
+
+  const addCouponRow = () => {
+    const code = normalizeDiscountCode(newCoupon.code);
+    if (!code) return notify?.('Give the coupon a code — e.g. SUMMER20.', 'warn');
+    if (couponDraft.some((row) => normalizeDiscountCode(row.code) === code)) {
+      return notify?.(`You already have a coupon called ${code}.`, 'warn');
     }
+    if (couponDraft.length >= MAX_COUPONS) {
+      return notify?.(`${MAX_COUPONS} coupons is the limit — delete one to add another.`, 'warn');
+    }
+    const percent = Math.round(Number(newCoupon.percent) || 0);
+    if (percent <= 0 || percent > MAX_DISCOUNT_PERCENT) {
+      return notify?.(`Set a discount between 1 and ${MAX_DISCOUNT_PERCENT}%.`, 'warn');
+    }
+    if (newCoupon.expiresAt && Number.isNaN(Date.parse(newCoupon.expiresAt))) {
+      return notify?.('That expiry date is not valid.', 'warn');
+    }
+    setCouponDraft((prev) => [...prev, {
+      code,
+      percent: String(percent),
+      expiresAt: newCoupon.expiresAt || '',
+      maxRedemptions: newCoupon.maxRedemptions || '',
+      redemptions: 0,
+      createdAt: new Date().toISOString(),
+    }]);
+    setNewCoupon({ code: '', percent: '10', expiresAt: '', maxRedemptions: '' });
+    setAddingCoupon(false);
   };
 
-  // Lazy rotation. The 15-day life is enforced at checkout regardless of
-  // whether this ever runs — this only spares the expert from staring at a code
-  // that is already dead. Guarded by a ref so a re-render mid-write can't fire
-  // a second issue and burn through codes.
-  const autoIssuedRef = useRef(false);
-  useEffect(() => {
-    if (!isExpert || !uid || autoIssuedRef.current) return;
-    // Only when there is a discount to give — no point minting codes for an
-    // expert who has never switched the feature on.
-    if (savedDiscount <= 0) return;
-    if (codeState.code && !codeState.stale) return;
-    autoIssuedRef.current = true;
-    issueDiscountCode({ silent: true });
-  }, [isExpert, uid, savedDiscount, codeState.code, codeState.stale]);
-
-  const handleSaveDiscount = async () => {
+  const handleSaveCoupons = async () => {
     if (!uid) return;
-    if (discountInput.trim() !== '' && !Number.isFinite(Number(discountInput))) {
-      notify?.('Enter a whole number between 0 and ' + MAX_DISCOUNT_PERCENT + '.', 'warn');
-      return;
+    const rows = couponDraft.map(toStored);
+    if (rows.some((r) => !r.code)) {
+      return notify?.('Every coupon needs a code.', 'warn');
     }
-    if (expiryInput && Number.isNaN(Date.parse(expiryInput))) {
-      notify?.('That expiry date is not valid.', 'warn');
-      return;
+    const codes = rows.map((r) => r.code);
+    if (new Set(codes).size !== codes.length) {
+      return notify?.('Two coupons share the same code — codes must be unique.', 'warn');
     }
-    setSavingDiscount(true);
+    if (rows.some((r) => r.percent <= 0)) {
+      return notify?.(`Every coupon needs a discount between 1 and ${MAX_DISCOUNT_PERCENT}%. Delete one instead of setting it to 0.`, 'warn');
+    }
+    setSavingCoupons(true);
     try {
-      const updates = {
-        discountPercent: parsedDiscount,
-        // '' clears it — an empty date field means "no end date", not today.
-        discountExpiresAt: expiryInput || null,
-        // 0 means unlimited, which is also what an empty field means.
-        discountMaxRedemptions: parsedMax,
-      };
-      // Switching the discount on for the first time needs a code to switch on.
-      if (parsedDiscount > 0 && (!codeState.code || codeState.stale)) {
-        updates.discountCode = generateDiscountCode();
-        updates.discountCodeIssuedAt = new Date().toISOString();
-        updates.discountRedemptions = 0;
-      }
-      await updateDoc(doc(db, 'users', uid), updates);
+      await updateDoc(doc(db, 'users', uid), {
+        discountCodes: rows,
+        // Retire the single-code fields in the same write. expertCoupons()
+        // reads them only when the array is absent, so leaving them behind
+        // would strand a code the expert thinks they deleted.
+        discountCode: null,
+        discountCodeIssuedAt: null,
+        discountPercent: 0,
+        discountExpiresAt: null,
+        discountMaxRedemptions: 0,
+        discountRedemptions: 0,
+      });
       // The server re-reads all of this on every checkout, so it's live
       // immediately — a code already shared picks up the new terms on next use.
       await refreshUserData?.();
       notify?.(
-        parsedDiscount > 0
-          ? `Your coupon now gives ${parsedDiscount}% off.`
-          : 'Your coupon is now inactive — it gives no discount.',
+        rows.length
+          ? `Saved — ${rows.length} coupon${rows.length === 1 ? '' : 's'} live.`
+          : 'All coupons removed. Nothing is discounted right now.',
         'success',
       );
     } catch (err) {
-      console.error('Failed to save discount:', err);
-      notify?.('Could not save your discount. Please try again.', 'error');
+      console.error('Failed to save coupons:', err);
+      notify?.('Could not save your coupons. Please try again.', 'error');
     } finally {
-      setSavingDiscount(false);
+      setSavingCoupons(false);
     }
   };
 
@@ -701,126 +718,224 @@ export function Affiliate({ user, notify }) {
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <Copy size={16} color="var(--gl)" />
-              <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Coupon Code</span>
+              <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Coupon Codes</span>
             </div>
             <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
-              Share it for people to use <strong>at checkout</strong> on <strong>your</strong> sessions,
-              products and subscriptions. You choose the discount, and it comes off your own price
+              Share these for people to use <strong>at checkout</strong> on <strong>your</strong> sessions,
+              products and subscriptions. You choose each discount, and it comes off your own price
               before your 70% is worked out — so a bigger discount means a smaller cut.
             </p>
 
-            {/* Terms. Saved together and separately from the profile form, so
-                changing them is one deliberate action — they move money. */}
-            <div style={{ marginBottom: 18 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-                <div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
-                    Discount
+            {couponDraft.length === 0 && !addingCoupon && (
+              <div style={{ padding: '18px 16px', borderRadius: 10, background: 'rgba(255,255,255,0.6)', border: '1px dashed rgba(255,155,81,0.35)', fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 14 }}>
+                No coupons yet. Add one and share the code — nothing is discounted until you do.
+              </div>
+            )}
+
+            {couponDraft.map((row, i) => {
+              // State is computed off the SAVED numbers via the draft's own
+              // values, so a row shows "fully redeemed" the moment the cap is
+              // typed below the count, not only after saving.
+              const state = couponState(toStored(row));
+              return (
+                <div
+                  key={`${row.code}-${i}`}
+                  style={{
+                    padding: '14px 16px', borderRadius: 10, marginBottom: 10,
+                    background: 'rgba(255,255,255,0.72)', border: '1px solid rgba(255,155,81,0.22)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.98rem', letterSpacing: '0.06em', color: 'var(--gd)' }}>
+                      {row.code}
+                    </span>
+                    <span style={{
+                      fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
+                      padding: '3px 9px', borderRadius: 20,
+                      background: state.active ? 'rgba(25,181,166,0.12)' : 'rgba(0,0,0,0.06)',
+                      color: state.active ? 'var(--teal)' : 'var(--mu)',
+                    }}>
+                      {state.active ? 'Live'
+                        : state.reason === 'expired' ? 'Ended'
+                        : state.reason === 'capped' ? 'Fully redeemed'
+                        : 'Inactive'}
+                    </span>
+                    <span style={{ fontSize: '0.74rem', color: 'var(--mu)' }}>
+                      {state.maxRedemptions > 0
+                        ? `${state.redemptions} of ${state.maxRedemptions} uses`
+                        : `${state.redemptions} use${state.redemptions === 1 ? '' : 's'}`}
+                    </span>
+                    <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                      <button
+                        className="btn btn-gh btn-sm"
+                        style={{ padding: '6px 12px', fontSize: '0.74rem' }}
+                        onClick={() => copy(row.code, 'Coupon code')}
+                      >
+                        <Copy size={13} /> Copy
+                      </button>
+                      <button
+                        className="btn btn-gh btn-sm"
+                        style={{ padding: '6px 12px', fontSize: '0.74rem', color: '#e84444' }}
+                        onClick={() => removeCouponRow(i)}
+                        title="Remove this coupon"
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ position: 'relative' }}>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                    <div>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                        Discount
+                      </div>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          className="input"
+                          type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
+                          value={row.percent}
+                          onChange={(e) => updateCouponRow(i, 'percent', e.target.value)}
+                          style={{ width: '100%', paddingRight: 34 }}
+                        />
+                        <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                        Expires on
+                      </div>
+                      <input
+                        className="input"
+                        type="date"
+                        value={row.expiresAt}
+                        onChange={(e) => updateCouponRow(i, 'expiresAt', e.target.value)}
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                        Max uses
+                      </div>
+                      <input
+                        className="input"
+                        type="number" min="0" step="1"
+                        value={row.maxRedemptions}
+                        onChange={(e) => updateCouponRow(i, 'maxRedemptions', e.target.value)}
+                        placeholder="Unlimited"
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Add another */}
+            {addingCoupon ? (
+              <div style={{ padding: '14px 16px', borderRadius: 10, marginBottom: 12, background: 'rgba(255,255,255,0.72)', border: '1.5px dashed rgba(255,155,81,0.4)' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 10 }}>New coupon</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 12 }}>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                      Code
+                    </div>
                     <input
                       className="input"
-                      type="number" min="0" max={MAX_DISCOUNT_PERCENT} step="1"
-                      value={discountInput}
-                      onChange={(e) => setDiscountInput(e.target.value)}
-                      style={{ width: '100%', paddingRight: 34 }}
+                      placeholder="SUMMER20"
+                      value={newCoupon.code}
+                      onChange={(e) => setNewCoupon((p) => ({ ...p, code: normalizeDiscountCode(e.target.value) }))}
+                      style={{ width: '100%', fontFamily: 'monospace', letterSpacing: '0.06em' }}
                     />
-                    <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                      Discount
+                    </div>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        className="input"
+                        type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
+                        value={newCoupon.percent}
+                        onChange={(e) => setNewCoupon((p) => ({ ...p, percent: e.target.value }))}
+                        style={{ width: '100%', paddingRight: 34 }}
+                      />
+                      <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                      Expires on
+                    </div>
+                    <input
+                      className="input"
+                      type="date"
+                      value={newCoupon.expiresAt}
+                      onChange={(e) => setNewCoupon((p) => ({ ...p, expiresAt: e.target.value }))}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                      Max uses
+                    </div>
+                    <input
+                      className="input"
+                      type="number" min="0" step="1"
+                      value={newCoupon.maxRedemptions}
+                      onChange={(e) => setNewCoupon((p) => ({ ...p, maxRedemptions: e.target.value }))}
+                      placeholder="Unlimited"
+                      style={{ width: '100%' }}
+                    />
                   </div>
                 </div>
-
-                <div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
-                    Expires on
-                  </div>
-                  <input
-                    className="input"
-                    type="date"
-                    value={expiryInput}
-                    onChange={(e) => setExpiryInput(e.target.value)}
-                    style={{ width: '100%' }}
-                  />
-                </div>
-
-                <div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
-                    Max uses
-                  </div>
-                  <input
-                    className="input"
-                    type="number" min="0" step="1"
-                    value={maxInput}
-                    onChange={(e) => setMaxInput(e.target.value)}
-                    placeholder="Unlimited"
-                    style={{ width: '100%' }}
-                  />
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button className="btn btn-gr btn-sm" style={{ padding: '8px 16px' }} onClick={addCouponRow}>
+                    Add coupon
+                  </button>
+                  <button
+                    className="btn btn-gh btn-sm"
+                    style={{ padding: '8px 16px' }}
+                    onClick={() => { setAddingCoupon(false); setNewCoupon({ code: '', percent: '10', expiresAt: '', maxRedemptions: '' }); }}
+                  >
+                    Cancel
+                  </button>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--mu)' }}>
+                    Leave the date and max blank for no end date and unlimited uses.
+                  </span>
                 </div>
               </div>
-
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
-                <button
-                  className="btn btn-gr"
-                  style={{ padding: '12px 20px' }}
-                  disabled={savingDiscount || !discountDirty}
-                  onClick={handleSaveDiscount}
-                >
-                  {savingDiscount ? 'Saving…' : 'Save'}
-                </button>
-                <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>
-                  Leave the date and max blank for no end date and unlimited uses.
-                </span>
-              </div>
-
-              <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 12 }}>
-                {savedDiscount > 0 ? (
-                  <>
-                    On a {formatMoney(100, user)} sale your buyer pays{' '}
-                    <strong>{formatMoney(100 - savedDiscount, user)}</strong> and you keep{' '}
-                    <strong>{formatMoney((100 - savedDiscount) * 0.7, user)}</strong>.
-                  </>
-                ) : (
-                  <>Set to 0 — your code is inactive and gives no discount. Max {MAX_DISCOUNT_PERCENT}%.</>
-                )}
-              </div>
-            </div>
-
-            {/* The rotating code. NOT the referral code above — that one is
-                permanent and carries attribution; this one only discounts, and
-                is replaced every DISCOUNT_CODE_LIFETIME_DAYS days. */}
-            <CopyRow
-              label={`Your Discount Code${codeState.active ? ` — ${codeState.daysLeft} day${codeState.daysLeft === 1 ? '' : 's'} left` : ''}`}
-              value={codeState.active ? codeState.code : ''}
-              placeholder={
-                savedDiscount <= 0 ? 'Set a discount above to activate' :
-                codeState.reason === 'capped' ? 'All uses redeemed — issue a new code' :
-                codeState.reason === 'expired' ? 'Past your end date — clear or extend it above' :
-                'Issuing…'
-              }
-              hint={`Works only on your own offers, and only for ${DISCOUNT_CODE_LIFETIME_DAYS} days — a new one replaces it automatically, and the old one stops working the moment it does.`}
-              onCopy={() => copy(codeState.code, 'Discount code')}
-            />
-
-            <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+            ) : (
               <button
                 className="btn btn-gh btn-sm"
-                onClick={() => issueDiscountCode()}
-                disabled={reissuing || savedDiscount <= 0}
-                title="Retire the current code and issue a replacement now"
+                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', marginBottom: 12 }}
+                onClick={() => setAddingCoupon(true)}
+                disabled={couponDraft.length >= MAX_COUPONS}
               >
-                {reissuing ? 'Issuing…' : 'Issue a new code now'}
+                <Plus size={14} /> {couponDraft.length ? 'Add more coupons' : 'Add a coupon'}
               </button>
-              <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>
-                {codeState.maxRedemptions > 0
-                  ? `${codeState.redemptions} of ${codeState.maxRedemptions} uses on this code`
-                  : `${codeState.redemptions} use${codeState.redemptions === 1 ? '' : 's'} on this code`}
-                {codeState.maxRedemptions > 0 && codeState.remaining === 0 && ' — limit reached'}
+            )}
+
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+              <button
+                className="btn btn-gr"
+                style={{ padding: '12px 20px' }}
+                disabled={savingCoupons || !couponsDirty}
+                onClick={handleSaveCoupons}
+              >
+                {savingCoupons ? 'Saving…' : 'Save coupons'}
+              </button>
+              <span style={{ fontSize: '0.75rem', color: couponsDirty ? '#c26a1f' : 'var(--mu)' }}>
+                {couponsDirty
+                  ? 'Unsaved changes — nothing is live until you save.'
+                  : 'A code works only on your own offers, and never grants referral attribution.'}
               </span>
             </div>
 
-            {!codeState.active && savedDiscount > 0 && codeState.reason === 'expired' && (
-              <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 8, background: 'rgba(232,68,68,0.07)', border: '1px solid rgba(232,68,68,0.18)', fontSize: '0.75rem', color: 'var(--gd)' }}>
-                Your end date has passed, so the code is inactive. Change or clear the date above to
-                bring it back.
+            {savedDiscount > 0 && (
+              <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 12 }}>
+                At your best live rate ({savedDiscount}%), a {formatMoney(100, user)} sale means your
+                buyer pays <strong>{formatMoney(100 - savedDiscount, user)}</strong> and you keep{' '}
+                <strong>{formatMoney((100 - savedDiscount) * 0.7, user)}</strong>.
               </div>
             )}
           </div>
@@ -1117,7 +1232,7 @@ export function Affiliate({ user, notify }) {
             off your own price, so it wins the sale rather than paying you extra.</>
           )}
           {isExpert && savedDiscount === 0 && (
-            <> Your coupon is currently inactive — set a discount above to start using it.</>
+            <> You have no live coupon right now — add one above to start using it.</>
           )}
         </div>
       </div>

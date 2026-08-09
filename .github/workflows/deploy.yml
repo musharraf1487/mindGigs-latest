@@ -1,9 +1,21 @@
 name: Deploy to SiteGround
 
+# Builds the site and pushes dist/ to public_html over FTPS.
+#
+# This used to go over SSH (appleboy/ssh-action + scp-action, port 18765). That
+# stopped working on 2026-08-09: every run died on `dial tcp
+# 35.214.80.103:18765: i/o timeout` — SiteGround's firewall silently drops SSH
+# from unknown addresses, and GitHub's runners come from a rotating range that
+# can never be allowlisted. The same host answers on port 21 from anywhere,
+# which is why this is FTPS now. Don't move it back to SSH without solving that.
+
 on:
   push:
     branches:
       - main
+  # Lets a failed deploy be retried from the Actions tab without an empty
+  # commit — the old workflow could only be re-fired by pushing.
+  workflow_dispatch:
 
 jobs:
   deploy:
@@ -11,10 +23,10 @@ jobs:
 
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -32,41 +44,77 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
 
-      - name: Package build
-        # A single archive avoids the multi-file glob upload silently dropping
-        # the large JS bundle (observed: small files like CSS/favicon made it
-        # over but the ~1.3MB JS bundle didn't, even though the step reported
-        # success) — one file transfer is far more reliable than many.
-        run: tar -czf dist.tar.gz -C dist .
+      # A build that produced no JS is a build that will take the site down.
+      # Cheap to check here; expensive to notice from a white screen later.
+      - name: Verify build output
+        run: |
+          test -f dist/index.html || { echo "::error::dist/index.html missing — build produced nothing"; exit 1; }
+          test -f dist/.htaccess || { echo "::error::dist/.htaccess missing — SPA routing would 404"; exit 1; }
+          bundle=$(grep -o 'assets/index-[a-z0-9]*\.js' dist/index.html | head -1)
+          test -n "$bundle" || { echo "::error::no hashed entry bundle referenced by index.html"; exit 1; }
+          test -f "dist/$bundle" || { echo "::error::index.html points at $bundle, which was not built"; exit 1; }
+          echo "Build OK — entry bundle $bundle ($(du -h "dist/$bundle" | cut -f1))"
 
-      - name: Clean public_html
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          port: 18765
-          script: |
-            rm -rf /home/u2515-rp4l0byu3ngk/www/mindgigs.com/public_html/*
+      # Prints where we are about to write, and proves the credentials work,
+      # before the upload starts. Non-fatal: `server-dir` and an FTP URL path
+      # aren't quite the same thing, so a failure here is a hint, not a verdict.
+      - name: Check FTPS login and target directory
+        continue-on-error: true
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER || secrets.HOST }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR || './' }}
+        run: |
+          echo "Target: ${FTP_SERVER} :: ${FTP_SERVER_DIR}"
+          curl --ssl-reqd --silent --show-error --fail --list-only \
+            --user "${FTP_USERNAME}:${FTP_PASSWORD}" \
+            "ftp://${FTP_SERVER}/${FTP_SERVER_DIR#./}" \
+            || echo "::warning::Could not list ${FTP_SERVER_DIR} — if the deploy below fails, check FTP_SERVER_DIR."
 
-      - name: Upload build archive
-        uses: appleboy/scp-action@v0.1.7
+      - name: Deploy via FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          port: 18765
-          source: "dist.tar.gz"
-          target: "/home/u2515-rp4l0byu3ngk/www/mindgigs.com/"
+          server: ${{ secrets.FTP_SERVER || secrets.HOST }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          # Explicit FTPS on port 21. Implicit FTPS (990) is closed on this
+          # host, so `ftps-legacy` would hang.
+          protocol: ftps
+          port: 21
+          local-dir: ./dist/
+          # Where the FTP account lands. './' is right when the account is
+          # scoped to the site's document root, which is what SiteGround offers
+          # by default; set the FTP_SERVER_DIR secret to override (e.g.
+          # './www/mindgigs.com/public_html/'). Trailing slash is required.
+          server-dir: ${{ secrets.FTP_SERVER_DIR || './' }}
+          # Incremental: the action keeps .ftp-deploy-sync-state.json server-side
+          # and transfers only what changed. Deliberately NOT dangerous-clean-
+          # slate — wiping the docroot first means every failed transfer is an
+          # outage, and asset filenames are content-hashed so stale ones are
+          # inert rather than harmful.
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            **/.DS_Store
 
-      - name: Extract build archive
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          port: 18765
-          script: |
-            cd /home/u2515-rp4l0byu3ngk/www/mindgigs.com
-            tar -xzf dist.tar.gz -C public_html
-            rm -f dist.tar.gz
+      # The deploy action reports success per-file; this checks the thing that
+      # actually matters — that the live site is serving THIS build. The old
+      # pipeline once reported success while silently dropping the JS bundle.
+      - name: Verify the live site serves this build
+        run: |
+          expected=$(grep -o 'assets/index-[a-z0-9]*\.js' dist/index.html | head -1)
+          echo "Expecting $expected"
+          for attempt in 1 2 3 4 5; do
+            live=$(curl -sL --max-time 30 "https://www.mindgigs.com/?cachebust=${GITHUB_RUN_ID}-${attempt}" \
+                   | grep -o 'assets/index-[a-z0-9]*\.js' | head -1)
+            echo "Attempt ${attempt}: live serves ${live:-(nothing)}"
+            if [ "$live" = "$expected" ]; then
+              echo "Live site is serving this build."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::mindgigs.com is still serving ${live:-an unknown build}, not ${expected}. The upload itself reported success, so check FTP_SERVER_DIR points at the real document root — or, if the site looks correct in a browser, this is SiteGround's proxy cache (x-proxy-cache-info) lagging, in which case re-running this job will pass."
+          exit 1

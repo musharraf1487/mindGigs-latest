@@ -10,6 +10,8 @@ dist-ssr/
 .env
 .env.*
 !.env.example
+# SiteGround FTP credentials for scripts/deployFrontend.sh — never commit
+.ftp-credentials
 scripts/serviceAccountKey.json
 **/serviceAccountKey.json
 *.pem
