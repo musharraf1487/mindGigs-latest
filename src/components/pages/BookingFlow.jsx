@@ -14,6 +14,7 @@ import {
 import { initiatePayment } from '../../services/stripeService';
 import { validateCoupon, couponDiscountCents, discountPercentOf, couponRejectionMessage } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
+import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { formatOfferPrice } from '../../utils/price';
@@ -51,10 +52,15 @@ const parseDurationMinutes = (value, fallback = 60) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
-function StepIndicator({ step }) {
+function StepIndicator({ step, signedOut }) {
+  // A signed-out visitor's second step really is "create your account" — the
+  // details form is on the far side of signup. Saying "Your details" there
+  // makes the signup prompt look like an interruption rather than the step it
+  // actually is.
+  const labels = signedOut ? ['Pick a time', 'Sign up', 'Confirm & pay'] : STEPS;
   return (
     <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 32, flexWrap: 'wrap' }}>
-      {STEPS.map((label, i) => (
+      {labels.map((label, i) => (
         <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div
             style={{
@@ -73,7 +79,7 @@ function StepIndicator({ step }) {
           }}>
             {label}
           </span>
-          {i < STEPS.length - 1 && (
+          {i < labels.length - 1 && (
             <span style={{ color: 'var(--mu)', margin: '0 4px', display: 'flex', alignItems: 'center' }}>
               <ChevronRight size={14} />
             </span>
@@ -99,6 +105,32 @@ export function BookingFlow({ nav, notify, expert, session }) {
 
   const [step, setStep] = useState(0);
 
+  // A slot this same visitor picked before being sent off to sign up. Read once
+  // on mount; the actual restore waits for this month's availability to load
+  // (see the effect below), and the parked copy is dropped as soon as it has
+  // been applied so it can never re-apply on a later visit.
+  //
+  // A pure read, not a read-and-clear: under StrictMode React invokes state
+  // initializers twice, and consuming here would let the second call find
+  // nothing and lose the resume in development.
+  const [resumeIntent] = useState(() => {
+    const parked = peekPendingIntent('booking');
+    if (!parked || String(parked.expertId) !== String(expertId)) return null;
+    // Same expert, but they may have come back through a different offering.
+    if (parked.session?.title && parked.session.title !== sessionTitle) return null;
+    return parked;
+  });
+  const [resumeHandled, setResumeHandled] = useState(false);
+
+  // Anything parked that this booking can't use is left over from an abandoned
+  // detour — drop it now rather than letting it resume somewhere unexpected.
+  useEffect(() => {
+    if (!resumeIntent) clearPendingIntent();
+    // Mount only: from here on the visitor may park a NEW intent (see
+    // handleContinueFromCalendar), which this must not wipe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── Slot data ──
   const [slots, setSlots] = useState({});
   const [loadingSlots, setLoadingSlots] = useState(true);
@@ -109,6 +141,13 @@ export function BookingFlow({ nav, notify, expert, session }) {
   const [expertTimezone, setExpertTimezone] = useState(null);
   const [slotDuration, setSlotDuration] = useState(null);
   const [currentMonth, setCurrentMonth] = useState(() => {
+    // Open on the month of the slot being resumed — availability is fetched per
+    // visible month, so landing on "this month" would fetch the wrong range and
+    // the slot to restore would never appear in `slots`.
+    if (resumeIntent?.date) {
+      const [y, m] = resumeIntent.date.split('-').map(Number);
+      if (y && m) return new Date(y, m - 1, 1);
+    }
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
@@ -199,6 +238,40 @@ export function BookingFlow({ nav, notify, expert, session }) {
 
     return () => { cancelled = true; };
   }, [currentMonth, expertId]);
+
+  // ── Resume a booking that was interrupted by signup ──
+  // Waits for availability rather than restoring on mount: the fetch above
+  // clears the selection every time it lands, and a slot picked ten minutes ago
+  // may well have been taken by someone else in the meantime. Re-checking it
+  // against the live list is the difference between putting them back where
+  // they were and walking them into a failure at checkout.
+  useEffect(() => {
+    if (!resumeIntent || resumeHandled || loadingSlots) return;
+    // The account is what they went away to create — without it there's nothing
+    // to resume into, so hold the intent until auth lands.
+    if (!currentUser) return;
+    setResumeHandled(true);
+    clearPendingIntent();
+
+    // Resuming skips step 0, and with it step 0's self-booking guard — so make
+    // the same check here. (The expert signing in on their own booking link is
+    // odd but reachable, and it would charge their card to pay themselves.)
+    if (isOwnProfile) {
+      notify("This is your own profile — you can't book a session with yourself.", 'warn');
+      return;
+    }
+
+    const stillFree = (slots[resumeIntent.date] || []).includes(resumeIntent.time);
+    if (!stillFree) {
+      setSelectedDate(resumeIntent.date);
+      notify('That time was taken while you were signing up — please pick another.', 'warn');
+      return;
+    }
+    setSelectedDate(resumeIntent.date);
+    setSelectedTime(resumeIntent.time);
+    setStep(1);
+    notify(`Welcome back — ${formatDateLong(resumeIntent.date)} at ${formatTime12hr(resumeIntent.time)} is still yours.`);
+  }, [resumeIntent, resumeHandled, loadingSlots, slots, currentUser]);
 
   // ── Calendar geometry ──
   const calendar = useMemo(() => {
@@ -293,7 +366,19 @@ export function BookingFlow({ nav, notify, expert, session }) {
       return;
     }
     if (!currentUser) {
-      notify('Create an account to finish booking.', 'warn');
+      // Park the whole choice — expert, offering, day and time — so signup (or
+      // a sign-in, if it turns out they already have an account) comes straight
+      // back here with it, instead of dumping them on the dashboard to find
+      // their way back to this calendar and pick the same slot again.
+      savePendingIntent({
+        type: 'booking',
+        expertId,
+        expert,
+        session,
+        date: selectedDate,
+        time: selectedTime,
+      });
+      notify(`Create your account to lock in ${formatDateLong(selectedDate)} at ${formatTime12hr(selectedTime)}.`, 'warn');
       nav('signup', { role: 'client', expertId });
       return;
     }
@@ -355,10 +440,21 @@ export function BookingFlow({ nav, notify, expert, session }) {
     }
   };
 
+  /**
+   * Backstop for the two confirm buttons: reaching them without a session
+   * shouldn't happen (step 0 gates on auth), but a session can expire while the
+   * page sits open. Park the choice on the way out so logging back in returns
+   * here rather than to a dashboard.
+   */
+  const bounceToLogin = (message) => {
+    savePendingIntent({ type: 'booking', expertId, expert, session, date: selectedDate, time: selectedTime });
+    notify(message, 'warn');
+    nav('login');
+  };
+
   const handleConfirmAndPay = async () => {
     if (!currentUser) {
-      notify('Please log in to book a session.', 'warn');
-      nav('login');
+      bounceToLogin('Please log in to book a session.');
       return;
     }
     setSubmitting(true);
@@ -380,8 +476,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
 
   const handleConfirmFree = async () => {
     if (!currentUser) {
-      notify('Please log in to book a call.', 'warn');
-      nav('login');
+      bounceToLogin('Please log in to book a call.');
       return;
     }
     setSubmitting(true);
@@ -446,7 +541,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
           </span>
         </div>
 
-        <StepIndicator step={step} />
+        <StepIndicator step={step} signedOut={!currentUser} />
 
         {/* ── STEP 0 — Pick a time ── */}
         {step === 0 && (
@@ -583,9 +678,32 @@ export function BookingFlow({ nav, notify, expert, session }) {
               onClick={handleContinueFromCalendar}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                Continue <ArrowRight size={16} />
+                {currentUser ? 'Continue' : 'Continue to sign up'} <ArrowRight size={16} />
               </div>
             </button>
+
+            {/* Signed-out visitors get this far without an account on purpose.
+                Say what happens next, and give the returning-customer case its
+                own door — both routes come back to this same slot. */}
+            {!currentUser && (
+              <p style={{ marginTop: 12, textAlign: 'center', fontSize: '.78rem', color: 'var(--mu)', lineHeight: 1.6 }}>
+                You'll create your account next — we'll bring you straight back to this time.
+                <br />
+                Already have one?{' '}
+                <span
+                  style={{ color: 'var(--gb)', fontWeight: 600, cursor: 'pointer' }}
+                  onClick={() => {
+                    if (!selectedDate || !selectedTime) {
+                      notify('Please pick a date and a time first.', 'warn');
+                      return;
+                    }
+                    bounceToLogin('Sign in to finish your booking.');
+                  }}
+                >
+                  Sign in
+                </span>
+              </p>
+            )}
           </div>
         )}
 

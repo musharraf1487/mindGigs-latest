@@ -96,6 +96,39 @@ export function getStoredReferralCode() {
   }
 }
 
+/**
+ * The handle of the expert whose profile was last visited, or null.
+ *
+ * Written by PublicProfile's visit tracker (and mirrored here by App.jsx's
+ * ?ref= capture) into the `mg_referrer_*` keys, on the same 30-day window.
+ * That visit ALREADY creates attribution at signup — AuthContext falls back to
+ * it — but it lives in a different pair of keys than `?ref=`, so the signup
+ * form used to show an empty referral field while promising in the banner
+ * above that the expert would be credited. SignupPage reads this to pre-fill
+ * the field so what's on screen matches what actually gets recorded.
+ *
+ * An expert's handle IS their coupon code, so it resolves through the ordinary
+ * resolveCouponCode path exactly like a typed code.
+ */
+export function getVisitedExpertHandle(expectedUid) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const handle = localStorage.getItem('mg_referrer_handle');
+    const expiry = Number(localStorage.getItem('mg_referrer_expiry') || 0);
+    if (!handle || !expiry || expiry < Date.now()) return null;
+    // The stored handle must belong to the expert the caller is asking about.
+    // Both keys are rewritten together on every profile view, but a visitor who
+    // hops from one profile to another and hits "sign up" before the second
+    // profile's snapshot lands would otherwise pre-fill the PREVIOUS expert's
+    // code — and a code outranks the link in signup, so that would silently
+    // credit the wrong person. Blank is fine here; the link still attributes.
+    if (expectedUid && localStorage.getItem('mg_referrer') !== String(expectedUid)) return null;
+    return handle;
+  } catch (_) {
+    return null;
+  }
+}
+
 /** Clears the stored referral — called once it has been used at signup. */
 export function clearStoredReferralCode() {
   try {

@@ -614,14 +614,15 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   };
 
   const handleBookCall = (c) => {
-    if (!currentUser) {
-      goToSignup();
-      return;
-    }
-    if (blockSelfPurchase()) return;
+    // Deliberately open to signed-out visitors. Booking asks for an account
+    // AFTER a time is picked (BookingFlow parks the choice and resumes on the
+    // way back), so demanding one before the calendar has even been seen only
+    // costs the expert bookings — the visitor is asked to commit to signing up
+    // before they know whether the expert has a slot that works for them.
+    if (currentUser && blockSelfPurchase()) return;
     // A free scheduling call — BookingFlow skips checkout entirely for
     // freeCall sessions and confirms the meeting right after date/email entry.
-    nav('booking', { session: { title: c.title, duration: c.duration || 'Flexible', freeCall: true } });
+    nav('booking', { expertId: expert?.id || expert?.uid, expert, session: { title: c.title, duration: c.duration || 'Flexible', freeCall: true } });
   };
 
   const handleNewsletterSubscribe = async () => {
@@ -1021,7 +1022,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
                     {formatOfferPrice(s.price, expert)}<ApproxPrice amount={s.price} from={expert} />
                   </div>
-                  <button className="btn btn-gr btn-sm" onClick={() => { if (!currentUser) { goToSignup(); return; } if (blockSelfPurchase()) return; nav('booking', { session: s }); }}>
+                  {/* No auth gate here — see handleBookCall: the calendar is
+                      public and BookingFlow asks for the account once a slot is
+                      chosen, then returns to this exact booking. */}
+                  <button className="btn btn-gr btn-sm" onClick={() => { if (currentUser && blockSelfPurchase()) return; nav('booking', { expertId: expert?.id || expert?.uid, expert, session: s }); }}>
                     Book Now
                   </button>
                   <a href="#" className="affiliate-link" style={{ display: 'block', fontSize: '0.68rem' }} onClick={(e) => { e.preventDefault(); nav('signup', { role: 'client' }); }}>

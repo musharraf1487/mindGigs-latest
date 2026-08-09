@@ -566,6 +566,35 @@ function formatBookingWhen(booking) {
   }
 }
 
+/**
+ * Renders the label/value rows inside an email's grey details box.
+ *
+ * A <table> rather than the flex rows this used to use: Gmail (and most other
+ * mail clients) strip `display:flex`, which collapsed each row's two spans into
+ * one unbroken run of text — "ClientSajuu Mirza", "Time4:00 PM GMT+5". Tables
+ * are the one layout primitive every client still honours, so the label stays
+ * left and the value stays right no matter where it's opened.
+ *
+ * `rows` is [{ label, value }]; entries with an empty value are dropped, and
+ * the divider is omitted on whichever row ends up last.
+ */
+function emailDetailRows(rows) {
+  const visible = (rows || []).filter((r) => r && r.value);
+  if (!visible.length) return '';
+
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
+${visible
+  .map(({ label, value }, i) => {
+    const divider = i < visible.length - 1 ? 'border-bottom:1px solid #e5e7eb;' : '';
+    return `          <tr>
+            <td style="font-size:13px;color:#6b7280;padding:10px 12px 10px 0;${divider}white-space:nowrap;vertical-align:top;">${label}:</td>
+            <td align="right" style="font-size:13px;font-weight:600;color:#111827;padding:10px 0;${divider}text-align:right;vertical-align:top;">${value}</td>
+          </tr>`;
+  })
+  .join('\n')}
+        </table>`;
+}
+
 // ─── Helper: Resend confirmation email ────────────────────────────────────────
 async function sendConfirmationEmail(booking) {
   const apiKey = process.env.RESEND_API_KEY;
@@ -616,22 +645,12 @@ async function sendConfirmationEmail(booking) {
 
       <!-- Session details box -->
       <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin-bottom:32px;">
-        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e5e7eb;">
-          <span style="font-size:13px;color:#6b7280;">Expert</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${expertName}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e5e7eb;">
-          <span style="font-size:13px;color:#6b7280;">Session</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${sessionTitle}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e5e7eb;">
-          <span style="font-size:13px;color:#6b7280;">Date</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${date}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:10px 0;">
-          <span style="font-size:13px;color:#6b7280;">Time</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${time}</span>
-        </div>
+        ${emailDetailRows([
+          { label: 'Expert', value: expertName },
+          { label: 'Session', value: sessionTitle },
+          { label: 'Date', value: date },
+          { label: 'Time', value: time },
+        ])}
       </div>
 
       <!-- Join button (omitted when Google returned no Meet link) -->
@@ -721,22 +740,12 @@ async function sendExpertNotificationEmail(booking, expertEmail, expertCalendarL
 
       <!-- Session details box -->
       <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin-bottom:32px;">
-        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e5e7eb;">
-          <span style="font-size:13px;color:#6b7280;">Client</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${clientName}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e5e7eb;">
-          <span style="font-size:13px;color:#6b7280;">Session</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${sessionTitle}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e5e7eb;">
-          <span style="font-size:13px;color:#6b7280;">Date</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${date}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:10px 0;">
-          <span style="font-size:13px;color:#6b7280;">Time</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${time}</span>
-        </div>
+        ${emailDetailRows([
+          { label: 'Client', value: clientName },
+          { label: 'Session', value: sessionTitle },
+          { label: 'Date', value: date },
+          { label: 'Time', value: time },
+        ])}
       </div>
 
       <!-- Join button (omitted when Google returned no Meet link) -->
@@ -835,18 +844,13 @@ async function sendPurchaseConfirmationEmail({ buyerEmail, itemTitle, deliveryLi
 
       <!-- Purchase details box -->
       <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin-bottom:32px;">
-        <div style="display:flex;justify-content:space-between;padding:10px 0;${priceLabel ? 'border-bottom:1px solid #e5e7eb;' : ''}">
-          <span style="font-size:13px;color:#6b7280;">Item</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${title}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e5e7eb;">
-          <span style="font-size:13px;color:#6b7280;">Seller</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${expertName}</span>
-        </div>
-        ${priceLabel ? `<div style="display:flex;justify-content:space-between;padding:10px 0;">
-          <span style="font-size:13px;color:#6b7280;">Price</span>
-          <span style="font-size:13px;font-weight:600;color:#111827;">${priceLabel}</span>
-        </div>` : ''}
+        ${emailDetailRows([
+          { label: 'Item', value: title },
+          { label: 'Seller', value: expertName },
+          // Dropped for a free item — emailDetailRows moves the divider onto
+          // whichever row is last, so no dangling border is left behind.
+          { label: 'Price', value: priceLabel },
+        ])}
       </div>
 
       <!-- Download button -->

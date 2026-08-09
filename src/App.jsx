@@ -13,6 +13,7 @@ import { RESERVED_HANDLES, normalizeHandle } from './services/handleService';
 import { categorySlug, categoryFromSlug } from './data/categories';
 import { captureReferralFromUrl } from './services/referralService';
 import { getBooking } from './services/bookingService';
+import { intentDestination } from './services/pendingIntentService';
 import { slugify } from './utils/slug';
 import { applySeo, expertMeta, bookMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, resolvingMeta } from './utils/seo';
 
@@ -291,12 +292,19 @@ export default function App() {
     else if (!impersonating && userData?.role === 'admin' && page === 'dashboard') nav('admin-dashboard');
   }, [impersonating, authLoading]);
 
+  // Set when Stripe sends a paid BOOKING back here, and cleared by the effect
+  // below once auth has finished restoring. Stripe's redirect is a cold page
+  // load, so `userData` isn't there yet at the moment the param is read — the
+  // handoff to the dashboard has to wait for it.
+  const [paidBookingReturn, setPaidBookingReturn] = useState(null);
+
   // Handle Stripe redirect return (?payment=success or ?payment=cancelled)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const payment = params.get('payment');
     const bookingId = params.get('bookingId');
     if (payment === 'success') {
+      if (bookingId) setPaidBookingReturn(bookingId);
       // Bank transfer settles 1-2 business days later — Checkout redirects
       // here right after the buyer picks it, before funds actually land, so
       // don't claim the booking is confirmed until we know paymentStatus.
@@ -320,6 +328,20 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
+
+  // Last step of the booking flow: paying used to drop the buyer back on the
+  // landing page with a toast, which is the one place the session they just
+  // paid for isn't shown. Send them to their bookings instead — the toast, the
+  // confirmation email and the dashboard row then all say the same thing.
+  useEffect(() => {
+    if (!paidBookingReturn || authLoading) return;
+    // Admins have their own dashboard and no bookings list; anyone signed out
+    // here is an edge case (payment always starts from an account) and is left
+    // with the toast rather than being bounced to a login form.
+    if (!userData || userData.role === 'admin') return;
+    setPaidBookingReturn(null);
+    nav('dashboard', { section: 'overview' });
+  }, [paidBookingReturn, authLoading, userData]);
 
   // Handle the Google Calendar OAuth return (?calendarConnected / ?calendarError).
   // googleCalendarCallback stores the tokens server-side and redirects here, so
@@ -562,6 +584,16 @@ export default function App() {
   useEffect(() => {
     if (!userData || page !== 'login') return;
     if (userData.role === 'admin') { setPage('admin-dashboard'); notify('Welcome back!'); return; }
+    // A flow that sent them here mid-way (booking, so far) wins over both of
+    // the rules below — signing in was a detour inside it, not a destination.
+    // nav() rather than setPage(): the flow needs its expert and session props
+    // back, and those ride in the nav context.
+    const resume = intentDestination();
+    if (resume) {
+      notify('Welcome back!');
+      nav(resume[0], resume[1]);
+      return;
+    }
     // Everyone else lands back where they were. Signing in from a public or
     // marketing page shouldn't yank you into a dashboard — the navbar just
     // swaps to the profile menu, and the dashboard is one click away from

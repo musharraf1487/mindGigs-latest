@@ -3,7 +3,8 @@ import { Users, ShoppingCart, ChevronRight, Gift } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeHandle } from '../../services/handleService';
 import { resolveCouponCode } from '../../services/affiliateService';
-import { getStoredReferralCode, clearStoredReferralCode } from '../../services/referralService';
+import { getStoredReferralCode, clearStoredReferralCode, getVisitedExpertHandle } from '../../services/referralService';
+import { intentDestination } from '../../services/pendingIntentService';
 
 function AuthShell({ children, nav }) {
   return (
@@ -158,11 +159,19 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
   // Pre-filled from a referral link (?ref=CODE, captured in App.jsx and held in
   // localStorage for 30 days) so a referred visitor never types a code by hand.
   // Still a plain editable field — they can clear or replace it.
-  const [couponCode, setCouponCode] = useState(() => getStoredReferralCode() || '');
+  //
+  // Second source: arriving here from an expert's profile (expertId set, which
+  // is what the "you'll be linked to this expert" banner keys off). That path
+  // has always credited the expert — signup falls back to expertId when no code
+  // is entered — but it left the field blank, so the promise in the banner had
+  // nothing visible backing it. Fill it with the expert's handle, which is their
+  // coupon code, so the form shows the attribution it's actually recording.
+  const linkedCode = () => getStoredReferralCode() || (expertId ? getVisitedExpertHandle(expertId) : null);
+  const [couponCode, setCouponCode] = useState(() => linkedCode() || '');
   // True only while the field still holds the value the link supplied. Drives
   // the "referral applied" banner and the don't-block-on-bad-link rule below;
   // any manual edit turns it off and the field behaves as hand-typed again.
-  const [fromLink, setFromLink] = useState(() => !!getStoredReferralCode());
+  const [fromLink, setFromLink] = useState(() => !!linkedCode());
   // null | 'checking' | 'valid' | 'invalid' — a hand-typed invalid code blocks
   // submit until it's fixed or cleared, so no orphaned Auth account gets
   // created on a doomed coupon (mirrors the username availability pre-check).
@@ -228,6 +237,17 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
   // credited to the same referrer all over again.
   const consumeReferral = () => clearStoredReferralCode();
 
+  // Where a finished signup lands. An account is almost never the thing someone
+  // came here for — it's the wall they hit halfway through booking a session —
+  // so when a flow parked its state on the way out, go back to THAT and let it
+  // resume. The dashboard is only the destination for a signup that started as
+  // one. The intent itself is consumed by the flow that resumes it, not here.
+  const goAfterSignup = () => {
+    const dest = intentDestination();
+    if (dest) return nav(dest[0], dest[1]);
+    nav(cfg.redirect);
+  };
+
   const handleSignup = async () => {
     if (!name || !email || !pass) return notify('Please fill all fields', 'warn');
     if (cfg.showHandle && !username) return notify('Please enter a username', 'warn');
@@ -245,7 +265,7 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
       consumeReferral();
       notify(cfg.successMsg);
       announceReferralCode(userDoc);
-      nav(cfg.redirect);
+      goAfterSignup();
     } catch (err) {
       console.error('Signup Error:', err);
       notify(err.message?.replace('Firebase: ', '') || 'Failed to create account.', 'error');
@@ -318,7 +338,7 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
             // Existing users reaching this button are really just logging in —
             // don't re-announce a code they've had all along.
             if (isNewAccount) announceReferralCode(userDoc);
-            nav(cfg.redirect);
+            goAfterSignup();
           } catch (err) {
             console.error('Google Signup Error:', err);
             notify(err.message?.replace('Firebase: ', '') || 'Failed to sign up with Google.', 'error');
