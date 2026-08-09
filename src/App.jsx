@@ -248,6 +248,16 @@ export default function App() {
   // books — held here until the experts list loads and we can resolve it.
   const [pendingPath, setPendingPath] = useState(getPendingPathFromLocation);
 
+  // /zoom is a shareable shortcut to the standing Zoom room — a plain redirect,
+  // not a route. Runs before the referral capture below so nothing else gets a
+  // chance to rewrite the URL on the way out.
+  useEffect(() => {
+    const path = window.location.pathname.replace(/\/$/, '');
+    if (path === '/zoom') {
+      window.location.href = 'https://zoom.us/j/7350423750?pwd=Y2tiTThzQW1ZbzBNQSs2c2NrMHpVZz09';
+    }
+  }, []);
+
   // Capture an affiliate's referral link (?ref=CODE) before anything else
   // touches the URL. Stored for 30 days and pre-filled into the signup form, so
   // a referred visitor never has to type the code by hand. Runs on every load,
