@@ -77,6 +77,7 @@ export function Settings({ user, notify, logout, nav }) {
   const [twitter, setTwitter] = useState(user?.twitter || '');
   const [youtube, setYoutube] = useState(user?.youtube || '');
   const [whatsapp, setWhatsapp] = useState(user?.whatsapp || '');
+  const [website, setWebsite] = useState(user?.website || '');
   const [loading, setLoading] = useState(false);
 
   const fileInputRef = useRef(null);
@@ -144,6 +145,7 @@ export function Settings({ user, notify, logout, nav }) {
     setTwitter(user?.twitter || '');
     setYoutube(user?.youtube || '');
     setWhatsapp(user?.whatsapp || '');
+    setWebsite(user?.website || '');
     setHandle(user?.handle || '');
     setBookingConfig(normalizeBookingConfig(user?.bookingConfig));
   }, [user]);
@@ -230,6 +232,7 @@ export function Settings({ user, notify, logout, nav }) {
         twitter: twitter || null,
         youtube: youtube || null,
         whatsapp: whatsapp.replace(/\D/g, '') || null,
+        website: website || null,
         image: photoUrl,
         // An expert who skipped the onboarding wizard and filled their profile
         // in here instead used to keep `onboardingComplete: false` forever,
@@ -609,6 +612,20 @@ export function Settings({ user, notify, logout, nav }) {
                 onChange={(e) => setWhatsapp(e.target.value)}
                 style={{ width: '100%' }}
                 placeholder="e.g. 15551234567 (with country code, no + or spaces)"
+              />
+            </div>
+          </div>
+
+          <div className="grid-2" style={{ gap: '24px', marginBottom: '24px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Website (optional)</label>
+              <input
+                type="text"
+                className="input"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                style={{ width: '100%' }}
+                placeholder="https://yoursite.com"
               />
             </div>
           </div>

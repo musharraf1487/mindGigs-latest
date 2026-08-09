@@ -16,10 +16,15 @@ import { TimezoneSelect } from './TimezoneSelect';
  * here rather than being written twice. The parent owns the state and the save
  * button; this is presentation plus onChange only.
  *
- * @param {object}   config    normalized bookingConfig (see utils/bookingConfig)
- * @param {function} onChange  (key, value) => void
+ * @param {object}   config            normalized bookingConfig (see utils/bookingConfig)
+ * @param {function} onChange          (key, value) => void
+ * @param {boolean}  showSessionRules  render duration + buffer. Off in the
+ *   onboarding wizard: a brand-new expert has no basis for choosing a slot
+ *   length or a gap yet, and the defaults (60 min / 15 min) are right for
+ *   almost everyone. They live in Settings, where they belong once there's a
+ *   real schedule to tune. The stored config still carries both either way.
  */
-export function BookingConfigFields({ config, onChange }) {
+export function BookingConfigFields({ config, onChange, showSessionRules = true }) {
   const toggleDay = (day) =>
     onChange('availableDays', { ...config.availableDays, [day]: !config.availableDays[day] });
 
@@ -91,6 +96,7 @@ export function BookingConfigFields({ config, onChange }) {
       </div>
 
       {/* ── Duration + buffer ── */}
+      {showSessionRules && (
       <div className="grid-2" style={{ gap: 20, marginBottom: 20 }}>
         <div>
           <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
@@ -123,6 +129,7 @@ export function BookingConfigFields({ config, onChange }) {
           </select>
         </div>
       </div>
+      )}
 
       {/* ── Timezone ── */}
       <div style={{ marginBottom: 20 }}>

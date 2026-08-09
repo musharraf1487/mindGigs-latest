@@ -153,6 +153,32 @@
   background: var(--gl);
 }
 
+/* Quiet "Skip for now" affordance in a step header — deliberately not a .btn:
+   it sits beside the step title and must never compete with the primary action
+   at the bottom of the card. */
+.skip-link {
+  background: none;
+  border: none;
+  padding: 4px 0;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: var(--fu);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--mu);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.skip-link:hover:not(:disabled) {
+  color: var(--gb);
+}
+
+.skip-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .stitle {
   font-family: var(--fd);
   font-size: clamp(2rem, 4vw, 3.2rem);

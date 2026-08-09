@@ -865,7 +865,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             )}
           </div>
 
-          {(expert.tags?.length > 0 || expert.twitter || expert.linkedin || expert.youtube || expert.whatsapp) && (
+          {(expert.tags?.length > 0 || expert.twitter || expert.linkedin || expert.youtube || expert.whatsapp || expert.website) && (
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 }}>
               {expert.tags?.map((t) => (
                 <span key={t} className="tag tag-gr">{t}</span>
@@ -916,6 +916,18 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
                 >
                   WhatsApp
+                </a>
+              )}
+              {expert.website && (
+                <a
+                  href={expert.website.startsWith('http') ? expert.website : `https://${expert.website}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: '.85rem', color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
+                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
+                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
+                >
+                  Website
                 </a>
               )}
             </div>

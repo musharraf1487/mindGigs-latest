@@ -18,9 +18,32 @@ import {
   Camera,
   Sparkles,
   Award,
+  Plus,
+  X,
+  CheckCircle2,
 } from 'lucide-react';
 
 const BIO_MAX_WORDS = 1000;
+
+const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
+
+/**
+ * The links an expert can put on their profile, in menu order.
+ *
+ * Replaces the four always-visible inputs this step used to open with. Most
+ * experts fill in one or two of them, so five empty fields read as five things
+ * left undone — the menu asks for a link only once they've said they have one.
+ * `key` is the user-doc field each one writes to.
+ */
+const SOCIAL_OPTIONS = [
+  { key: 'linkedin', label: 'LinkedIn', placeholder: 'https://linkedin.com/in/yourname' },
+  { key: 'twitter', label: 'X (Twitter)', placeholder: 'https://x.com/yourhandle' },
+  { key: 'youtube', label: 'YouTube', placeholder: 'https://youtube.com/@yourchannel' },
+  { key: 'whatsapp', label: 'WhatsApp', placeholder: 'e.g. 15551234567 (country code, no + or spaces)' },
+  { key: 'website', label: 'Website', placeholder: 'https://yoursite.com' },
+];
+
+const socialOption = (key) => SOCIAL_OPTIONS.find((o) => o.key === key);
 
 function countWords(text) {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -53,10 +76,23 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
   // author), and nobody knows which shelf they belong on better than they do.
   // `null` means "still following the suggestion".
   const [categoryChoice, setCategoryChoice] = useState(null);
-  const [linkedin, setLinkedin] = useState('');
-  const [twitter, setTwitter] = useState('');
-  const [youtube, setYoutube] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
+  // [{ key, value }] in the order they were added — one row per link the expert
+  // actually has. Mapped back onto the individual user-doc fields on save.
+  const [socials, setSocials] = useState([]);
+  // True while the "which one?" menu is open.
+  const [pickingSocial, setPickingSocial] = useState(false);
+
+  const usedSocialKeys = socials.map((s) => s.key);
+  const availableSocials = SOCIAL_OPTIONS.filter((o) => !usedSocialKeys.includes(o.key));
+  const socialValue = (key) => (socials.find((s) => s.key === key)?.value || '').trim();
+
+  const addSocial = (key) => {
+    setSocials((prev) => [...prev, { key, value: '' }]);
+    setPickingSocial(false);
+  };
+  const updateSocial = (key, value) =>
+    setSocials((prev) => prev.map((s) => (s.key === key ? { ...s, value } : s)));
+  const removeSocial = (key) => setSocials((prev) => prev.filter((s) => s.key !== key));
 
   // Booking availability — one object rather than six useStates so it maps
   // straight onto the `bookingConfig` document field, and Settings can reuse the
@@ -118,10 +154,12 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
     if (userData.handle) setHandleEdit(userData.handle);
     if (Array.isArray(userData.tags) && userData.tags.length) setTags(userData.tags.join(', '));
     if (userData.category) setCategoryChoice(userData.category);
-    if (userData.linkedin) setLinkedin(userData.linkedin);
-    if (userData.twitter) setTwitter(userData.twitter);
-    if (userData.youtube) setYoutube(userData.youtube);
-    if (userData.whatsapp) setWhatsapp(userData.whatsapp);
+    // Only the links the account already has become rows — the rest stay
+    // behind the "Add socials" menu, same as for a brand-new expert.
+    const existingSocials = SOCIAL_OPTIONS
+      .filter((o) => userData[o.key])
+      .map((o) => ({ key: o.key, value: userData[o.key] }));
+    if (existingSocials.length) setSocials(existingSocials);
     if (userData.bookingConfig) {
       setBookingConfig(prev => ({ ...prev, ...userData.bookingConfig }));
     }
@@ -140,6 +178,28 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
   useEffect(() => {
     if (userData?.handle && !handleEdit) setHandleEdit(userData.handle);
   }, [userData?.handle]);
+
+  const calendarConnected = !!userData?.googleCalendarTokens;
+
+  const handleConnectCalendar = () => {
+    if (!currentUser) return notify('Please sign in again to connect your calendar.', 'error');
+    if (!FUNCTIONS_URL) {
+      notify('Calendar connection is not configured. Please contact support.', 'error');
+      return;
+    }
+    window.open(`${FUNCTIONS_URL}/googleCalendarAuth?uid=${currentUser.uid}`, '_blank', 'noopener,noreferrer');
+  };
+
+  // The consent flow finishes in that other tab and writes the tokens to the
+  // user doc, which this page holds a one-shot copy of. Re-read it when they
+  // come back so the panel flips to "connected" instead of still inviting them
+  // to connect something they just connected.
+  useEffect(() => {
+    if (calendarConnected || !refreshUserData) return;
+    const onFocus = () => refreshUserData();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [calendarConnected, refreshUserData]);
 
   const handleFileChange = (e) => {
     if (e.target.files?.[0]) {
@@ -170,6 +230,171 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
     { label: 'Custom Offer', icon: Sparkles },
     { label: 'Highlights', icon: Award },
   ];
+
+  /**
+   * Publishes the profile. Reached from "Launch My Profile" and from step 2's
+   * "Skip for now" — skipping the offer step still publishes, it just publishes
+   * without an offer attached. Offers are all optional here (each `newX` is
+   * null when its title is blank), so the two paths are genuinely the same
+   * write, and the expert can add offers from the dashboard afterwards.
+   */
+  const finishOnboarding = async () => {
+    if (!currentUser) return notify('User not authenticated', 'error');
+    // Step 1's "Skip for now" bypasses the check that normally runs on Continue,
+    // so repeat it here — an impossible booking window would otherwise be
+    // written to the doc and quietly produce a calendar with no slots on it.
+    const check = validateBookingConfig(bookingConfig);
+    if (!check.valid) {
+      notify(check.reason, 'warn');
+      setStep(0);
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      let photoUrl = userData?.image || null;
+
+      if (avatarFile) {
+        const storageRef = ref(storage, `avatars/${currentUser.uid}`);
+        await uploadBytes(storageRef, avatarFile);
+        photoUrl = await getDownloadURL(storageRef);
+      } else if (avatarPreview) {
+        photoUrl = avatarPreview;
+      }
+
+      const newSession = sessionTitle
+        ? { title: sessionTitle, price: sessionPrice ? String(sessionPrice) : null, priceNum: Number(sessionPrice) || 0, desc: sessionDesc, duration: sessionDuration }
+        : null;
+      const newSub = subTitle
+        ? { title: subTitle, price: subPrice ? String(subPrice) : null, priceNum: Number(subPrice) || 0, desc: subDesc }
+        : null;
+      const newCustom = customTitle
+        ? { title: customTitle, type: customType || 'Custom', price: customPrice ? String(customPrice) : null, priceNum: Number(customPrice) || 0, desc: customDesc }
+        : null;
+
+      let newProduct = productTitle
+        ? { title: productTitle, price: productPrice ? String(productPrice) : null, priceNum: Number(productPrice) || 0, desc: productDesc }
+        : null;
+
+      if (newProduct && productFile) {
+        const productStorageRef = ref(storage, `products/${currentUser.uid}/${productFile.name}`);
+        await uploadBytes(productStorageRef, productFile);
+        newProduct.fileUrl = await getDownloadURL(productStorageRef);
+        newProduct.fileName = productFile.name;
+      }
+
+      let newHighlight = highlightTitle
+        ? { title: highlightTitle, link: highlightLink || null, imageUrl: null, active: true }
+        : null;
+
+      if (newHighlight && highlightImageFile) {
+        const highlightStorageRef = ref(storage, `highlights/${currentUser.uid}/${Date.now()}-${highlightImageFile.name}`);
+        await uploadBytes(highlightStorageRef, highlightImageFile);
+        newHighlight.imageUrl = await getDownloadURL(highlightStorageRef);
+      }
+
+      // Lowest non-zero price across all offers
+      const prices = [sessionPrice, subPrice, productPrice, customPrice]
+        .map(Number)
+        .filter(v => v > 0);
+      const startingPrice = prices.length > 0 ? Math.min(...prices) : 0;
+
+      const requestedHandle = handleEdit || userData?.handle || '';
+      if (!requestedHandle) {
+        notify('Please choose a public username before publishing your profile.', 'warn');
+        setIsSubmitting(false);
+        return;
+      }
+      // This is the moment the expert's profile (and vanity/coupon URL) go public.
+      const claimedHandle = await claimHandle({
+        uid: currentUser.uid,
+        role: 'expert',
+        oldHandle: userData?.handle || null,
+        newHandle: requestedHandle,
+      });
+
+      const expertUpdates = {
+        // Set here rather than defaulted later, so the prices just
+        // entered above are stored against the currency they were
+        // typed in.
+        currency,
+        image: photoUrl,
+        name: userData?.name || currentUser.displayName || 'Expert',
+        headline: headline || '',
+        // Their explicit pick wins. Falling back to detection
+        // here (rather than reusing `suggestedCategory`) lets the
+        // offer titles they just wrote count towards the guess —
+        // "Amazon Ads Account Teardown" says more about someone
+        // than a one-line headline does.
+        category: categoryChoice || detectCategory({
+          headline,
+          tags,
+          bio,
+          offers: [newSession, newSub, newProduct, newCustom].filter(Boolean).map(o => o.title),
+        }),
+        categorySetManually: Boolean(categoryChoice),
+        tags: tags ? tags.split(',').map(t => t.trim()).filter(Boolean) : [],
+        bio: bio || '',
+        // Written for every platform, present or not: a row the
+        // expert removed has to clear the stored value, which
+        // only happens if the field is sent as null.
+        linkedin: socialValue('linkedin') || null,
+        twitter: socialValue('twitter') || null,
+        youtube: socialValue('youtube') || null,
+        whatsapp: socialValue('whatsapp').replace(/\D/g, '') || null,
+        website: socialValue('website') || null,
+        rating: userData?.rating ?? 0,
+        sessions: userData?.sessions ?? 0,
+        startingPrice,
+        // `verified` is deliberately NOT written here. It's the
+        // blue tick, admin-only in firestore.rules — re-sending
+        // even the same value from a stale userData would get the
+        // whole profile write denied.
+        sessionsList: newSession ? [newSession] : [],
+        subscriptionsList: newSub ? [newSub] : [],
+        productsList: newProduct ? [newProduct] : [],
+        customOfferingsList: newCustom ? [newCustom] : [],
+        highlightsList: newHighlight ? [newHighlight] : [],
+        // Read server-side by getAvailableSlots to generate the
+        // booking calendar. Every time here is wall-clock in
+        // `timezone`, never UTC — see utils/bookingConfig.js.
+        bookingConfig: {
+          availableDays: bookingConfig.availableDays,
+          startTime: bookingConfig.startTime,
+          endTime: bookingConfig.endTime,
+          sessionDuration: Number(bookingConfig.sessionDuration),
+          sessionGap: Number(bookingConfig.sessionGap),
+          timezone: bookingConfig.timezone,
+        },
+      };
+
+      await updateDoc(doc(db, 'users', currentUser.uid), expertUpdates);
+
+      // Deliberately AFTER the profile write, and deliberately a
+      // separate call: this is what sets `isExpert` and makes the
+      // profile public (directory listing, vanity URL, handle as
+      // a coupon). Doing it second means a failed profile write
+      // can never leave a live-but-empty seller behind.
+      await completeExpertOnboarding();
+
+      const newExpertProfile = {
+        ...userData, ...expertUpdates,
+        handle: claimedHandle, id: currentUser.uid,
+        isExpert: true, onboardingComplete: true,
+      };
+      if (addExpert) addExpert(newExpertProfile);
+      if (refreshUserData) await refreshUserData();
+
+      notify(becomingExpert
+        ? "You're an expert now — your profile is live."
+        : 'Profile live! Your page is ready.');
+      nav('dashboard');
+    } catch (err) {
+      console.error('Error saving profile:', err);
+      notify('Failed to save profile: ' + (err.message || 'Unknown error'), 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <div
@@ -220,8 +445,19 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
           {/* ── STEP 1: Profile Setup ── */}
           {step === 0 && (
             <>
-              <div className="slabel">Step 01</div>
-              <h2 className="stitle" style={{ fontSize: '1.6rem' }}>Set Up Your Profile</h2>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+                <div>
+                  <div className="slabel">Step 01</div>
+                  <h2 className="stitle" style={{ fontSize: '1.6rem' }}>Set Up Your Profile</h2>
+                </div>
+                {/* Nothing on this step is required to publish — the handle
+                    comes from signup and the booking defaults are sane — so
+                    let people who want to look around first get past it and
+                    fill it in from Settings later. */}
+                <button type="button" className="skip-link" onClick={() => setStep(1)}>
+                  Skip for now →
+                </button>
+              </div>
 
               {/* Avatar */}
               <div
@@ -311,21 +547,71 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                 </span>
               </div>
 
+              {/* ── Socials & links ── */}
               <div className="field">
-                <label className="label">LinkedIn (optional)</label>
-                <input className="input" placeholder="https://linkedin.com/in/yourname" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} />
-              </div>
-              <div className="field">
-                <label className="label">X (optional)</label>
-                <input className="input" placeholder="https://x.com/yourhandle" value={twitter} onChange={(e) => setTwitter(e.target.value)} />
-              </div>
-              <div className="field">
-                <label className="label">YouTube (optional)</label>
-                <input className="input" placeholder="https://youtube.com/@yourchannel" value={youtube} onChange={(e) => setYoutube(e.target.value)} />
-              </div>
-              <div className="field">
-                <label className="label">WhatsApp (optional)</label>
-                <input className="input" placeholder="e.g. 15551234567 (with country code, no + or spaces)" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
+                <label className="label">Socials & links (optional)</label>
+
+                {socials.map((s) => {
+                  const opt = socialOption(s.key);
+                  return (
+                    <div key={s.key} style={{ marginBottom: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <span style={{ fontSize: '.78rem', fontWeight: 600, color: 'var(--gd)' }}>{opt.label}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeSocial(s.key)}
+                          aria-label={`Remove ${opt.label}`}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--mu)', display: 'flex', padding: 2 }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                      <input
+                        className="input"
+                        placeholder={opt.placeholder}
+                        value={s.value}
+                        onChange={(e) => updateSocial(s.key, e.target.value)}
+                      />
+                    </div>
+                  );
+                })}
+
+                {pickingSocial ? (
+                  <div style={{ border: '1px solid rgba(0,0,0,0.08)', borderRadius: 'var(--rsm)', padding: 12, background: 'var(--gmt)' }}>
+                    <div style={{ fontSize: '.76rem', color: 'var(--mu)', marginBottom: 8 }}>Which one would you like to add?</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {availableSocials.map((o) => (
+                        <button
+                          key={o.key}
+                          type="button"
+                          className="btn btn-gh btn-sm"
+                          style={{ padding: '6px 14px', fontSize: '.78rem' }}
+                          onClick={() => addSocial(o.key)}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setPickingSocial(false)}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--mu)', fontSize: '.78rem', fontWeight: 600 }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : availableSocials.length > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn-gh btn-sm"
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', fontSize: '.8rem' }}
+                    onClick={() => setPickingSocial(true)}
+                  >
+                    <Plus size={14} /> {socials.length ? 'Add another' : 'Add socials'}
+                  </button>
+                ) : (
+                  <span style={{ fontSize: '.75rem', color: 'var(--mu)' }}>All links added.</span>
+                )}
               </div>
 
               {/* ── Booking availability ── */}
@@ -336,19 +622,70 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   Booking availability
                 </div>
                 <p style={{ fontSize: '.8rem', color: 'var(--mu)', lineHeight: 1.5 }}>
-                  When can clients book sessions with you? You can change this later in Settings.
+                  When can clients book sessions with you? Slot length and buffers live in
+                  Settings — the defaults work for most experts.
                 </p>
               </div>
 
-              <BookingConfigFields config={bookingConfig} onChange={setBookingField} />
+              {/* Google Calendar. Opened in a new tab rather than redirecting:
+                  Google's consent screen is a full page load, and nothing on
+                  this wizard is saved yet, so a redirect would throw away
+                  everything typed above. The connection is stored server-side
+                  against the uid, so it lands either way. */}
+              <div style={{ border: '1px solid rgba(0,0,0,0.08)', borderRadius: 'var(--rsm)', padding: 16, marginBottom: 20, background: 'var(--gmt)' }}>
+                {calendarConnected ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <CheckCircle2 size={16} color="var(--teal)" />
+                    <span style={{ fontSize: '.85rem', fontWeight: 600, color: 'var(--teal)' }}>
+                      Google Calendar connected
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '.9rem', color: 'var(--gd)', marginBottom: 4 }}>
+                      Connect your Google Calendar
+                    </div>
+                    <p style={{ fontSize: '.78rem', color: 'var(--mu)', lineHeight: 1.5, marginBottom: 12 }}>
+                      Busy times on your own calendar are hidden from your booking page, so nobody
+                      books over something you already have. mindGigs only reads free/busy — never
+                      event details.
+                    </p>
+                    <button type="button" className="btn btn-gh btn-sm" onClick={handleConnectCalendar}>
+                      Connect Google Calendar
+                    </button>
+                    <div style={{ fontSize: '.72rem', color: 'var(--mu)', marginTop: 10 }}>
+                      Opens in a new tab, so you won't lose what you've entered. Optional — bookings
+                      work without it.
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <BookingConfigFields config={bookingConfig} onChange={setBookingField} showSessionRules={false} />
             </>
           )}
 
           {/* ── STEP 2: Offers ── */}
           {step === 1 && (
             <>
-              <div className="slabel">Step 02</div>
-              <h2 className="stitle" style={{ fontSize: '1.6rem' }}>Add Your First Offer</h2>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+                <div>
+                  <div className="slabel">Step 02</div>
+                  <h2 className="stitle" style={{ fontSize: '1.6rem' }}>Add Your First Offer</h2>
+                </div>
+                {/* Publishes without an offer rather than parking the profile
+                    half-built: an expert with a live page and no offer can add
+                    one from the dashboard in a minute, but one stuck in the
+                    wizard has no page at all. */}
+                <button
+                  type="button"
+                  className="skip-link"
+                  disabled={isSubmitting}
+                  onClick={finishOnboarding}
+                >
+                  Skip for now →
+                </button>
+              </div>
               <p style={{ fontSize: '.82rem', color: 'var(--mu)', marginBottom: 20 }}>
                 You can fill in multiple offer types — all non-empty ones will be saved.
               </p>
@@ -520,7 +857,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
               id="onboarding-submit-btn"
               className="btn btn-gr flex-1 btn-lg"
               disabled={isSubmitting}
-              onClick={async () => {
+              onClick={() => {
                 if (step < steps.length - 1) {
                   // Caught here rather than at submit: the booking fields live on
                   // this step, so an impossible window (ends before it starts, or
@@ -532,148 +869,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   }
                   setStep((s) => s + 1);
                 } else {
-                  if (!currentUser) return notify('User not authenticated', 'error');
-                  setIsSubmitting(true);
-                  try {
-                    let photoUrl = userData?.image || null;
-
-                    if (avatarFile) {
-                      const storageRef = ref(storage, `avatars/${currentUser.uid}`);
-                      await uploadBytes(storageRef, avatarFile);
-                      photoUrl = await getDownloadURL(storageRef);
-                    } else if (avatarPreview) {
-                      photoUrl = avatarPreview;
-                    }
-
-                    const newSession = sessionTitle
-                      ? { title: sessionTitle, price: sessionPrice ? String(sessionPrice) : null, priceNum: Number(sessionPrice) || 0, desc: sessionDesc, duration: sessionDuration }
-                      : null;
-                    const newSub = subTitle
-                      ? { title: subTitle, price: subPrice ? String(subPrice) : null, priceNum: Number(subPrice) || 0, desc: subDesc }
-                      : null;
-                    const newCustom = customTitle
-                      ? { title: customTitle, type: customType || 'Custom', price: customPrice ? String(customPrice) : null, priceNum: Number(customPrice) || 0, desc: customDesc }
-                      : null;
-
-                    let newProduct = productTitle
-                      ? { title: productTitle, price: productPrice ? String(productPrice) : null, priceNum: Number(productPrice) || 0, desc: productDesc }
-                      : null;
-
-                    if (newProduct && productFile) {
-                      const productStorageRef = ref(storage, `products/${currentUser.uid}/${productFile.name}`);
-                      await uploadBytes(productStorageRef, productFile);
-                      newProduct.fileUrl = await getDownloadURL(productStorageRef);
-                      newProduct.fileName = productFile.name;
-                    }
-
-                    let newHighlight = highlightTitle
-                      ? { title: highlightTitle, link: highlightLink || null, imageUrl: null, active: true }
-                      : null;
-
-                    if (newHighlight && highlightImageFile) {
-                      const highlightStorageRef = ref(storage, `highlights/${currentUser.uid}/${Date.now()}-${highlightImageFile.name}`);
-                      await uploadBytes(highlightStorageRef, highlightImageFile);
-                      newHighlight.imageUrl = await getDownloadURL(highlightStorageRef);
-                    }
-
-                    // Lowest non-zero price across all offers
-                    const prices = [sessionPrice, subPrice, productPrice, customPrice]
-                      .map(Number)
-                      .filter(v => v > 0);
-                    const startingPrice = prices.length > 0 ? Math.min(...prices) : 0;
-
-                    const requestedHandle = handleEdit || userData?.handle || '';
-                    if (!requestedHandle) {
-                      notify('Please choose a public username before publishing your profile.', 'warn');
-                      setIsSubmitting(false);
-                      return;
-                    }
-                    // This is the moment the expert's profile (and vanity/coupon URL) go public.
-                    const claimedHandle = await claimHandle({
-                      uid: currentUser.uid,
-                      role: 'expert',
-                      oldHandle: userData?.handle || null,
-                      newHandle: requestedHandle,
-                    });
-
-                    const expertUpdates = {
-                      // Set here rather than defaulted later, so the prices just
-                      // entered above are stored against the currency they were
-                      // typed in.
-                      currency,
-                      image: photoUrl,
-                      name: userData?.name || currentUser.displayName || 'Expert',
-                      headline: headline || '',
-                      // Their explicit pick wins. Falling back to detection
-                      // here (rather than reusing `suggestedCategory`) lets the
-                      // offer titles they just wrote count towards the guess —
-                      // "Amazon Ads Account Teardown" says more about someone
-                      // than a one-line headline does.
-                      category: categoryChoice || detectCategory({
-                        headline,
-                        tags,
-                        bio,
-                        offers: [newSession, newSub, newProduct, newCustom].filter(Boolean).map(o => o.title),
-                      }),
-                      categorySetManually: Boolean(categoryChoice),
-                      tags: tags ? tags.split(',').map(t => t.trim()).filter(Boolean) : [],
-                      bio: bio || '',
-                      linkedin: linkedin || null,
-                      twitter: twitter || null,
-                      youtube: youtube || null,
-                      whatsapp: whatsapp.replace(/\D/g, '') || null,
-                      rating: userData?.rating ?? 0,
-                      sessions: userData?.sessions ?? 0,
-                      startingPrice,
-                      // `verified` is deliberately NOT written here. It's the
-                      // blue tick, admin-only in firestore.rules — re-sending
-                      // even the same value from a stale userData would get the
-                      // whole profile write denied.
-                      sessionsList: newSession ? [newSession] : [],
-                      subscriptionsList: newSub ? [newSub] : [],
-                      productsList: newProduct ? [newProduct] : [],
-                      customOfferingsList: newCustom ? [newCustom] : [],
-                      highlightsList: newHighlight ? [newHighlight] : [],
-                      // Read server-side by getAvailableSlots to generate the
-                      // booking calendar. Every time here is wall-clock in
-                      // `timezone`, never UTC — see utils/bookingConfig.js.
-                      bookingConfig: {
-                        availableDays: bookingConfig.availableDays,
-                        startTime: bookingConfig.startTime,
-                        endTime: bookingConfig.endTime,
-                        sessionDuration: Number(bookingConfig.sessionDuration),
-                        sessionGap: Number(bookingConfig.sessionGap),
-                        timezone: bookingConfig.timezone,
-                      },
-                    };
-
-                    await updateDoc(doc(db, 'users', currentUser.uid), expertUpdates);
-
-                    // Deliberately AFTER the profile write, and deliberately a
-                    // separate call: this is what sets `isExpert` and makes the
-                    // profile public (directory listing, vanity URL, handle as
-                    // a coupon). Doing it second means a failed profile write
-                    // can never leave a live-but-empty seller behind.
-                    await completeExpertOnboarding();
-
-                    const newExpertProfile = {
-                      ...userData, ...expertUpdates,
-                      handle: claimedHandle, id: currentUser.uid,
-                      isExpert: true, onboardingComplete: true,
-                    };
-                    if (addExpert) addExpert(newExpertProfile);
-                    if (refreshUserData) await refreshUserData();
-
-                    notify(becomingExpert
-                      ? "You're an expert now — your profile is live."
-                      : 'Profile live! Your page is ready.');
-                    nav('dashboard');
-                  } catch (err) {
-                    console.error('Error saving profile:', err);
-                    notify('Failed to save profile: ' + (err.message || 'Unknown error'), 'error');
-                  } finally {
-                    setIsSubmitting(false);
-                  }
+                  finishOnboarding();
                 }
               }}
             >
