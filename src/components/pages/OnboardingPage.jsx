@@ -21,6 +21,7 @@ import {
   Plus,
   X,
   CheckCircle2,
+  HelpCircle,
 } from 'lucide-react';
 
 const BIO_MAX_WORDS = 1000;
@@ -180,6 +181,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
   }, [userData?.handle]);
 
   const calendarConnected = !!userData?.googleCalendarTokens;
+  const [showCalendarHelp, setShowCalendarHelp] = useState(false);
 
   const handleConnectCalendar = () => {
     if (!currentUser) return notify('Please sign in again to connect your calendar.', 'error');
@@ -627,37 +629,60 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                 </p>
               </div>
 
-              {/* Google Calendar. Opened in a new tab rather than redirecting:
-                  Google's consent screen is a full page load, and nothing on
-                  this wizard is saved yet, so a redirect would throw away
-                  everything typed above. The connection is stored server-side
-                  against the uid, so it lands either way. */}
-              <div style={{ border: '1px solid rgba(0,0,0,0.08)', borderRadius: 'var(--rsm)', padding: 16, marginBottom: 20, background: 'var(--gmt)' }}>
+              {/* Google Calendar — one line and a button. The full
+                  explanation (what's read, where the tab goes, that it's
+                  optional) is real but not worth four lines of a wizard nobody
+                  wants to be in, so it moves behind the help icon.
+
+                  Opened in a new tab rather than redirecting: Google's consent
+                  screen is a full page load, and nothing on this wizard is
+                  saved yet, so a redirect would throw away everything typed
+                  above. The connection is stored server-side against the uid,
+                  so it lands either way. */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 20, position: 'relative' }}>
                 {calendarConnected ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <>
                     <CheckCircle2 size={16} color="var(--teal)" />
-                    <span style={{ fontSize: '.85rem', fontWeight: 600, color: 'var(--teal)' }}>
+                    <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--teal)' }}>
                       Google Calendar connected
                     </span>
-                  </div>
+                  </>
                 ) : (
                   <>
-                    <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '.9rem', color: 'var(--gd)', marginBottom: 4 }}>
-                      Connect your Google Calendar
-                    </div>
-                    <p style={{ fontSize: '.78rem', color: 'var(--mu)', lineHeight: 1.5, marginBottom: 12 }}>
-                      Busy times on your own calendar are hidden from your booking page, so nobody
-                      books over something you already have. mindGigs only reads free/busy — never
-                      event details.
-                    </p>
                     <button type="button" className="btn btn-gh btn-sm" onClick={handleConnectCalendar}>
                       Connect Google Calendar
                     </button>
-                    <div style={{ fontSize: '.72rem', color: 'var(--mu)', marginTop: 10 }}>
-                      Opens in a new tab, so you won't lose what you've entered. Optional — bookings
-                      work without it.
-                    </div>
+                    <span style={{ fontSize: '.78rem', color: 'var(--mu)' }}>
+                      Optional — hides your busy times from your booking page.
+                    </span>
                   </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowCalendarHelp((v) => !v)}
+                  aria-label="What does connecting my calendar do?"
+                  aria-expanded={showCalendarHelp}
+                  style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer', color: 'var(--mu)', display: 'flex' }}
+                >
+                  <HelpCircle size={15} />
+                </button>
+
+                {showCalendarHelp && (
+                  <div
+                    role="note"
+                    style={{
+                      flexBasis: '100%',
+                      fontSize: '.76rem', color: 'var(--sl)', lineHeight: 1.6,
+                      background: 'var(--gmt)', border: '1px solid rgba(0,0,0,0.08)',
+                      borderRadius: 'var(--rsm)', padding: '10px 14px', marginTop: 2,
+                    }}
+                  >
+                    Busy times on your own calendar are hidden from your booking page, so nobody
+                    books over something you already have. mindGigs only reads free/busy — never
+                    event details. The consent screen opens in a new tab, so you won't lose
+                    anything you've entered here, and bookings work fine without it.
+                  </div>
                 )}
               </div>
 
