@@ -131,6 +131,29 @@ export function parseRichText(text) {
   return blocks;
 }
 
+/**
+ * The prose inside formatted text, with every marker removed.
+ *
+ * Built on the same parser as everything else here on purpose: a hand-rolled
+ * regex stripper has to be remembered and updated every time the format grows,
+ * and the one in utils/seo.js was silently missed when headings, quotes,
+ * numbered lists, strikethrough and links were added — leaving `## ` and
+ * `[label](https://…)` to leak into search-result descriptions.
+ *
+ * Used for meta descriptions, directory card summaries and word counts: places
+ * that need what the expert WROTE, not how it is styled.
+ */
+export function toPlainText(text) {
+  if (!text) return '';
+  const parts = [];
+  for (const block of parseRichText(text)) {
+    if (block.type === 'blank') continue;
+    if (block.items) block.items.forEach((spans) => parts.push(spans.map((s) => s.text).join('')));
+    else parts.push(block.spans.map((s) => s.text).join(''));
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 /* ────────────────────────────── syntax → HTML ───────────────────────────── */
 
 function escapeHtml(text) {

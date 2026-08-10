@@ -47,6 +47,7 @@ import 'swiper/css/pagination';
 import 'swiper/css/navigation';
 import 'swiper/css/free-mode';
 import 'swiper/css/scrollbar';
+import { toPlainText } from '../../utils/richTextSyntax';
 
 /* ── Animated Network Canvas Background ── */
 function NetworkCanvas() {
@@ -613,7 +614,9 @@ export function LandingBoard({ nav, onLogin, experts }) {
         const normalized = (experts || []).map((e) => ({
             id: e.id,
             name: e.name || 'Expert',
-            role: e.headline || e.bio?.substring(0, 60) || 'Expert',
+            // Stripped before slicing — cutting raw syntax at 60 chars can
+            // leave a dangling `**` or half a [link](url) on the card.
+            role: e.headline || toPlainText(e.bio).slice(0, 60) || 'Expert',
             image: e.image || null,
             expertise: e.expertise || e.skills || e.tags || [],
             price: e.sessionPrice ? `${formatOfferPrice(e.sessionPrice, e)}/session` : null,

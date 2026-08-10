@@ -34,6 +34,7 @@
 import { categorySlug, categoryFromSlug } from '../data/categories';
 import { currencyOf } from './currency';
 import { parsePriceCents } from './price';
+import { toPlainText } from './richTextSyntax';
 
 /**
  * The canonical host, with the `www.` that sitemap.xml and robots.txt already
@@ -81,16 +82,18 @@ function normalizeText(value) {
 }
 
 /**
- * Strips the mini rich-text syntax experts type into bios and book overviews
- * (**bold**, __bold__, *italic*, "- " bullets) so a description reads as prose
- * rather than leaking markup into the SERP. Mirrors ogPlainText() in ogProxy.
+ * Strips the mini rich-text syntax experts type into bios, offer descriptions
+ * and book overviews so a description reads as prose rather than leaking markup
+ * into the SERP. Mirrors ogPlainText() in ogProxy.
+ *
+ * Delegates to the format's own parser rather than repeating its rules here.
+ * The regex version this replaced knew about **bold**, __underline__, *italic*
+ * and "- " bullets, and was silently left behind when headings, quotes,
+ * numbered lists, strikethrough and links joined the format — so `## ` and
+ * `[label](https://…)` went straight into meta descriptions.
  */
 export function plainText(value) {
-  return normalizeText(
-    String(value ?? '')
-      .replace(/\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*/g, (_, a, b, c) => a || b || c)
-      .replace(/^\s*[-*]\s+/gm, ' '),
-  );
+  return normalizeText(toPlainText(value));
 }
 
 /** Truncates on a word boundary where one is close enough to the limit. */

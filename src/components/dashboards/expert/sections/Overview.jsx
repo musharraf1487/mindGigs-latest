@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../../context/AuthContext';
 import { formatMoney } from '../../../../utils/currency';
 import { getExpertBookings } from '../../../../services/bookingService';
+import { getSellerCommissions } from '../../../../services/affiliateService';
 import { ProfIcon } from '../../../common/ProfIcon';
 import { VerificationPanel } from '../VerificationPanel';
 import { VerifiedBadge } from '../../../common/VerifiedBadge';
@@ -9,24 +10,38 @@ import { VerifiedBadge } from '../../../common/VerifiedBadge';
 export function Overview({ user, notify, nav, setActive }) {
   const { currentUser } = useAuth();
   const [bookings, setBookings] = useState([]);
-  const [stats, setStats] = useState({ totalEarnings: 0, monthlyRevenue: 0, upcoming: 0 });
+  const [stats, setStats] = useState({ monthlyRevenue: 0, upcoming: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!currentUser) { setLoading(false); return; }
-    getExpertBookings(currentUser.uid)
-      .then(data => {
+    Promise.all([
+      getExpertBookings(currentUser.uid),
+      getSellerCommissions(currentUser.uid),
+    ])
+      .then(([data, commissions]) => {
         const now = new Date();
         const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        let total = 0, monthly = 0, upcoming = 0;
-        data.forEach(b => {
-          const amt = (b.price || 0) / 100;
-          if (b.paymentStatus === 'paid') { total += amt; }
-          const created = new Date(b.createdAt);
-          if (b.paymentStatus === 'paid' && created >= monthStart) monthly += amt;
-          if (b.status === 'confirmed' || b.status === 'pending') upcoming++;
-        });
-        setStats({ totalEarnings: total, monthlyRevenue: monthly, upcoming });
+
+        // Revenue comes from the commission ledger, the same source the
+        // Earnings section reads, so the two screens can never disagree.
+        //
+        // It used to be summed off the bookings' `price`, which was wrong twice
+        // over: `price` is the LIST price, so a coupon sale was reported at
+        // full value, and the expert never receives the whole charge anyway —
+        // `sellerAmount` is their 70% of what Stripe actually collected. It
+        // also only ever saw bookings, missing every product and subscription
+        // sale. A commission doc exists only after money has moved.
+        const monthly = commissions
+          .filter(c => new Date(c.createdAt) >= monthStart)
+          .reduce((sum, c) => sum + (c.sellerAmount || 0), 0) / 100;
+
+        // Confirmed only. A `pending` booking is one whose checkout was never
+        // completed, and counting it here told the expert to expect a session
+        // nobody had paid for.
+        const upcoming = data.filter(b => b.status === 'confirmed').length;
+
+        setStats({ monthlyRevenue: monthly, upcoming });
         setBookings(data.slice(0, 4));
       })
       .catch(console.error)
@@ -40,8 +55,8 @@ export function Overview({ user, notify, nav, setActive }) {
 
   const displayStats = [
     { label: 'Selling Earnings', val: fmt((user?.sellingEarnings || 0) / 100), ch: 'All-time', color: 'gr' },
-    { label: 'Monthly Revenue', val: fmt(stats.monthlyRevenue), ch: 'This month', color: 'gr' },
-    { label: 'Upcoming Sessions', val: stats.upcoming, ch: 'Confirmed', color: 'tl' },
+    { label: 'Monthly Revenue', val: fmt(stats.monthlyRevenue), ch: 'Your share, this month', color: 'gr' },
+    { label: 'Upcoming Sessions', val: stats.upcoming, ch: 'Paid & confirmed', color: 'tl' },
     { label: 'Affiliate Earnings', val: fmt((user?.affiliateEarnings || 0) / 100), ch: 'From referrals & coupons', color: 'gd' },
   ];
 

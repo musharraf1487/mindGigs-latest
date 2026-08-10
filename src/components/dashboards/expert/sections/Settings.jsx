@@ -18,13 +18,19 @@ import { buildPriceConversion } from '../../../../utils/convertPrices';
 import { useFxRates } from '../../../../hooks/useFxRates';
 import { VerificationPanel } from '../VerificationPanel';
 import { AutoTextarea } from '../../../common/AutoTextarea';
+import { RichTextEditor } from '../../../common/RichTextEditor';
+import { toPlainText } from '../../../../utils/richTextSyntax';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
 const BIO_MAX_WORDS = 1000;
 
+// Counted on the PROSE, not the stored string. The bio is written in the
+// formatting syntax now, and counting the raw value would charge the expert
+// words for "**", "## " and the whole of every [label](https://…) URL.
 function countWords(text) {
-  return text.trim() ? text.trim().split(/\s+/).length : 0;
+  const prose = toPlainText(text);
+  return prose ? prose.split(/\s+/).length : 0;
 }
 
 export function Settings({ user, notify, logout, nav }) {
@@ -32,6 +38,8 @@ export function Settings({ user, notify, logout, nav }) {
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || ''); // We will make email read-only for now to simplify
   const [bio, setBio] = useState(user?.bio || '');
+  const bioWords = countWords(bio);
+  const bioOverLimit = bioWords > BIO_MAX_WORDS;
   const [headline, setHeadline] = useState(user?.headline || '');
   const [tags, setTags] = useState((user?.tags || []).join(', '));
   // '' means "let it be detected from my headline, tags and bio on save".
@@ -195,6 +203,10 @@ export function Settings({ user, notify, logout, nav }) {
   const handleSaveProfile = async () => {
     if (!currentUser) {
       notify('Cannot update profile in demo mode', 'warn');
+      return;
+    }
+    if (bioOverLimit) {
+      notify(`Your bio is ${bioWords} words — the limit is ${BIO_MAX_WORDS}. Trim it and save again.`, 'warn');
       return;
     }
     setLoading(true);
@@ -433,18 +445,20 @@ export function Settings({ user, notify, logout, nav }) {
 
           <div style={{ marginBottom: '24px' }}>
             <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Bio (max {BIO_MAX_WORDS} words)</label>
-            <AutoTextarea
-              className="input"
+            {/* The limit is no longer enforced by refusing the keystroke:
+                rejecting a change mid-type would make the editor rewind its own
+                document and drop the caret to the top. It's counted here and
+                blocked at save instead, which is also the only place it
+                matters. */}
+            <RichTextEditor
               value={bio}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (countWords(value) <= BIO_MAX_WORDS) setBio(value);
-              }}
-              rows="4"
-              style={{ width: '100%', resize: 'vertical', minHeight: '100px' }}
+              onChange={setBio}
               placeholder="Tell us about yourself..."
+              minHeight={140}
             />
-            <span style={{ fontSize: '.72rem', color: countWords(bio) >= BIO_MAX_WORDS ? '#e84444' : 'var(--mu)', float: 'right' }}>{countWords(bio)}/{BIO_MAX_WORDS} words</span>
+            <span style={{ fontSize: '.72rem', color: bioOverLimit ? '#e84444' : 'var(--mu)', float: 'right' }}>
+              {bioWords}/{BIO_MAX_WORDS} words{bioOverLimit ? ' — too long to save' : ''}
+            </span>
           </div>
 
           <div className="grid-2" style={{ gap: '24px', marginBottom: '24px', clear: 'both' }}>

@@ -58,7 +58,12 @@ export function Transactions({ user, notify }) {
 
   // Bucketed per currency, never summed — commissions span every expert on the
   // platform and a London sale and a Riyadh sale are different units.
-  const totalVolume = groupByCurrency(commissions, c => (c.saleAmount || 0) / 100, c => c.currency);
+  // Charged, not listed. `saleAmount`/`listAmount` is the advertised price; on
+  // a discounted sale it is money that never arrived, so a headline built from
+  // it overstates what the platform actually took. The per-row List and
+  // Discount columns below still show the full picture. Falls back for docs
+  // written before the discount existed, where the two were identical.
+  const totalVolume = groupByCurrency(commissions, c => ((c.chargedAmount ?? c.saleAmount) || 0) / 100, c => c.currency);
   const totalPlatform = groupByCurrency(commissions, c => (c.platformAmount || 0) / 100, c => c.currency);
 
   const thisMonthPlatformEarnings = useMemo(() => {
@@ -141,7 +146,7 @@ export function Transactions({ user, notify }) {
       <div className="grid-3" style={{ gap: '16px', marginBottom: '24px' }}>
         {[
           { label: 'This Month — mindGigs Earnings', val: formatGrouped(thisMonthPlatformEarnings), sub: 'Platform cut, this calendar month', color: 'var(--teal)', icon: <DollarSign size={18} color="var(--teal)" /> },
-          { label: 'Total Volume', val: formatGrouped(totalVolume), sub: 'All-time sale amount', color: 'var(--gd)', icon: <CreditCard size={18} color="var(--gd)" /> },
+          { label: 'Total Volume', val: formatGrouped(totalVolume), sub: 'All-time amount collected', color: 'var(--gd)', icon: <CreditCard size={18} color="var(--gd)" /> },
           { label: 'Total mindGigs Earnings', val: formatGrouped(totalPlatform), sub: 'All-time platform cut', color: 'var(--gb)', icon: <CheckCircle size={18} color="var(--gb)" /> },
         ].map((s, i) => (
           <div key={i} className="stat-card" style={{ position: 'relative', overflow: 'hidden' }}>

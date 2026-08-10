@@ -6,7 +6,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { getExpertBookings } from '../../../../services/bookingService';
+import { getExpertSubscriptions } from '../../../../services/subscriptionService';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
@@ -382,8 +382,9 @@ export function Subscriptions({ user, expertData, notify }) {
   const [showCreate, setShowCreate] = useState(false);
   const [editPlan, setEditPlan] = useState(null);
 
-  // Recent subscribers list (combines mock data with real bookings)
-  const [subscribers, setSubscribers] = useState(expertData?.subscriptions || []);
+  // Real subscription records for this expert — drives both the table below
+  // and each plan's Active Members count.
+  const [subs, setSubs] = useState([]);
   const [loadingSubs, setLoadingSubs] = useState(true);
 
   // Initialize plans from the active user profile or fallback to mock
@@ -391,40 +392,45 @@ export function Subscriptions({ user, expertData, notify }) {
     setPlans(buildInitial(user?.subscriptionsList || expertData?.subscriptionsList));
   }, [user, expertData]);
 
-  // Fetch real subscribers (bookings that contain 'month' or 'subscription' in title)
+  // Real subscribers, from the `subscriptions` collection.
+  //
+  // This used to read the expert's BOOKINGS and keep any whose title contained
+  // "month" or "subscription" — so a one-off session called "3-Month Reset"
+  // appeared as a subscriber, and an unpaid booking appeared as one too, since
+  // nothing checked whether money had moved. Subscription docs are written
+  // only by stripeWebhook after Stripe confirms the payment, so a row here now
+  // means somebody genuinely subscribed.
   useEffect(() => {
     if (!currentUser) {
       setLoadingSubs(false);
       return;
     }
-    async function fetchSubs() {
-      try {
-        const bookings = await getExpertBookings(currentUser.uid);
-        // Filter out bookings that are subscriptions
-        const subBookings = bookings.filter(b =>
-          (b.sessionTitle || '').toLowerCase().includes('month') ||
-          (b.sessionTitle || '').toLowerCase().includes('subscription') ||
-          (b.type || '').toLowerCase() === 'subscription'
-        );
+    let cancelled = false;
+    getExpertSubscriptions(currentUser.uid)
+      .then((rows) => { if (!cancelled) setSubs(rows); })
+      .catch((err) => console.error('Failed to fetch subscribers:', err))
+      .finally(() => { if (!cancelled) setLoadingSubs(false); });
 
-        if (subBookings.length > 0) {
-          // Map bookings to the expected shape for the table
-          const realSubs = subBookings.map(b => ({
-            name: b.clientName || 'Client',
-            plan: b.sessionTitle || 'Subscription Plan',
-            since: b.date || new Date(b.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-            status: b.status === 'confirmed' ? 'active' : b.status === 'cancelled' ? 'cancelled' : 'pending'
-          }));
-          setSubscribers(realSubs);
-        }
-      } catch (err) {
-        console.error('Failed to fetch subscribers:', err);
-      } finally {
-        setLoadingSubs(false);
-      }
-    }
-    fetchSubs();
+    return () => { cancelled = true; };
   }, [currentUser]);
+
+  const subscribers = subs.map((s) => ({
+    name: s.buyerEmail || 'Subscriber',
+    plan: s.itemTitle || 'Subscription Plan',
+    since: s.createdAt
+      ? new Date(s.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      : '—',
+    status: s.status === 'cancelled' ? 'cancelled' : 'active',
+  }));
+
+  // Counted from real subscription records rather than read off the plan.
+  // `subscribers` on the plan object is written once as 0 when the plan is
+  // created and incremented by nothing, so every card claimed 0 members no
+  // matter how many people had actually subscribed. Matched on title because
+  // that is what checkout stores as itemTitle — the same key the public
+  // profile and the webhook use.
+  const activeMembersFor = (plan) =>
+    subs.filter((s) => s.status !== 'cancelled' && s.itemTitle === plan.title).length;
 
   // Writes the list and reports whether it actually landed. Callers MUST await
   // this before announcing success — firing it un-awaited is what produced a
@@ -590,7 +596,7 @@ export function Subscriptions({ user, expertData, notify }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px', padding: '12px', background: 'var(--gmt)', borderRadius: '8px' }}>
                   <Users size={24} color="var(--gd)" />
                   <div>
-                    <div style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--gd)' }}>{sub.subscribers || 0}</div>
+                    <div style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--gd)' }}>{activeMembersFor(sub)}</div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--sl)' }}>Active Members</div>
                   </div>
                 </div>

@@ -18,7 +18,7 @@
  * the app.
  */
 import { parseHTML } from 'linkedom';
-import { parseRichText, syntaxToHtml, htmlToSyntax } from '../src/utils/richTextSyntax';
+import { parseRichText, syntaxToHtml, htmlToSyntax, toPlainText } from '../src/utils/richTextSyntax';
 
 const { document, Node } = parseHTML('<!doctype html><html><body></body></html>');
 globalThis.Node = Node;
@@ -141,6 +141,26 @@ eq('hard break becomes a space', fromTiptap('<p>a<br>b</p>'), 'a b');
 eq('trailing empty paragraphs dropped', fromTiptap('<p>text</p><p></p><p></p>'), 'text');
 eq('interior blank kept', fromTiptap('<p>a</p><p></p><p>b</p>'), 'a\n\nb');
 eq('unsupported tag contributes text only', fromTiptap('<p>a</p><table><tr><td>cell</td></tr></table>'), 'a\ncell');
+
+/* ── toPlainText: what feeds meta descriptions and bio word counts ───────── */
+
+eq('plain: bold markers gone', toPlainText('Weekly **Q&A** calls'), 'Weekly Q&A calls');
+eq('plain: italic/underline/strike gone', toPlainText('*a* __b__ ~~c~~'), 'a b c');
+eq('plain: heading marker gone', toPlainText('## What you get'), 'What you get');
+eq('plain: quote marker gone', toPlainText('> Best money spent'), 'Best money spent');
+eq('plain: bullet markers gone', toPlainText('- one\n- two'), 'one two');
+eq('plain: numbered markers gone', toPlainText('1. one\n2. two'), 'one two');
+eq('plain: link keeps the label, drops the URL', toPlainText('See [my site](https://example.com) now'), 'See my site now');
+eq('plain: blank lines collapse', toPlainText('a\n\n\nb'), 'a b');
+eq('plain: empty input', toPlainText(''), '');
+eq('plain: nothing but markers', toPlainText('## \n> \n- '), '');
+eq('plain: everything at once',
+   toPlainText('## Plan\n\nIntro **bold**.\n\n- one\n\n1. step\n\n> quote\n\n[link](https://x.com)'),
+   'Plan Intro bold. one step quote link');
+// The regex stripper this replaced knew none of these — they went straight
+// into search-result descriptions.
+eq('plain: no leftover markup characters',
+   /[*_~#>[\]()]/.test(toPlainText('## H\n**b** __u__ ~~s~~ [l](https://e.com)\n> q\n1. n')), false);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

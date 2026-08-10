@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { EXPERT_CATEGORIES, normalizeCategory } from '../../data/categories';
+import { toPlainText } from '../../utils/richTextSyntax';
 
 const FEATURES = [
     {
@@ -172,7 +173,10 @@ function ExpertGridCard({ expert, nav }) {
                     display: '-webkit-box', WebkitLineClamp: 2,
                     WebkitBoxOrient: 'vertical', overflow: 'hidden',
                 }}>
-                    {expert.headline || expert.bio || 'Expert Practitioner'}
+                    {/* toPlainText: the bio is written in the formatting
+                        syntax, and a card summary must read as prose rather
+                        than showing the expert's markers. */}
+                    {expert.headline || toPlainText(expert.bio) || 'Expert Practitioner'}
                 </p>
                 {normalizeCategory(expert.category) && (
                     <span style={{

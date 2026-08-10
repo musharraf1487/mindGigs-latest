@@ -58,13 +58,17 @@ function ExpandableBio({ bio }) {
 
   return (
     <div>
-      <p
+      {/* A div, not a p: the bio is written in the same formatting syntax as
+          offer descriptions, so renderFormattedText returns paragraphs and
+          lists — block elements a <p> may not legally contain, which browsers
+          "fix" by splitting the paragraph apart mid-bio. `pre-wrap` is gone
+          with it; line breaks are now blocks rather than raw newlines. */}
+      <div
         ref={textRef}
         style={{
           fontSize: '.94rem',
           color: 'var(--sl)',
           lineHeight: 1.6,
-          whiteSpace: 'pre-wrap',
           ...(expanded
             ? null
             : {
@@ -75,8 +79,8 @@ function ExpandableBio({ bio }) {
               }),
         }}
       >
-        {bio}
-      </p>
+        {renderFormattedText(bio)}
+      </div>
       {(isOverflowing || expanded) && (
         <span
           onClick={() => setExpanded((v) => !v)}

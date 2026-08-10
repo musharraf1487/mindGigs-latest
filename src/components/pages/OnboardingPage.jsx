@@ -24,6 +24,8 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { AutoTextarea } from '../common/AutoTextarea';
+import { RichTextEditor } from '../common/RichTextEditor';
+import { toPlainText } from '../../utils/richTextSyntax';
 
 const BIO_MAX_WORDS = 1000;
 
@@ -47,8 +49,12 @@ const SOCIAL_OPTIONS = [
 
 const socialOption = (key) => SOCIAL_OPTIONS.find((o) => o.key === key);
 
+// Counted on the PROSE, not the stored string. The bio is written in the
+// formatting syntax, and counting the raw value would charge the expert words
+// for "**", "## " and the whole of every [label](https://…) URL.
 function countWords(text) {
-  return text.trim() ? text.trim().split(/\s+/).length : 0;
+  const prose = toPlainText(text);
+  return prose ? prose.split(/\s+/).length : 0;
 }
 
 /**
@@ -69,6 +75,8 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
 
   // Step 1 — Profile
   const [bio, setBio] = useState('');
+  const bioWords = countWords(bio);
+  const bioOverLimit = bioWords > BIO_MAX_WORDS;
   const [headline, setHeadline] = useState('');
   const [handleEdit, setHandleEdit] = useState('');
   const [tags, setTags] = useState('');
@@ -249,6 +257,14 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
     const check = validateBookingConfig(bookingConfig);
     if (!check.valid) {
       notify(check.reason, 'warn');
+      setStep(0);
+      return;
+    }
+    // The bio editor counts rather than blocks as you type, so the limit is
+    // enforced at the one point it matters — and sends them back to the step
+    // holding the field, the same way the booking-window check does.
+    if (bioOverLimit) {
+      notify(`Your bio is ${bioWords} words — the limit is ${BIO_MAX_WORDS}. Trim it to continue.`, 'warn');
       setStep(0);
       return;
     }
@@ -476,17 +492,19 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
 
               <div className="field">
                 <label className="label">Bio (max {BIO_MAX_WORDS} words)</label>
-                <AutoTextarea
-                  className="textarea"
-                  placeholder="Tell experts and visitors who you are and what you offer..."
-                  style={{ minHeight: 120 }}
+                {/* Same editor and same stored syntax as the offer
+                    descriptions below. The limit is counted rather than
+                    enforced per keystroke — rejecting a change mid-type makes
+                    the editor rewind its document and drop the caret. */}
+                <RichTextEditor
                   value={bio}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    if (countWords(value) <= BIO_MAX_WORDS) setBio(value);
-                  }}
+                  onChange={setBio}
+                  placeholder="Tell experts and visitors who you are and what you offer..."
+                  minHeight={140}
                 />
-                <span style={{ fontSize: '.72rem', color: countWords(bio) >= BIO_MAX_WORDS ? '#e0554f' : 'var(--mu)', float: 'right' }}>{countWords(bio)}/{BIO_MAX_WORDS} words</span>
+                <span style={{ fontSize: '.72rem', color: bioOverLimit ? '#e0554f' : 'var(--mu)', float: 'right' }}>
+                  {bioWords}/{BIO_MAX_WORDS} words{bioOverLimit ? ' — too long to save' : ''}
+                </span>
               </div>
 
               <div className="field">
