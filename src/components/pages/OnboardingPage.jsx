@@ -23,6 +23,7 @@ import {
   CheckCircle2,
   HelpCircle,
 } from 'lucide-react';
+import { AutoTextarea } from '../common/AutoTextarea';
 
 const BIO_MAX_WORDS = 1000;
 
@@ -475,7 +476,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
 
               <div className="field">
                 <label className="label">Bio (max {BIO_MAX_WORDS} words)</label>
-                <textarea
+                <AutoTextarea
                   className="textarea"
                   placeholder="Tell experts and visitors who you are and what you offer..."
                   style={{ minHeight: 120 }}
@@ -768,7 +769,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   </div>
                   <div className="field">
                     <label className="label">Description</label>
-                    <textarea className="textarea" placeholder="What will you cover in this session?" value={sessionDesc} onChange={e => setSessionDesc(e.target.value)} />
+                    <AutoTextarea className="textarea" placeholder="What will you cover in this session?" value={sessionDesc} onChange={e => setSessionDesc(e.target.value)} />
                   </div>
                 </>
               )}
@@ -786,7 +787,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   </div>
                   <div className="field">
                     <label className="label">What's Included</label>
-                    <textarea className="textarea" placeholder="Weekly Q&A, WhatsApp group access, monthly 1:1..." value={subDesc} onChange={e => setSubDesc(e.target.value)} />
+                    <AutoTextarea className="textarea" placeholder="Weekly Q&A, WhatsApp group access, monthly 1:1..." value={subDesc} onChange={e => setSubDesc(e.target.value)} />
                   </div>
                 </>
               )}
@@ -804,7 +805,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   </div>
                   <div className="field">
                     <label className="label">Description</label>
-                    <textarea className="textarea" placeholder="What's inside and who is it for?" value={productDesc} onChange={e => setProductDesc(e.target.value)} />
+                    <AutoTextarea className="textarea" placeholder="What's inside and who is it for?" value={productDesc} onChange={e => setProductDesc(e.target.value)} />
                   </div>
                   <label style={{ display: 'block', border: '2px dashed rgba(25, 181, 166, .2)', borderRadius: 'var(--rsm)', padding: 24, textAlign: 'center', cursor: 'pointer', background: 'var(--gmt)', marginBottom: 16, color: 'var(--teal)' }}>
                     <div style={{ marginBottom: 8 }}><Paperclip size={24} style={{ margin: '0 auto' }} /></div>
@@ -834,7 +835,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
                   </div>
                   <div className="field">
                     <label className="label">Description</label>
-                    <textarea className="textarea" placeholder="What's included, how it works, who it's for..." value={customDesc} onChange={e => setCustomDesc(e.target.value)} style={{ minHeight: 100 }} />
+                    <AutoTextarea className="textarea" placeholder="What's included, how it works, who it's for..." value={customDesc} onChange={e => setCustomDesc(e.target.value)} style={{ minHeight: 100 }} />
                   </div>
                 </>
               )}

@@ -1,0 +1,146 @@
+/**
+ * Round-trip tests for the description formatting syntax.
+ *
+ *   npm run test:richtext
+ *
+ * utils/richTextSyntax.js is the shared contract between the expert's editor
+ * and the public profile: the editor parses stored text to HTML and serialises
+ * it back on EVERY keystroke, so any drift compounds inside a single editing
+ * session, and the public renderer must agree with what the editor showed.
+ *
+ * These check both halves — that every construct survives the trip, that a
+ * further pass changes nothing (the property that actually matters, since the
+ * conversion runs continuously), that text written before this format existed
+ * still parses identically, and that no stored string can turn into markup or
+ * a dangerous link on either side.
+ *
+ * linkedom supplies the DOM that htmlToSyntax walks; the browser provides it in
+ * the app.
+ */
+import { parseHTML } from 'linkedom';
+import { parseRichText, syntaxToHtml, htmlToSyntax } from '../src/utils/richTextSyntax';
+
+const { document, Node } = parseHTML('<!doctype html><html><body></body></html>');
+globalThis.Node = Node;
+globalThis.document = document;
+
+let pass = 0;
+let fail = 0;
+const eq = (name, got, want) => {
+  if (got === want) { pass++; return; }
+  fail++;
+  console.log(`FAIL ${name}\n  got:  ${JSON.stringify(got)}\n  want: ${JSON.stringify(want)}`);
+};
+
+/** syntax → HTML → syntax, i.e. exactly what one editing session does. */
+const roundTrip = (syntax) => {
+  const holder = document.createElement('div');
+  holder.innerHTML = syntaxToHtml(syntax);
+  return htmlToSyntax(holder);
+};
+
+/** Serialise editor-shaped HTML, i.e. what TipTap hands back on every change. */
+const fromTiptap = (html) => {
+  const holder = document.createElement('div');
+  holder.innerHTML = html;
+  return htmlToSyntax(holder);
+};
+
+/* ── every construct survives a trip through the editor unchanged ────────── */
+
+const PRESERVED = [
+  // Everything the format supported BEFORE this change. These must never move:
+  // they are what is already stored on live profiles.
+  ['plain line', 'Just a description.'],
+  ['bold', 'Weekly **Q&A** calls'],
+  ['italic', 'Weekly *Q&A* calls'],
+  ['underline', 'Weekly __Q&A__ calls'],
+  ['bullets', '- Private group\n- Monthly teardown'],
+  ['mixed', 'Intro line\n- **Bold** bullet\n- Plain bullet'],
+  ['blank line spacing', 'First para\n\nSecond para'],
+  ['multiple blank lines', 'a\n\n\nb'],
+  ['nested marks', '**bold with *emphasis* inside**'],
+  ['list then paragraph', '- one\n- two\n\nAfter the list'],
+  // Added by this change.
+  ['heading', '## What you get'],
+  ['sub heading', '### Details'],
+  ['quote', '> Best money I ever spent'],
+  ['ordered', '1. First\n2. Second\n3. Third'],
+  ['strike', 'Was ~~$500~~ now $300'],
+  ['bullets and numbers stay separate', '- a\n1. b'],
+  ['link', 'See [my site](https://example.com/) for more'],
+  ['link wrapping bold', '[**Buy now**](https://e.com/)'],
+  ['bold wrapping link', '**see [here](https://e.com/)**'],
+  ['two links one line', '[a](https://a.com/) and [b](https://b.com/)'],
+  ['everything', '## Plan\n\nIntro **bold**.\n\n- one\n- two\n\n1. step one\n2. step two\n\n> a quote\n\n[link](https://x.com/)'],
+];
+
+for (const [name, syntax] of PRESERVED) eq(`preserved: ${name}`, roundTrip(syntax), syntax);
+
+/* ── the property that matters most: further passes change nothing ───────── */
+
+const SETTLES = [
+  ...PRESERVED.map(([, s]) => s),
+  // Inputs that are legal but not canonical — they normalise once, then hold.
+  '* legacy asterisk bullet',
+  '5) numbered with a paren',
+  '#  heading with extra space',
+  'a\n   \nb',
+  '[bare domain](example.com)',
+  '[no trailing slash](https://e.com)',
+];
+
+for (const syntax of SETTLES) {
+  const once = roundTrip(syntax);
+  eq(`settles: ${JSON.stringify(syntax).slice(0, 40)}`, roundTrip(once), once);
+}
+
+// Named normalisations, so a change to any of them is a deliberate decision
+// rather than a silent one.
+eq('legacy "*" bullet becomes "-"', roundTrip('* legacy bullet'), '- legacy bullet');
+eq('"1)" becomes "1."', roundTrip('5) item'), '1. item');
+eq('numbers renumber from 1', fromTiptap('<ol><li><p>x</p></li><li><p>y</p></li><li><p>z</p></li></ol>'), '1. x\n2. y\n3. z');
+eq('bare domain gains https', roundTrip('[x](example.com)'), '[x](https://example.com/)');
+eq('whitespace-only line becomes a blank', roundTrip('a\n   \nb'), 'a\n\nb');
+eq('empty input', roundTrip(''), '');
+
+/* ── the parsed shape the public renderer walks ──────────────────────────── */
+
+const blocks = parseRichText('## Head\n- a\n- b\n1. x\nplain\n\n> q');
+eq('block types', blocks.map((b) => b.type).join(','), 'heading,bullets,ordered,paragraph,blank,quote');
+eq('bullet items grouped', blocks[1].items.length, 2);
+eq('ordered items grouped', blocks[2].items.length, 1);
+eq('legacy "*" bullets still read as bullets', parseRichText('* legacy bullet')[0].type, 'bullets');
+
+const spans = parseRichText('a **b** c')[0].spans;
+eq('span split', spans.map((s) => `${s.text}${s.bold ? '(b)' : ''}`).join('|'), 'a |b(b)| c');
+eq('link href', parseRichText('[go](https://e.com)')[0].spans[0].href, 'https://e.com');
+eq('link text', parseRichText('[go](https://e.com)')[0].spans[0].text, 'go');
+
+/* ── stored text can never become markup, and links are checked both sides ─ */
+
+eq('markup escaped', syntaxToHtml('<img src=x onerror=alert(1)> and **bold**').includes('<img'), false);
+eq('formatting still applied', syntaxToHtml('a **bold**').includes('<strong>bold</strong>'), true);
+eq('ampersand escaped', syntaxToHtml('Q&A'), '<p>Q&amp;A</p>');
+eq('angle brackets escaped', syntaxToHtml('a < b > c'), '<p>a &lt; b &gt; c</p>');
+eq('quote in href cannot break out', syntaxToHtml('[a](https://x.com/"onx)').includes('"onx"'), false);
+// The editor must not render a link the public page would refuse — otherwise
+// the expert is shown something their profile will not display.
+eq('unsafe scheme gets no anchor in the editor', syntaxToHtml('[x](javascript:alert)'), '<p>x</p>');
+eq('unsafe scheme keeps its text', parseRichText('[x](javascript:alert)')[0].spans[0].text, 'x');
+
+/* ── editor-shaped HTML serialises correctly ─────────────────────────────── */
+
+eq('tiptap list', fromTiptap('<ul><li><p>one</p></li><li><p>two</p></li></ul>'), '- one\n- two');
+eq('tiptap heading', fromTiptap('<h2>Title</h2>'), '## Title');
+eq('tiptap quote', fromTiptap('<blockquote><p>hi</p></blockquote>'), '> hi');
+eq('tiptap link', fromTiptap('<p><a href="https://e.com">go</a></p>'), '[go](https://e.com)');
+eq('tiptap nested marks', fromTiptap('<p><strong>a <em>b</em></strong></p>'), '**a *b***');
+eq('adjacent same mark merges into one tag', syntaxToHtml('**a *b* c**'), '<p><strong>a <em>b</em> c</strong></p>');
+eq('hard break becomes a space', fromTiptap('<p>a<br>b</p>'), 'a b');
+eq('trailing empty paragraphs dropped', fromTiptap('<p>text</p><p></p><p></p>'), 'text');
+eq('interior blank kept', fromTiptap('<p>a</p><p></p><p>b</p>'), 'a\n\nb');
+eq('unsupported tag contributes text only', fromTiptap('<p>a</p><table><tr><td>cell</td></tr></table>'), 'a\ncell');
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

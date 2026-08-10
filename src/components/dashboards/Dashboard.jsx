@@ -306,7 +306,10 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
       case 'overview': return (
         <>
           <ClientOverview nav={nav} realBookings={realBookings} totalSpent={totalSpent} />
-          <div style={{ marginTop: 28 }}>
+          {/* Anchored so the overview's "waiting for payment" banner can send
+              the buyer straight here — clients have no separate Bookings nav
+              item, the table lives on this same page. */}
+          <div id="client-bookings" style={{ marginTop: 28, scrollMarginTop: 20 }}>
             <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 16, fontSize: '1.05rem' }}>My Bookings</div>
             <ClientBookings nav={nav} notify={notify} realBookings={realBookings} onCancelBooking={handleCancelBooking} currentUser={currentUser} />
           </div>

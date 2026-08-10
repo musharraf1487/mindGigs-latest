@@ -15,6 +15,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { getClientPurchases } from '../../../services/purchaseService';
 import { getClientSubscriptions } from '../../../services/subscriptionService';
 import { isSessionJoinable } from '../../../services/availabilityService';
+import { initiatePayment } from '../../../services/stripeService';
 import { submitReview } from '../../../services/reviewService';
 import { formatOfferPrice } from '../../../utils/price';
 import { formatCents, formatGrouped } from '../../../utils/currency';
@@ -65,16 +66,25 @@ function StatCard({ label, val, ch, color }) {
 }
 
 import { ProfIcon } from '../../common/ProfIcon';
+import { AutoTextarea } from '../../common/AutoTextarea';
 
 /* ── SECTIONS ── */
 
 export function ClientOverview({ nav, realBookings, totalSpent }) {
-    const upcoming = realBookings.filter(b => b.status === 'confirmed' || b.status === 'pending');
+    // A booking whose checkout was abandoned still sits here as `pending`, and
+    // counting it as an upcoming session told the buyer they had a seat that
+    // was never actually bought. Confirmed (or free) is what "upcoming" means;
+    // the unpaid ones are surfaced separately, with the way to fix them.
+    const upcoming = realBookings.filter(b => b.status === 'confirmed');
+    const awaitingPayment = realBookings.filter(
+        b => b.status === 'pending' && b.status !== 'cancelled' &&
+            (b.paymentStatus === 'unpaid' || b.paymentStatus === 'failed' || !b.paymentStatus)
+    );
     const completed = realBookings.filter(b => b.status === 'completed').length;
 
     const stats = [
         { label: 'Sessions Booked', val: String(realBookings.length), ch: 'All time', color: 'gr' },
-        { label: 'Upcoming Sessions', val: String(upcoming.length), ch: 'Confirmed & pending', color: 'tl' },
+        { label: 'Upcoming Sessions', val: String(upcoming.length), ch: 'Paid & confirmed', color: 'tl' },
         { label: 'Completed Sessions', val: String(completed), ch: 'Successfully done', color: 'gd' },
         { label: 'Total Spent', val: formatGrouped(totalSpent), ch: 'Lifetime value', color: 'gr' },
     ];
@@ -86,6 +96,35 @@ export function ClientOverview({ nav, realBookings, totalSpent }) {
                     <StatCard key={s.label} {...s} />
                 ))}
             </div>
+
+            {/* Told once, at the top, rather than left for the buyer to infer
+                from a status tag further down — an unfinished checkout is the
+                one thing on this page they need to act on. */}
+            {awaitingPayment.length > 0 && (
+                <div
+                    className="card"
+                    style={{ padding: '16px 20px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 12, background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.22)' }}
+                >
+                    <AlertTriangle size={20} color="#f59e0b" style={{ flexShrink: 0 }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: '.85rem', color: 'var(--gd)' }}>
+                            {awaitingPayment.length === 1
+                                ? '1 session is waiting for payment'
+                                : `${awaitingPayment.length} sessions are waiting for payment`}
+                        </div>
+                        <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 2 }}>
+                            These aren’t booked until payment is complete — your slot isn’t held.
+                        </div>
+                    </div>
+                    <button
+                        className="btn btn-gr btn-sm"
+                        style={{ flexShrink: 0 }}
+                        onClick={() => document.getElementById('client-bookings')?.scrollIntoView({ behavior: 'smooth' })}
+                    >
+                        Review &amp; pay
+                    </button>
+                </div>
+            )}
 
             <div className="card" style={{ padding: 24 }}>
                 <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 16, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -172,6 +211,43 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
         return b.status || 'pending';
     };
 
+    /* ── Payment state ────────────────────────────────────────────────────────
+       Read from `paymentStatus` alone. It is written only by stripeWebhook and
+       confirmFreeBooking once the money has actually arrived, which is exactly
+       what this column is claiming — the old fallback of "status is completed,
+       so call it paid" inferred payment from something that isn't payment. */
+    const PAYMENT_LABELS = {
+        paid: 'Paid',
+        free: 'Free session',
+        pending_bank_transfer: 'Awaiting bank transfer',
+        failed: 'Payment failed',
+        unpaid: 'Not paid yet',
+    };
+    const isPaid = (b) => b.paymentStatus === 'paid' || b.paymentStatus === 'free';
+    // A booking the buyer can still settle: nothing has been taken, nothing is
+    // in flight, and it hasn't been cancelled out from under them.
+    const isPayable = (b) =>
+        !!b.id &&
+        b.status !== 'cancelled' &&
+        (b.paymentStatus === 'unpaid' || b.paymentStatus === 'failed' || !b.paymentStatus);
+
+    const [payingId, setPayingId] = React.useState(null);
+
+    const handlePay = async (b) => {
+        setPayingId(b.id);
+        try {
+            // Sends the buyer back to Stripe for the booking they already have.
+            // createCheckoutSession re-checks that it isn't already paid and
+            // re-takes the slot before charging — the time went back on offer
+            // when the first checkout was abandoned.
+            await initiatePayment(b.id, b.price ?? 0, b.clientEmail || currentUser?.email || '');
+            // On success the browser is redirected to Stripe; nothing to do.
+        } catch (err) {
+            notify(err?.message || 'Could not start the payment. Please try again.', 'error');
+            setPayingId(null);
+        }
+    };
+
     return (
         <div>
             {/* Review Modal */}
@@ -202,7 +278,7 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
                             </div>
                             <div style={{ marginBottom: 24 }}>
                                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Your Review</label>
-                                <textarea
+                                <AutoTextarea
                                     className="input" rows={4}
                                     value={reviewText} onChange={e => setReviewText(e.target.value)}
                                     placeholder="Share your experience with this expert..."
@@ -272,13 +348,33 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
                                     <StatusBadge status={getStatus(b)} />
                                 </td>
                                 <td>
-                                    <span className={`tag ${b.paymentStatus === 'paid' ? 'tag-gr' : b.paymentStatus === 'failed' ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.65rem' }}>
-                                        {b.paymentStatus === 'pending_bank_transfer' ? 'Awaiting Bank Transfer' : (b.paymentStatus || (b.status === 'completed' ? 'paid' : 'unpaid'))}
+                                    <span className={`tag ${isPaid(b) ? 'tag-gr' : b.paymentStatus === 'failed' ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.65rem' }}>
+                                        {PAYMENT_LABELS[b.paymentStatus] || PAYMENT_LABELS.unpaid}
                                     </span>
+                                    {isPayable(b) && (
+                                        <div style={{ fontSize: '0.68rem', color: 'var(--mu)', marginTop: 4, maxWidth: 190, lineHeight: 1.4 }}>
+                                            {b.paymentStatus === 'failed'
+                                                ? 'Your payment didn’t go through. This session isn’t booked until it does.'
+                                                : 'Your payment isn’t complete, so this session isn’t booked yet.'}
+                                        </div>
+                                    )}
                                 </td>
                                 <td>
                                     {(b.status === 'upcoming' || b.status === 'confirmed' || b.status === 'pending') ? (
                                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                            {/* The buyer's way out of an abandoned checkout. Without
+                                                it the only route back was to find the expert again
+                                                and re-book a slot they already hold a booking for. */}
+                                            {isPayable(b) && (
+                                                <button
+                                                    className="btn btn-gr btn-sm"
+                                                    style={{ fontSize: '.7rem', fontWeight: 700 }}
+                                                    onClick={() => handlePay(b)}
+                                                    disabled={payingId === b.id}
+                                                >
+                                                    {payingId === b.id ? 'Opening…' : b.paymentStatus === 'failed' ? 'Try payment again' : 'Pay now'}
+                                                </button>
+                                            )}
                                             {isSessionJoinable(b, now) && b.meetingUrl && (
                                                 <a href={b.meetingUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
                                                     <button

@@ -17,6 +17,7 @@ import { formatOfferPrice } from '../../../../utils/price';
 import { buildPriceConversion } from '../../../../utils/convertPrices';
 import { useFxRates } from '../../../../hooks/useFxRates';
 import { VerificationPanel } from '../VerificationPanel';
+import { AutoTextarea } from '../../../common/AutoTextarea';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
@@ -432,7 +433,7 @@ export function Settings({ user, notify, logout, nav }) {
 
           <div style={{ marginBottom: '24px' }}>
             <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Bio (max {BIO_MAX_WORDS} words)</label>
-            <textarea
+            <AutoTextarea
               className="input"
               value={bio}
               onChange={(e) => {

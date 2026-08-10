@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ProfIcon } from '../../../common/ProfIcon';
 import { useAuth } from '../../../../context/AuthContext';
-import { getExpertBookings, cancelBooking, confirmBookingPayment } from '../../../../services/bookingService';
+import { getExpertBookings, cancelBooking } from '../../../../services/bookingService';
 import { isSessionJoinable } from '../../../../services/availabilityService';
 
 export function Bookings({ user, expertData, notify }) {
@@ -62,29 +62,19 @@ export function Bookings({ user, expertData, notify }) {
     }
   };
 
-  const handleConfirm = async (booking) => {
-    setActionLoading(booking.id || booking.client || 'confirm');
-    try {
-      if (booking.id && !booking.client) {
-        // Real Firestore booking
-        await confirmBookingPayment(booking.id);
-        setBookings(prev => prev.map(b =>
-          b.id === booking.id ? { ...b, status: 'confirmed', paymentStatus: 'paid' } : b
-        ));
-        if (notify) notify('Booking confirmed and marked as paid!');
-      } else {
-        // Mock booking — update locally
-        setBookings(prev => prev.map(b =>
-          (b === booking || b.client === booking.client) ? { ...b, status: 'confirmed', paymentStatus: 'paid' } : b
-        ));
-        if (notify) notify('Booking confirmed!');
-      }
-    } catch (err) {
-      if (notify) notify('Failed to confirm booking.', 'error');
-    } finally {
-      setActionLoading(null);
-    }
-  };
+  // There is deliberately no "Confirm" action here.
+  //
+  // This section used to carry one, which wrote status:'confirmed' +
+  // paymentStatus:'paid' straight to the booking. A client who abandoned Stripe
+  // checkout left a pending booking, the expert pressed Confirm on it, and the
+  // booking then read as PAID in both dashboards — feeding the earnings total
+  // and the buyer's "Total Spent" with money that never arrived, with no
+  // commission split, no Meet link and no slot promotion behind it.
+  //
+  // Whether a booking is paid is a fact about Stripe, not a decision the expert
+  // makes: stripeWebhook sets it when the money lands, and firestore.rules now
+  // refuses the write from anyone else. So the expert sees the payment state
+  // and can cancel; that is all.
 
   // Helpers for both real & mock booking shapes
   const getClientName = (b) => b.clientName || b.client || 'Client';
@@ -93,8 +83,18 @@ export function Bookings({ user, expertData, notify }) {
     return b.date || '—';
   };
   const getType = (b) => b.sessionTitle || b.type || '1:1 Session';
-  const getPaymentStatusLabel = (status) =>
-    status === 'pending_bank_transfer' ? 'Awaiting Bank Transfer' : (status || 'unpaid');
+  // Spelled out rather than echoing the raw field: "unpaid" next to a booking
+  // sitting in the list reads as a dispute, where "Not paid yet" reads as what
+  // it is — a checkout the client started and hasn't finished.
+  const PAYMENT_LABELS = {
+    paid: 'Paid',
+    free: 'Free session',
+    pending_bank_transfer: 'Awaiting bank transfer',
+    failed: 'Payment failed',
+    unpaid: 'Not paid yet',
+  };
+  const getPaymentStatusLabel = (status) => PAYMENT_LABELS[status] || PAYMENT_LABELS.unpaid;
+  const isPaid = (b) => b.paymentStatus === 'paid' || b.paymentStatus === 'free';
   const getKey = (b, i) => b.id || `${b.client}-${i}`;
   const isActioning = (b) => actionLoading === (b.id || b.client || 'cancel');
 
@@ -193,31 +193,28 @@ export function Bookings({ user, expertData, notify }) {
                       </span>
                     </td>
                     <td style={{ padding: '16px 20px' }}>
-                      <span className={`tag ${booking.paymentStatus === 'paid' ? 'tag-gr' : booking.paymentStatus === 'failed' ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.7rem' }}>
+                      <span className={`tag ${isPaid(booking) ? 'tag-gr' : booking.paymentStatus === 'failed' ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.7rem' }}>
                         {getPaymentStatusLabel(booking.paymentStatus)}
                       </span>
+                      {/* Said plainly on the row that prompts the question, so
+                          nobody goes looking for a button to fix it. */}
+                      {booking.status === 'pending' && !isPaid(booking) && (
+                        <div style={{ fontSize: '0.68rem', color: 'var(--mu)', marginTop: 4, maxWidth: 170, lineHeight: 1.4 }}>
+                          Confirms automatically once the client completes payment.
+                        </div>
+                      )}
                     </td>
                     <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                         {booking.status === 'pending' && (
-                          <>
-                            <button
-                              className="btn btn-gr btn-sm"
-                              style={{ padding: '5px 14px', fontSize: '.75rem', minWidth: 80 }}
-                              onClick={() => handleConfirm(booking)}
-                              disabled={isActioning(booking)}
-                            >
-                              {isActioning(booking) ? '...' : '✓ Confirm'}
-                            </button>
-                            <button
-                              className="btn btn-sm"
-                              style={{ padding: '5px 14px', fontSize: '.75rem', background: 'rgba(232,68,68,0.08)', color: '#e84444', border: '1px solid rgba(232,68,68,0.2)', borderRadius: 8, cursor: 'pointer', minWidth: 72 }}
-                              onClick={() => setCancelTarget(booking)}
-                              disabled={isActioning(booking)}
-                            >
-                              {isActioning(booking) ? '...' : '✕ Cancel'}
-                            </button>
-                          </>
+                          <button
+                            className="btn btn-sm"
+                            style={{ padding: '5px 14px', fontSize: '.75rem', background: 'rgba(232,68,68,0.08)', color: '#e84444', border: '1px solid rgba(232,68,68,0.2)', borderRadius: 8, cursor: 'pointer', minWidth: 72 }}
+                            onClick={() => setCancelTarget(booking)}
+                            disabled={isActioning(booking)}
+                          >
+                            {isActioning(booking) ? '...' : '✕ Cancel'}
+                          </button>
                         )}
                         {booking.status === 'confirmed' && (
                           <>

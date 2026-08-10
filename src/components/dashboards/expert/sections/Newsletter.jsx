@@ -10,6 +10,7 @@ import { newsletterBodyToHtml } from '../../../../utils/newsletterMarkdown';
 import {
   Send, Users, Clock, FileText, Image as ImageIcon, Eye, Trash2, ChevronLeft,
 } from 'lucide-react';
+import { AutoTextarea } from '../../../common/AutoTextarea';
 
 /**
  * Newsletter — compose, subscribers, history.
@@ -433,7 +434,7 @@ export function Newsletter({ user, notify }) {
 
           <div className="field">
             <label className="label">Body</label>
-            <textarea
+            <AutoTextarea
               className="textarea"
               placeholder={'Write your newsletter content here…\n\n**bold text** for emphasis\n*italic* for a lighter touch\n[link text](https://url.com) for links\n\nKeep it personal and valuable — your subscribers signed up because they want to hear from you.'}
               value={body}

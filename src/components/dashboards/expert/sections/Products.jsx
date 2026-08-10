@@ -11,6 +11,7 @@ import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { formatMoney } from '../../../../utils/currency';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
+import { AutoTextarea } from '../../../common/AutoTextarea';
 
 const ICONS = ['package', 'file', 'chart', 'bot', 'palette', 'dollar'];
 const ICON_LABELS = { package: 'Template', file: 'Document', chart: 'Spreadsheet', bot: 'AI Tool', palette: 'Design', dollar: 'Finance' };
@@ -201,7 +202,7 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
           {/* Description */}
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Description</label>
-            <textarea className="input" rows={3} value={form.description} onChange={e => set('description', e.target.value)} placeholder="What does this product help clients with?" style={{ width: '100%', resize: 'vertical', minHeight: 80 }} />
+            <AutoTextarea className="input" rows={3} value={form.description} onChange={e => set('description', e.target.value)} placeholder="What does this product help clients with?" style={{ width: '100%', resize: 'vertical', minHeight: 80 }} />
           </div>
 
           {/* Product Image */}

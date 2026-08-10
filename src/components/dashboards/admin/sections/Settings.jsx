@@ -9,6 +9,7 @@ import { savePlatformConfig } from '../../../../services/platformConfig';
 import { db } from '../../../../config/firebase';
 import { doc, getDoc, setDoc, updateDoc, collection, addDoc } from 'firebase/firestore';
 import { updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
+import { AutoTextarea } from '../../../common/AutoTextarea';
 
 const inputStyle = {
   width: '100%', padding: '10px 14px',
@@ -173,7 +174,7 @@ function EmailTemplateEditor({ templateName, onClose, notify }) {
               {/* Body */}
               <div style={{ marginBottom: 20 }}>
                 <label style={labelStyle}>Email Body</label>
-                <textarea
+                <AutoTextarea
                   value={body} onChange={e => setBody(e.target.value)}
                   rows={16} placeholder="Email body..."
                   style={{

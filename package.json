@@ -5,9 +5,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:richtext": "node --import ./scripts/lib/registerResolver.mjs scripts/richTextSyntax.test.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project mindgigs-rules-test \"node scripts/bookingRules.test.mjs\""
   },
   "dependencies": {
+    "@tiptap/pm": "^3.29.2",
+    "@tiptap/react": "^3.29.2",
+    "@tiptap/starter-kit": "^3.29.2",
     "firebase": "^12.9.0",
     "firebase-admin": "^14.1.0",
     "lucide-react": "^0.575.0",
@@ -18,8 +23,10 @@
     "swiper": "^12.1.2"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.1",
     "@sentropic/graphify": "^0.17.1",
     "@vitejs/plugin-react": "^4.0.0",
+    "linkedom": "^0.18.13",
     "terser": "^5.46.0",
     "vite": "^4.4.0"
   }

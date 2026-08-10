@@ -1,76 +1,124 @@
 import React from 'react';
+import { parseRichText } from './richTextSyntax';
+import { safeExternalUrl } from './externalUrl';
 
-// Mini formatting syntax used by the description textarea toolbar:
-//   **bold**, *italic*, __underline__, and "- " prefixed lines for bullets.
-// Everything here is parsed into plain React elements — never injected as
-// raw HTML — so rendering user-submitted text this way is always safe.
+// Renders the mini formatting syntax experts type into descriptions — see
+// utils/richTextSyntax.js for the format and the parser, which the editor
+// shares so the two can never disagree about what a description looks like.
+//
+// Everything here becomes plain React elements; the stored text is never
+// injected as raw HTML, so rendering user-submitted content this way is always
+// safe. Link hrefs additionally go through safeExternalUrl: an expert types
+// them and the public clicks them, so `javascript:` and friends must not
+// survive the trip.
 
-function parseInline(text, keyPrefix) {
-  const nodes = [];
-  const regex = /(\*\*.+?\*\*|__.+?__|\*.+?\*)/g;
-  let lastIndex = 0;
-  let match;
-  let i = 0;
-  while ((match = regex.exec(text))) {
-    if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
-    const token = match[0];
-    const key = `${keyPrefix}-${i++}`;
-    if (token.startsWith('**')) {
-      nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
-    } else if (token.startsWith('__')) {
-      nodes.push(<u key={key}>{token.slice(2, -2)}</u>);
-    } else {
-      nodes.push(<em key={key}>{token.slice(1, -1)}</em>);
+function renderSpans(spans, keyPrefix) {
+  return spans.map((span, i) => {
+    const key = `${keyPrefix}-${i}`;
+    let node = span.text;
+    if (span.bold) node = <strong key={`${key}b`}>{node}</strong>;
+    if (span.italic) node = <em key={`${key}i`}>{node}</em>;
+    if (span.underline) node = <u key={`${key}u`}>{node}</u>;
+    if (span.strike) node = <s key={`${key}s`}>{node}</s>;
+    if (span.href) {
+      const safe = safeExternalUrl(span.href);
+      // An unsafe or unparseable link keeps its text and loses the anchor,
+      // rather than rendering a dead or dangerous one.
+      node = safe ? (
+        <a
+          key={`${key}a`}
+          href={safe}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          style={{ color: 'var(--teal)', textDecoration: 'underline' }}
+        >
+          {node}
+        </a>
+      ) : (
+        node
+      );
     }
-    lastIndex = match.index + token.length;
-  }
-  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
-  return nodes;
+    return <React.Fragment key={key}>{node}</React.Fragment>;
+  });
 }
 
-// Renders formatted, justified text — bullet lines become a real <ul>, plain
-// lines become paragraphs, blank lines become spacing.
+const LIST_STYLE = {
+  // listStyle is set inline because globals.css resets every `ul` to
+  // `list-style: none` — without it these render as unmarked, indented lines
+  // and read as broken formatting.
+  margin: '6px 0',
+  paddingLeft: 22,
+  textAlign: 'left',
+};
+
+// Renders formatted, justified text — bullet and numbered lines become real
+// lists, headings and quotes get their own treatment, blank lines are spacing.
 export function renderFormattedText(text, style) {
   if (!text) return null;
-  const lines = text.split('\n');
-  const blocks = [];
-  let currentList = null;
-
-  lines.forEach((line) => {
-    const bulletMatch = line.match(/^\s*[-*]\s+(.*)$/);
-    if (bulletMatch) {
-      if (!currentList) {
-        currentList = [];
-        blocks.push({ type: 'list', items: currentList });
-      }
-      currentList.push(bulletMatch[1]);
-    } else {
-      currentList = null;
-      blocks.push({ type: 'line', text: line });
-    }
-  });
+  const blocks = parseRichText(text);
 
   return (
     <div style={{ textAlign: 'justify', ...style }}>
       {blocks.map((block, bi) => {
-        if (block.type === 'list') {
-          return (
-            // listStyle is set inline because globals.css resets every `ul` to
-            // `list-style: none` — without it these render as unmarked, indented
-            // lines and read as broken formatting.
-            <ul key={`b-${bi}`} style={{ margin: '6px 0', paddingLeft: 22, textAlign: 'left', listStyle: 'disc outside' }}>
-              {block.items.map((item, ii) => (
-                <li key={ii}>{parseInline(item, `b${bi}-${ii}`)}</li>
-              ))}
-            </ul>
-          );
+        const key = `b-${bi}`;
+        switch (block.type) {
+          case 'heading':
+            return (
+              <div
+                key={key}
+                style={{
+                  fontWeight: 700,
+                  color: 'var(--gd)',
+                  fontSize: block.level === 2 ? '1.08em' : '1em',
+                  margin: bi === 0 ? '0 0 6px' : '14px 0 6px',
+                  textAlign: 'left',
+                  lineHeight: 1.4,
+                }}
+              >
+                {renderSpans(block.spans, key)}
+              </div>
+            );
+          case 'quote':
+            return (
+              <blockquote
+                key={key}
+                style={{
+                  margin: '8px 0',
+                  padding: '2px 0 2px 14px',
+                  borderLeft: '3px solid var(--teal)',
+                  color: 'var(--mu)',
+                  fontStyle: 'italic',
+                  textAlign: 'left',
+                }}
+              >
+                {renderSpans(block.spans, key)}
+              </blockquote>
+            );
+          case 'bullets':
+            return (
+              <ul key={key} style={{ ...LIST_STYLE, listStyle: 'disc outside' }}>
+                {block.items.map((item, ii) => (
+                  <li key={ii}>{renderSpans(item, `${key}-${ii}`)}</li>
+                ))}
+              </ul>
+            );
+          case 'ordered':
+            return (
+              <ol key={key} style={{ ...LIST_STYLE, listStyle: 'decimal outside' }}>
+                {block.items.map((item, ii) => (
+                  <li key={ii}>{renderSpans(item, `${key}-${ii}`)}</li>
+                ))}
+              </ol>
+            );
+          case 'blank':
+            return <div key={key} style={{ height: 8 }} />;
+          default:
+            return (
+              <p key={key} style={{ margin: '0 0 6px' }}>
+                {renderSpans(block.spans, key)}
+              </p>
+            );
         }
-        if (block.text.trim() === '') return <div key={`b-${bi}`} style={{ height: 8 }} />;
-        return (
-          <p key={`b-${bi}`} style={{ margin: '0 0 6px' }}>
-            {parseInline(block.text, `b-${bi}`)}
-          </p>
-        );
       })}
     </div>
   );

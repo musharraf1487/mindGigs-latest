@@ -121,14 +121,37 @@ service cloud.firestore {
     }
 
     // Bookings — readable by client or expert involved
+    // Bookings — readable by the client or the expert involved.
+    //
+    // `status` and `paymentStatus` are what every dashboard, the earnings
+    // total and "Total Spent" read to decide whether money changed hands, so
+    // NO client may write them. They are set exclusively by stripeWebhook and
+    // confirmFreeBooking through the Admin SDK, which bypasses these rules —
+    // after Stripe has confirmed the payment, and never before.
+    //
+    // This used to be an open `allow update` for either participant, and the
+    // expert dashboard shipped a "Confirm" button that used it to set
+    // status:'confirmed' + paymentStatus:'paid' by hand. A client who
+    // abandoned checkout could be marked as having paid, in both dashboards,
+    // for money that never arrived. Removing the button was not enough on its
+    // own: the same write was one devtools console line away for either party.
     match /bookings/{id} {
       allow read: if request.auth != null &&
         (resource.data.clientId == request.auth.uid ||
          resource.data.expertId == request.auth.uid);
-      allow create: if request.auth != null;
+      // A new booking always starts unpaid and belongs to whoever is signed in.
+      // Pinning both here means a booking cannot be born already "paid".
+      allow create: if request.auth != null &&
+        request.resource.data.clientId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.paymentStatus == 'unpaid';
+      // Cancelling is the ONLY update a client or expert may make. hasOnly
+      // pins it to that single field, so nothing about payment can ride along.
       allow update: if request.auth != null &&
         (resource.data.clientId == request.auth.uid ||
-         resource.data.expertId == request.auth.uid);
+         resource.data.expertId == request.auth.uid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        request.resource.data.status == 'cancelled';
     }
 
     // Commissions — readable by anyone who earned from the sale: the seller,

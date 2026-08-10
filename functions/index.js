@@ -480,6 +480,82 @@ async function createGoogleMeetSession(booking) {
   }
 }
 
+/** How long a slot is held while the buyer is inside Stripe checkout. Mirrors
+ *  HOLD_MINUTES in src/services/bookingService.js — keep the two in step. */
+const CHECKOUT_HOLD_MINUTES = 10;
+
+/**
+ * Takes (or re-takes) the slot for a booking that is about to enter checkout.
+ *
+ * The booking flow holds the slot itself before the first checkout, but an
+ * abandoned payment lets that hold lapse and the time goes back on offer. When
+ * the buyer later pays from their dashboard the slot has to be re-taken, and —
+ * more importantly — re-CHECKED: in the meantime someone else may have booked
+ * it, and confirmSlotHold's fallback would happily accept both bookings.
+ *
+ * Returns { ok: false, error } when the time is gone, so the caller can refuse
+ * to open a checkout session the buyer would pay into for nothing.
+ */
+async function reserveSlotForCheckout(bookingId, booking) {
+  if (!booking?.expertId || !booking?.date || !booking?.time) return { ok: true };
+
+  const slots = db.collection('users').doc(booking.expertId).collection('bookedSlots');
+  const nowMs = Date.now();
+
+  let snap;
+  try {
+    snap = await slots.where('date', '==', booking.date).where('time', '==', booking.time).get();
+  } catch (err) {
+    // Never sell a slot we couldn't verify as free — double-booking is worse
+    // than an error the buyer can retry. Same stance as getAvailableSlots.
+    console.error('[reserveSlotForCheckout] Failed to read bookedSlots:', err);
+    return { ok: false, error: 'Could not verify that this time is still free. Please try again.' };
+  }
+
+  // This booking's own hold, however it is identified. Anything else at the
+  // same date+time belongs to somebody else.
+  const isOwn = (d) => d.id === booking.slotHoldId || d.data().bookingId === bookingId;
+
+  const own = snap.docs.find(isOwn);
+  if (own?.data().status === 'confirmed') {
+    return { ok: false, error: 'This booking has already been paid for.' };
+  }
+
+  const takenByOther = snap.docs.some((d) => {
+    if (isOwn(d)) return false;
+    const data = d.data();
+    return data.status === 'confirmed' || (data.status === 'held' && Number(data.expiresAt) > nowMs);
+  });
+  if (takenByOther) {
+    return {
+      ok: false,
+      error: 'That time has just been booked by someone else. Please pick another slot.',
+    };
+  }
+
+  const hold = {
+    date: booking.date,
+    time: booking.time,
+    status: 'held',
+    heldBy: booking.clientId || null,
+    heldAt: nowMs,
+    expiresAt: nowMs + CHECKOUT_HOLD_MINUTES * 60 * 1000,
+    bookingId,
+  };
+
+  try {
+    if (own) {
+      await own.ref.set(hold, { merge: true });
+      return { ok: true, slotHoldId: own.id };
+    }
+    const ref = await slots.add(hold);
+    return { ok: true, slotHoldId: ref.id };
+  } catch (err) {
+    console.error('[reserveSlotForCheckout] Failed to write hold:', err);
+    return { ok: false, error: 'Could not reserve this time. Please try again.' };
+  }
+}
+
 /**
  * Flips this booking's temporary slot hold to 'confirmed' so the slot stops
  * being re-offered once the 10-minute hold would have lapsed. Keyed on the hold
@@ -1486,6 +1562,34 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       const bookingSnap = await db.collection('bookings').doc(bookingId).get();
       if (!bookingSnap.exists) return res.status(404).json({ error: 'Booking not found' });
       booking = bookingSnap.data();
+
+      // A booking can now be paid from the client's dashboard as well as from
+      // the booking flow — an abandoned checkout leaves a real, unpaid booking
+      // the buyer can come back and settle. That makes this endpoint reachable
+      // more than once for the same booking, so it has to say no to the cases
+      // where a second charge would be wrong.
+      if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'free') {
+        return res.status(409).json({ error: 'This booking has already been paid for.' });
+      }
+      if (booking.paymentStatus === 'pending_bank_transfer') {
+        return res.status(409).json({
+          error: 'A bank transfer for this booking is already in progress. It settles 1-2 business days after checkout.',
+        });
+      }
+      if (booking.status === 'cancelled') {
+        return res.status(409).json({ error: 'This booking was cancelled. Please book a new time.' });
+      }
+
+      // The original 10-minute hold lapsed the moment checkout was abandoned,
+      // so the slot has been back on offer ever since. Re-take it before
+      // sending the buyer to Stripe — otherwise two people can pay for the
+      // same time and confirmSlotHold would accept both.
+      const reservation = await reserveSlotForCheckout(bookingId, booking);
+      if (!reservation.ok) return res.status(409).json({ error: reservation.error });
+      if (reservation.slotHoldId && reservation.slotHoldId !== booking.slotHoldId) {
+        await db.collection('bookings').doc(bookingId).update({ slotHoldId: reservation.slotHoldId });
+        booking.slotHoldId = reservation.slotHoldId;
+      }
     }
 
     // The seller's own currency drives the whole session, resolved from their

@@ -424,9 +424,102 @@
   color: var(--mu);
 }
 
-/* RichTextEditor's contenteditable surface. The global `ul { list-style: none }`
-   reset in globals.css applies here too, so a bullet list inserted by the
-   toolbar would indent but show no markers — reinstate them locally. */
+/* ── RichTextEditor ──────────────────────────────────────────────────────────
+   The field is one bordered shell containing a toolbar and the editing
+   surface, so it reads as a single control rather than a strip of buttons
+   sitting above an unrelated box.
+
+   The surface has NO max-height and NO scrolling on purpose: an offer
+   description is written once and read back whole, and an inner scrollbar
+   hides most of what you wrote behind a 400px window while the modal it sits
+   in scrolls too. It grows with its content instead. */
+.rte-shell {
+  border: 1px solid var(--card-border);
+  border-radius: var(--rsm);
+  background: var(--card-bg);
+  transition: border-color 0.2s, box-shadow 0.2s;
+  overflow: hidden;
+}
+
+.rte-shell:focus-within {
+  border-color: var(--gb);
+  box-shadow: 0 0 0 3px rgba(26, 184, 160, 0.14);
+}
+
+.rte-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--card-border);
+  background: rgba(0, 0, 0, 0.015);
+  /* Long toolbars must not push the surface down the modal on a narrow
+     screen — they wrap, and the field simply gets a taller header. */
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.rte-tool {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--sl);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, color 0.12s;
+  flex-shrink: 0;
+}
+
+.rte-tool:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--gd);
+}
+
+/* The lit state is the whole point of the toolbar: it says what the caret is
+   currently inside, so formatting is something you can see rather than
+   something you have to remember applying. */
+.rte-tool.is-active {
+  background: rgba(26, 184, 160, 0.14);
+  color: var(--teal);
+}
+
+.rte-tool:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.rte-tool-ghost {
+  background: rgba(0, 0, 0, 0.05);
+  cursor: default;
+}
+
+.rte-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: var(--card-border);
+  flex-shrink: 0;
+}
+
+.rte-surface {
+  padding: 12px 16px;
+  font-family: var(--fb);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--ch);
+  text-align: left;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+/* The global `ul { list-style: none }` reset in globals.css applies here too,
+   so a list inserted by the toolbar would indent but show no markers. */
 .rte-surface ul {
   list-style: disc outside;
   margin: 6px 0;
@@ -441,6 +534,60 @@
 
 .rte-surface li {
   display: list-item;
+}
+
+/* TipTap wraps each list item's content in a paragraph; left at the default
+   margins every bullet would sit in its own airy block. */
+.rte-surface li > p {
+  margin: 0;
+}
+
+.rte-surface p {
+  margin: 0 0 6px;
+}
+
+.rte-surface p:last-child {
+  margin-bottom: 0;
+}
+
+.rte-surface h2,
+.rte-surface h3 {
+  font-weight: 700;
+  color: var(--gd);
+  line-height: 1.4;
+  margin: 14px 0 6px;
+}
+
+.rte-surface h2 { font-size: 1.08rem; }
+.rte-surface h3 { font-size: 0.98rem; }
+
+.rte-surface > :first-child {
+  margin-top: 0;
+}
+
+.rte-surface blockquote {
+  margin: 8px 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--teal);
+  color: var(--mu);
+  font-style: italic;
+}
+
+.rte-surface a {
+  color: var(--teal);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* TipTap's Placeholder extension marks the first empty node; rendering it as
+   ::before keeps it out of the document, so it can never be saved as content
+   the way an overlaid div could be dragged into one. */
+.rte-surface p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--mu);
 }
 
 .select {
@@ -720,4 +867,4 @@
 .affiliate-link:hover {
   color: #19b5a6;
   text-decoration: underline;
-}
+}

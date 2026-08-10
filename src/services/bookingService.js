@@ -156,19 +156,23 @@ export async function getExpertBookings(expertId) {
 // ─── UPDATE ───────────────────────────────────────────────────────────────────
 
 /**
- * Marks a booking as confirmed + paid.
- * Called after successful Stripe payment (also called by the webhook).
+ * There is deliberately no client-side "mark this booking paid" function.
+ *
+ * `status` and `paymentStatus` are written exclusively by stripeWebhook and
+ * confirmFreeBooking with the Admin SDK, after Stripe confirms the money
+ * arrived — and firestore.rules now refuses the write from anyone else. The
+ * expert dashboard used to carry a Confirm button calling a function here that
+ * set status:'confirmed' + paymentStatus:'paid' by hand, which showed a client
+ * who had abandoned checkout as paid in both dashboards and fed the earnings
+ * and "Total Spent" totals with money that never arrived.
+ *
+ * To let a buyer settle an abandoned booking, send them back through checkout
+ * (stripeService.initiatePayment) — createCheckoutSession re-validates the
+ * booking and re-takes the slot.
  */
-export async function confirmBookingPayment(bookingId) {
-  await updateDoc(doc(db, BOOKINGS, bookingId), {
-    status: 'confirmed',
-    paymentStatus: 'paid',
-    paidAt: new Date().toISOString(),
-  });
-}
 
 /**
- * Cancels a booking.
+ * Cancels a booking. The only booking field a client or expert may write.
  */
 export async function cancelBooking(bookingId) {
   await updateDoc(doc(db, BOOKINGS, bookingId), {
