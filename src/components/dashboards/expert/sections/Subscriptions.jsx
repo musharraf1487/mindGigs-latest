@@ -13,6 +13,7 @@ import { PriceInput } from '../../../common/PriceInput';
 import { renderFormattedText } from '../../../../utils/richText';
 import { formatOfferPrice } from '../../../../utils/price';
 import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
+import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
 
@@ -30,6 +31,24 @@ const EMPTY_SUB = {
   link: '',
   benefits: ['', '', ''], // Start with 3 empty benefits
 };
+
+// Benefits are free text typed by the expert, but a plan written by an older
+// build (or by the onboarding wizard, which writes none at all) can arrive as
+// undefined, a string, or a list with nulls in it. Everything downstream calls
+// .trim() on each entry, so coerce once here rather than guarding at every use.
+function normalizeBenefits(benefits) {
+  if (!Array.isArray(benefits)) return [];
+  return benefits.map(b => String(b ?? ''));
+}
+
+// The numeric mirror of `price` that the onboarding wizard writes and
+// convertPrices keeps in step during a currency switch. Nothing displays it,
+// but leaving it stale after a manual price edit makes the two disagree about
+// what the plan costs — and the currency converter trusts it.
+function priceToNumber(price) {
+  const num = parseFloat(String(price ?? '').replace(/[^0-9.]/g, ''));
+  return Number.isFinite(num) ? num : 0;
+}
 
 function SubImageThumb({ imageUrl, size = 64 }) {
   return (
@@ -64,7 +83,23 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
   // they created during signup hit `form.benefits.map` on undefined and the
   // modal blew up. It also keeps every input controlled and guarantees no
   // undefined reaches Firestore, which rejects the whole write.
-  const [form, setForm] = useState({ ...EMPTY_SUB, ...(sub || {}), benefits: sub?.benefits ?? EMPTY_SUB.benefits });
+  //
+  // title/price are forced to strings for the same reason: the wizard stores
+  // `price: null` when the expert leaves the price blank, and the null then
+  // threw on `form.price.trim()` below — the submit handler died mid-way, so
+  // Save Changes did nothing at all and reported nothing either.
+  const [form, setForm] = useState({
+    ...EMPTY_SUB,
+    ...(sub || {}),
+    title: String(sub?.title ?? ''),
+    price: String(sub?.price ?? ''),
+    // A plan with nothing stored (the wizard writes no benefits at all) opens
+    // with the same three blank rows a new plan does — blanks are filtered out
+    // of the card, so an expert who wants none simply leaves them empty.
+    benefits: normalizeBenefits(sub?.benefits).length
+      ? normalizeBenefits(sub.benefits)
+      : [...EMPTY_SUB.benefits],
+  });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(sub?.imageUrl || null);
   const [dragging, setDragging] = useState(false);
@@ -99,7 +134,19 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.title.trim() || !form.price.trim()) return;
+    const title = String(form.title ?? '').trim();
+    const price = String(form.price ?? '').trim();
+    // Say why rather than returning in silence — a plan saved without a price
+    // by the onboarding wizard opens with the field empty, and a dead Save
+    // button reads as the whole editor being broken.
+    if (!title) {
+      notify && notify('Give the plan a title.', 'warn');
+      return;
+    }
+    if (!price) {
+      notify && notify('Enter a monthly price for the plan.', 'warn');
+      return;
+    }
     if (linkInvalid) {
       notify && notify('Enter a valid https:// link, or clear the field to sell through mindGigs.', 'warn');
       return;
@@ -114,7 +161,17 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
       }
       // Stored normalized ("substack.com/x" -> "https://substack.com/x") so the
       // public profile never has to re-derive a scheme at click time.
-      onSave({ ...form, imageUrl, link: safeExternalUrl(form.link) || '' });
+      onSave({
+        ...form,
+        title,
+        price,
+        imageUrl,
+        link: safeExternalUrl(form.link) || '',
+        benefits: normalizeBenefits(form.benefits),
+        // Only re-mirrored when the plan already carries it — adding it to
+        // plans that never had one would spread a field nothing reads.
+        ...(form.priceNum !== undefined ? { priceNum: priceToNumber(price) } : {}),
+      });
     } catch (err) {
       console.error('Failed to upload subscription image:', err);
       notify && notify('Failed to upload image. Please try again.', 'error');
@@ -287,21 +344,41 @@ export function Subscriptions({ user, expertData, notify }) {
   const { currentUser, refreshUserData } = useAuth();
   const { features } = usePlatformConfig();
 
-  // Feature flag check
-  if (features['Subscriptions'] === false) {
-    return (
-      <div style={{ padding: '60px 20px', textAlign: 'center' }}>
-        <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(232,68,68,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-          <AlertTriangle size={24} color="#e84444" />
-        </div>
-        <h3 style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 8 }}>Subscriptions Disabled</h3>
-        <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>The Subscriptions feature has been temporarily disabled by the platform administrator.</p>
-      </div>
-    );
-  }
+  // NB: the feature-flag early return lives at the BOTTOM of this component,
+  // after every hook. Platform config loads asynchronously, so the flag flips
+  // from undefined to false while the section is already mounted — returning
+  // early up here skipped the hooks below on that render and took the whole
+  // tab down with "rendered fewer hooks than expected".
+
+  // Every stored plan gets a local id on the way in, exactly as Sessions,
+  // Books, Products, Highlights and Custom Offerings do.
+  //
+  // This section used to skip that step and match plans by `p.id || p.title`
+  // instead, which broke editing outright for anyone whose plan came from the
+  // onboarding wizard: the wizard writes no id, so the edit built
+  // `{ ...form, id: p.id || form.id }` with BOTH sides undefined, and the Web
+  // SDK rejects an entire updateDoc() payload containing a single undefined —
+  // client-side, before any request. Every edit of such a plan (changing the
+  // price being the common one) died as "Failed to save changes to database."
+  //
+  // The id lives in local state only and is stripped before the write, so
+  // nothing on the public profile (which matches plans by title) is affected.
+  // The fallback id is derived from position rather than random, so a profile
+  // refresh landing while the edit modal is open rebuilds the list with the
+  // SAME ids — with random ones, the open modal's id would match nothing on
+  // save and the edit would vanish without a word.
+  const buildInitial = (list) => (list || []).map((p, i) => ({
+    ...p,
+    id: p.id || `sub-${i}`,
+    title: String(p.title ?? ''),
+    price: String(p.price ?? ''),
+    benefits: normalizeBenefits(p.benefits),
+    active: p.active ?? true,
+    subscribers: p.subscribers ?? 0,
+  }));
 
   // Use local state initialized from expertData or the user document
-  const [plans, setPlans] = useState([]);
+  const [plans, setPlans] = useState(() => buildInitial(user?.subscriptionsList || expertData?.subscriptionsList));
   const [showCreate, setShowCreate] = useState(false);
   const [editPlan, setEditPlan] = useState(null);
 
@@ -311,11 +388,7 @@ export function Subscriptions({ user, expertData, notify }) {
 
   // Initialize plans from the active user profile or fallback to mock
   useEffect(() => {
-    if (user?.subscriptionsList) {
-      setPlans(user.subscriptionsList);
-    } else if (expertData?.subscriptionsList) {
-      setPlans(expertData.subscriptionsList);
-    }
+    setPlans(buildInitial(user?.subscriptionsList || expertData?.subscriptionsList));
   }, [user, expertData]);
 
   // Fetch real subscribers (bookings that contain 'month' or 'subscription' in title)
@@ -359,25 +432,28 @@ export function Subscriptions({ user, expertData, notify }) {
   // save changes to database." one, with the plan only ever existing on screen.
   const saveToFirestore = async (newPlans) => {
     if (!currentUser) return true; // demo mode — nothing to persist
+    // `id` is a local handle for matching and React keys — it is not part of
+    // the stored plan (the public profile and checkout both key off title), so
+    // it comes off here. sanitizeForFirestore is the belt to that braces: any
+    // undefined that ever creeps into a plan would otherwise take the whole
+    // write down rather than just that one field.
+    const subscriptionsList = sanitizeForFirestore(newPlans.map(({ id, ...rest }) => rest));
     try {
-      await updateDoc(doc(db, 'users', currentUser.uid), {
-        subscriptionsList: newPlans
-      });
+      await updateDoc(doc(db, 'users', currentUser.uid), { subscriptionsList });
       // Fire-and-forget: a stale AuthContext is not a failed save, so its
       // outcome must not turn a successful write into an error toast.
       refreshUserData();
       return true;
     } catch (err) {
-      console.error('Failed to save to Firestore:', err);
-      notify && notify('Failed to save changes to database.', 'error');
+      console.error('Failed to save subscriptions to Firestore:', err);
+      notify && notify(firestoreErrorMessage(err), 'error');
       return false;
     }
   };
 
   const handleCreate = async (form) => {
     const previous = plans;
-    // Give it a fake ID if needed, or just append
-    const newPlan = { ...form, id: Date.now().toString(), subscribers: 0 };
+    const newPlan = { ...form, id: Date.now().toString(36), subscribers: 0 };
     const updatedPlans = [...plans, newPlan];
     setPlans(updatedPlans);
     setShowCreate(false);
@@ -391,10 +467,7 @@ export function Subscriptions({ user, expertData, notify }) {
 
   const handleEdit = async (form) => {
     const previous = plans;
-    // If plans don't have IDs, fallback to comparing by title
-    const updatedPlans = plans.map(p =>
-      (p.id ? p.id === editPlan.id : p.title === editPlan.title) ? { ...form, id: p.id || form.id } : p
-    );
+    const updatedPlans = plans.map(p => (p.id === editPlan.id ? { ...form, id: p.id } : p));
     setPlans(updatedPlans);
     setEditPlan(null);
     if (await saveToFirestore(updatedPlans)) {
@@ -406,9 +479,7 @@ export function Subscriptions({ user, expertData, notify }) {
 
   const handleDelete = async () => {
     const previous = plans;
-    const updatedPlans = plans.filter(p =>
-      p.id ? p.id !== editPlan.id : p.title !== editPlan.title
-    );
+    const updatedPlans = plans.filter(p => p.id !== editPlan.id);
     setPlans(updatedPlans);
     setEditPlan(null);
     if (await saveToFirestore(updatedPlans)) {
@@ -428,6 +499,20 @@ export function Subscriptions({ user, expertData, notify }) {
     if (!await saveToFirestore(updated)) setPlans(previous);
   };
 
+  // Feature flag check — deliberately here, below every hook. See the note at
+  // the top of the component.
+  if (features['Subscriptions'] === false) {
+    return (
+      <div style={{ padding: '60px 20px', textAlign: 'center' }}>
+        <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(232,68,68,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+          <AlertTriangle size={24} color="#e84444" />
+        </div>
+        <h3 style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 8 }}>Subscriptions Disabled</h3>
+        <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>The Subscriptions feature has been temporarily disabled by the platform administrator.</p>
+      </div>
+    );
+  }
+
   return (
     <>
       {showCreate && <SubModal sub={null} onSave={handleCreate} onClose={() => setShowCreate(false)} notify={notify} />}
@@ -446,7 +531,7 @@ export function Subscriptions({ user, expertData, notify }) {
       {plans.length > 0 ? (
         <div className="grid-2" style={{ gap: '24px', marginBottom: '40px' }}>
           {plans.map((sub, i) => (
-            <div key={i} className="card" style={{ display: 'flex', flexDirection: 'column' }}>
+            <div key={sub.id} className="card" style={{ display: 'flex', flexDirection: 'column' }}>
               <div style={{ padding: '24px', borderBottom: '1px solid rgba(0,0,0,0.05)', background: 'rgba(0,0,0,0.01)', display: 'flex', gap: 16 }}>
                 <SubImageThumb imageUrl={sub.imageUrl} size={56} />
                 <div style={{ flex: 1, minWidth: 0 }}>

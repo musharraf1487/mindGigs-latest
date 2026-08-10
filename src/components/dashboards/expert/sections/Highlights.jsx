@@ -6,6 +6,7 @@ import { db } from '../../../../config/firebase';
 import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { ReorderArrows } from '../../../common/ReorderArrows';
+import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
 
@@ -212,7 +213,10 @@ function HighlightModal({ highlight, onSave, onClose, onDelete, notify }) {
 export function Highlights({ user, expertData, notify }) {
   const { currentUser, refreshUserData } = useAuth();
 
-  const buildInitial = (list) => (list || []).map((h) => ({ ...h, id: h.id || Math.random().toString(36).slice(2), active: h.active ?? true }));
+  // Position-derived rather than random: a profile refresh landing while the
+  // edit modal is open must rebuild the list with the SAME ids, or the open
+  // modal's id matches nothing on save and the edit vanishes silently.
+  const buildInitial = (list) => (list || []).map((h, i) => ({ ...h, id: h.id || `highlight-${i}`, active: h.active ?? true }));
 
   const [highlights, setHighlights] = useState(() => buildInitial(user?.highlightsList || expertData?.highlightsList));
   const [showCreate, setShowCreate] = useState(false);
@@ -227,14 +231,17 @@ export function Highlights({ user, expertData, notify }) {
   // and is contradicted a moment later by the error toast.
   const saveToFirestore = async (updated) => {
     if (!currentUser) return true;
-    const highlightsList = updated.map(({ id, ...rest }) => rest);
+    // Sanitized because one undefined anywhere in the array makes the SDK
+    // reject the whole write client-side, which surfaces as a save that fails
+    // for no visible reason.
+    const highlightsList = sanitizeForFirestore(updated.map(({ id, ...rest }) => rest));
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { highlightsList });
       refreshUserData(); // fire-and-forget resync; not part of the save result
       return true;
     } catch (err) {
       console.error('Failed to save highlights to Firestore:', err);
-      notify && notify('Failed to save changes to database.', 'error');
+      notify && notify(firestoreErrorMessage(err), 'error');
       return false;
     }
   };

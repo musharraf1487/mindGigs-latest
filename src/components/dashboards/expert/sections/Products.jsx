@@ -10,6 +10,7 @@ import { ReorderArrows } from '../../../common/ReorderArrows';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { formatMoney } from '../../../../utils/currency';
+import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const ICONS = ['package', 'file', 'chart', 'bot', 'palette', 'dollar'];
 const ICON_LABELS = { package: 'Template', file: 'Document', chart: 'Spreadsheet', bot: 'AI Tool', palette: 'Design', dollar: 'Finance' };
@@ -63,7 +64,17 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
   // controlled and no undefined in the payload Firestore receives.
-  const [form, setForm] = useState({ ...EMPTY_PRODUCT, ...(product || {}) });
+  // title/price/deliveryLink are forced to strings: the onboarding wizard
+  // stores `price: null` when the expert leaves the price blank, and the null
+  // threw on `form.price.trim()` below — the submit handler died mid-way, so
+  // Save did nothing and reported nothing, making the product look uneditable.
+  const [form, setForm] = useState({
+    ...EMPTY_PRODUCT,
+    ...(product || {}),
+    title: String(product?.title ?? ''),
+    price: String(product?.price ?? ''),
+    deliveryLink: String(product?.deliveryLink ?? ''),
+  });
   const [productFile, setProductFile] = useState(null);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(product?.imageUrl || null);
@@ -103,8 +114,10 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.title.trim() || !form.price.trim()) return;
-    if (!form.deliveryLink.trim() && !productFile && !form.fileUrl) {
+    const title = String(form.title ?? '').trim();
+    const price = String(form.price ?? '').trim();
+    if (!title || !price) return;
+    if (!String(form.deliveryLink ?? '').trim() && !productFile && !form.fileUrl) {
       notify && notify('Please add a delivery link or upload a file — buyers need one to receive this by email.', 'warn');
       return;
     }
@@ -123,12 +136,12 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
         imageUrl = await getDownloadURL(imageRef);
       }
       // Auto-compute revenue for new products based on price × sales
-      const price = parseFloat(form.price.replace(/[^0-9.]/g, '')) || 0;
-      const rev = (price * (form.sales || 0)).toFixed(0);
+      const priceAmount = parseFloat(price.replace(/[^0-9.]/g, '')) || 0;
+      const rev = (priceAmount * (form.sales || 0)).toFixed(0);
       // Stored bare — the symbol is resolved at render from users.currency, so
       // a later currency switch re-labels it instead of leaving a stale symbol
       // baked into the stored string.
-      onSave({ ...form, fileUrl, imageUrl, revenue: String(rev) });
+      onSave({ ...form, title, price, fileUrl, imageUrl, revenue: String(rev) });
     } catch (err) {
       console.error('Failed to upload product file:', err);
       notify && notify('Failed to upload product file. Please try again.', 'error');
@@ -425,9 +438,12 @@ function StatsModal({ product, onClose }) {
 export function Products({ user, expertData, notify }) {
   const { currentUser, refreshUserData } = useAuth();
 
-  const buildInitial = (list) => (list || []).map(p => ({
+  // The id is position-derived rather than random: a profile refresh landing
+  // while the edit modal is open must rebuild the list with the SAME ids, or
+  // the open modal's id matches nothing on save and the edit vanishes.
+  const buildInitial = (list) => (list || []).map((p, i) => ({
     ...p,
-    id: p.id || Math.random().toString(36).slice(2),
+    id: p.id || `product-${i}`,
     views: p.views ?? Math.floor(Math.random() * 400 + 80),
     sales: p.sales ?? 0,
     revenue: formatMoney((parseFloat((p.price || '0').replace(/[^0-9.]/g, '')) || 0) * (p.sales || 0), user, { decimals: 0 }),
@@ -449,14 +465,17 @@ export function Products({ user, expertData, notify }) {
   // and is contradicted a moment later by the error toast.
   const saveToFirestore = async (updatedProducts) => {
     if (!currentUser) return true;
-    const productsList = updatedProducts.map(({ id, views, revenue, ...rest }) => rest);
+    // Sanitized because one undefined anywhere in the array makes the SDK
+    // reject the whole write client-side, which surfaces as a save that fails
+    // for no visible reason.
+    const productsList = sanitizeForFirestore(updatedProducts.map(({ id, views, revenue, ...rest }) => rest));
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { productsList });
       refreshUserData(); // fire-and-forget resync; not part of the save result
       return true;
     } catch (err) {
       console.error('Failed to save products to Firestore:', err);
-      notify && notify('Failed to save changes to database.', 'error');
+      notify && notify(firestoreErrorMessage(err), 'error');
       return false;
     }
   };

@@ -6,6 +6,7 @@ import { db } from '../../../../config/firebase';
 import { formatOfferPrice } from '../../../../utils/price';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
+import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const EMPTY_OFFER = {
   title: '',
@@ -27,7 +28,16 @@ function OfferModal({ offer, onSave, onClose }) {
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
   // controlled and no undefined in the payload Firestore receives.
-  const [form, setForm] = useState({ ...EMPTY_OFFER, ...(offer || {}) });
+  // title/price are forced to strings: the onboarding wizard stores
+  // `price: null` when the expert leaves the price blank, and the null threw
+  // on `form.price.trim()` below — the submit handler died mid-way, so Save
+  // did nothing and reported nothing, making the offer look uneditable.
+  const [form, setForm] = useState({
+    ...EMPTY_OFFER,
+    ...(offer || {}),
+    title: String(offer?.title ?? ''),
+    price: String(offer?.price ?? ''),
+  });
   const [showCategoryError, setShowCategoryError] = useState(false);
   const isNew = !offer;
 
@@ -45,8 +55,10 @@ function OfferModal({ offer, onSave, onClose }) {
       setShowCategoryError(true);
       return;
     }
-    if (!form.title.trim() || !form.price.trim()) return;
-    onSave(form);
+    const title = String(form.title ?? '').trim();
+    const price = String(form.price ?? '').trim();
+    if (!title || !price) return;
+    onSave({ ...form, title, price });
   };
 
   return (
@@ -287,16 +299,19 @@ export function Offers({ user, notify }) {
       const { id, category, ...rest } = o;
       return rest;
     };
-    const sessionsList = updatedOffers.filter(o => o.category === 'Session').map(strip);
-    const subscriptionsList = updatedOffers.filter(o => o.category === 'Subscription').map(strip);
-    const productsList = updatedOffers.filter(o => o.category === 'Product').map(strip);
+    // Sanitized because one undefined anywhere in these arrays makes the SDK
+    // reject the whole write client-side, which surfaces as a save that fails
+    // for no visible reason.
+    const sessionsList = sanitizeForFirestore(updatedOffers.filter(o => o.category === 'Session').map(strip));
+    const subscriptionsList = sanitizeForFirestore(updatedOffers.filter(o => o.category === 'Subscription').map(strip));
+    const productsList = sanitizeForFirestore(updatedOffers.filter(o => o.category === 'Product').map(strip));
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { sessionsList, subscriptionsList, productsList });
       refreshUserData(); // fire-and-forget resync; not part of the save result
       return true;
     } catch (err) {
       console.error('Failed to save offers to Firestore:', err);
-      notify && notify('Failed to save changes to database.', 'error');
+      notify && notify(firestoreErrorMessage(err), 'error');
       return false;
     }
   };

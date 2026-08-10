@@ -8,6 +8,7 @@ import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { renderFormattedText } from '../../../../utils/richText';
+import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const EMPTY_OFFERING = {
   title: '',
@@ -23,14 +24,24 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
   // controlled and no undefined in the payload Firestore receives.
-  const [form, setForm] = useState({ ...EMPTY_OFFERING, ...(offering || {}) });
+  // title/price are forced to strings: the onboarding wizard stores
+  // `price: null` when the expert leaves the price blank, and a null reaching
+  // .trim() kills the submit handler mid-way — Save then does nothing and says
+  // nothing, which reads as the offering being uneditable.
+  const [form, setForm] = useState({
+    ...EMPTY_OFFERING,
+    ...(offering || {}),
+    title: String(offering?.title ?? ''),
+    price: String(offering?.price ?? ''),
+  });
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.title.trim()) return;
-    onSave(form);
+    const title = String(form.title ?? '').trim();
+    if (!title) return;
+    onSave({ ...form, title, price: String(form.price ?? '').trim() });
   };
 
   return (
@@ -122,7 +133,10 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
 export function CustomOfferings({ user, expertData, notify }) {
   const { currentUser, refreshUserData } = useAuth();
 
-  const buildInitial = (list) => (list || []).map((o) => ({ ...o, id: o.id || Math.random().toString(36).slice(2), active: o.active ?? true }));
+  // Position-derived rather than random: a profile refresh landing while the
+  // edit modal is open must rebuild the list with the SAME ids, or the open
+  // modal's id matches nothing on save and the edit vanishes silently.
+  const buildInitial = (list) => (list || []).map((o, i) => ({ ...o, id: o.id || `offering-${i}`, active: o.active ?? true }));
 
   const [offerings, setOfferings] = useState(() => buildInitial(user?.customOfferingsList || expertData?.customOfferingsList));
   const [showCreate, setShowCreate] = useState(false);
@@ -137,14 +151,17 @@ export function CustomOfferings({ user, expertData, notify }) {
   // and is contradicted a moment later by the error toast.
   const saveToFirestore = async (updated) => {
     if (!currentUser) return true;
-    const customOfferingsList = updated.map(({ id, ...rest }) => rest);
+    // Sanitized because one undefined anywhere in the array makes the SDK
+    // reject the whole write client-side, which surfaces as a save that fails
+    // for no visible reason.
+    const customOfferingsList = sanitizeForFirestore(updated.map(({ id, ...rest }) => rest));
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { customOfferingsList });
       refreshUserData(); // fire-and-forget resync; not part of the save result
       return true;
     } catch (err) {
       console.error('Failed to save custom offerings to Firestore:', err);
-      notify && notify('Failed to save changes to database.', 'error');
+      notify && notify(firestoreErrorMessage(err), 'error');
       return false;
     }
   };

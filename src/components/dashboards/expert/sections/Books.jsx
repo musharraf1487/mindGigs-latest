@@ -10,6 +10,7 @@ import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { getBookPurchaseFlags } from '../../../../utils/book';
+import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
 
@@ -83,7 +84,22 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
     // Layered over EMPTY_BOOK so a partially-populated record still opens with
     // every input controlled and no undefined in the payload Firestore
     // receives — an undefined field rejects the entire write.
-    return { ...EMPTY_BOOK, ...book, buyNowEnabled: buyNow, amazonEnabled: amazon, customEnabled: custom };
+    // The text fields are additionally forced to strings: a record carrying a
+    // null in any of them (older builds wrote nulls for "unset") would kill the
+    // submit handler on .trim(), so Save silently did nothing at all.
+    return {
+      ...EMPTY_BOOK,
+      ...book,
+      title: String(book.title ?? ''),
+      price: String(book.price ?? ''),
+      deliveryLink: String(book.deliveryLink ?? ''),
+      link: String(book.link ?? ''),
+      customLabel: String(book.customLabel ?? ''),
+      customLink: String(book.customLink ?? ''),
+      buyNowEnabled: buyNow,
+      amazonEnabled: amazon,
+      customEnabled: custom,
+    };
   });
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState(book?.coverUrl || null);
@@ -143,20 +159,22 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.title.trim() || !form.price.trim()) return;
+    const title = String(form.title ?? '').trim();
+    const price = String(form.price ?? '').trim();
+    if (!title || !price) return;
     if (!form.buyNowEnabled && !form.amazonEnabled && !form.customEnabled) {
       notify && notify('Enable at least one purchase option — Buy Now, Buy on Amazon or your own button.', 'warn');
       return;
     }
-    if (form.buyNowEnabled && !form.deliveryLink.trim()) {
+    if (form.buyNowEnabled && !String(form.deliveryLink ?? '').trim()) {
       notify && notify('Please add a delivery link — it\'s what gets emailed to buyers after purchase.', 'warn');
       return;
     }
-    if (form.amazonEnabled && !form.link.trim()) {
+    if (form.amazonEnabled && !String(form.link ?? '').trim()) {
       notify && notify('Please add a retailer link for Buy on Amazon.', 'warn');
       return;
     }
-    if (form.customEnabled && (!form.customLabel.trim() || !form.customLink.trim())) {
+    if (form.customEnabled && (!String(form.customLabel ?? '').trim() || !String(form.customLink ?? '').trim())) {
       notify && notify('Please add both a button label and a link for your custom button.', 'warn');
       return;
     }
@@ -174,7 +192,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
         await uploadBytes(backStorageRef, backCoverFile);
         backCoverUrl = await getDownloadURL(backStorageRef);
       }
-      onSave({ ...form, coverUrl, backCoverUrl });
+      onSave({ ...form, title, price, coverUrl, backCoverUrl });
     } catch (err) {
       console.error('Failed to upload cover image:', err);
       notify && notify('Failed to upload cover image. Please try again.', 'error');
@@ -435,7 +453,10 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
 export function Books({ user, expertData, notify }) {
   const { currentUser, refreshUserData } = useAuth();
 
-  const buildInitial = (list) => (list || []).map((b) => ({ ...b, id: b.id || Math.random().toString(36).slice(2), active: b.active ?? true }));
+  // Position-derived rather than random: a profile refresh landing while the
+  // edit modal is open must rebuild the list with the SAME ids, or the open
+  // modal's id matches nothing on save and the edit vanishes silently.
+  const buildInitial = (list) => (list || []).map((b, i) => ({ ...b, id: b.id || `book-${i}`, active: b.active ?? true }));
 
   const [books, setBooks] = useState(() => buildInitial(user?.booksList || expertData?.booksList));
   const [showCreate, setShowCreate] = useState(false);
@@ -450,14 +471,17 @@ export function Books({ user, expertData, notify }) {
   // contradicted a moment later by the error toast.
   const saveToFirestore = async (updated) => {
     if (!currentUser) return true;
-    const booksList = updated.map(({ id, ...rest }) => rest);
+    // Sanitized because one undefined anywhere in the array makes the SDK
+    // reject the whole write client-side, which surfaces as a save that fails
+    // for no visible reason.
+    const booksList = sanitizeForFirestore(updated.map(({ id, ...rest }) => rest));
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { booksList });
       refreshUserData(); // fire-and-forget resync; not part of the save result
       return true;
     } catch (err) {
       console.error('Failed to save books to Firestore:', err);
-      notify && notify('Failed to save changes to database.', 'error');
+      notify && notify(firestoreErrorMessage(err), 'error');
       return false;
     }
   };

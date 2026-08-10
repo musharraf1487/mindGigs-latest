@@ -8,6 +8,7 @@ import { PriceInput } from '../../../common/PriceInput';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { formatOfferPrice } from '../../../../utils/price';
 import { renderFormattedText } from '../../../../utils/richText';
+import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const EMPTY_SESSION = {
   title: '',
@@ -23,14 +24,25 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
   // Merged over the empty shape so records written by the onboarding wizard
   // (which sets only a subset of fields) still open with every input
   // controlled and no undefined in the payload Firestore receives.
-  const [form, setForm] = useState({ ...EMPTY_SESSION, ...(session || {}) });
+  // title/price are forced to strings: the wizard stores `price: null` when the
+  // expert leaves the price blank, and the null threw on `form.price.trim()`
+  // below — the submit handler died mid-way, so Save did nothing and said
+  // nothing either.
+  const [form, setForm] = useState({
+    ...EMPTY_SESSION,
+    ...(session || {}),
+    title: String(session?.title ?? ''),
+    price: String(session?.price ?? ''),
+  });
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.title.trim() || !form.price.trim()) return;
-    onSave(form);
+    const title = String(form.title ?? '').trim();
+    const price = String(form.price ?? '').trim();
+    if (!title || !price) return;
+    onSave({ ...form, title, price });
   };
 
   return (
@@ -113,7 +125,10 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
 export function Sessions({ user, expertData, notify }) {
   const { currentUser, refreshUserData } = useAuth();
 
-  const buildInitial = (list) => (list || []).map((s) => ({ ...s, id: s.id || Math.random().toString(36).slice(2), active: s.active ?? true }));
+  // Position-derived rather than random: a profile refresh landing while the
+  // edit modal is open must rebuild the list with the SAME ids, or the open
+  // modal's id matches nothing on save and the edit vanishes silently.
+  const buildInitial = (list) => (list || []).map((s, i) => ({ ...s, id: s.id || `session-${i}`, active: s.active ?? true }));
 
   const [sessions, setSessions] = useState(() => buildInitial(user?.sessionsList || expertData?.sessionsList));
   const [showCreate, setShowCreate] = useState(false);
@@ -128,14 +143,17 @@ export function Sessions({ user, expertData, notify }) {
   // and is contradicted a moment later by the error toast.
   const saveToFirestore = async (updated) => {
     if (!currentUser) return true;
-    const sessionsList = updated.map(({ id, ...rest }) => rest);
+    // Sanitized because one undefined anywhere in the array makes the SDK
+    // reject the whole write client-side, which surfaces as a save that fails
+    // for no visible reason.
+    const sessionsList = sanitizeForFirestore(updated.map(({ id, ...rest }) => rest));
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), { sessionsList });
       refreshUserData(); // fire-and-forget resync; not part of the save result
       return true;
     } catch (err) {
       console.error('Failed to save sessions to Firestore:', err);
-      notify && notify('Failed to save changes to database.', 'error');
+      notify && notify(firestoreErrorMessage(err), 'error');
       return false;
     }
   };
