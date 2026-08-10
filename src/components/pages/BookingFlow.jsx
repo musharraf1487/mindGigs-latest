@@ -20,6 +20,9 @@ import { db } from '../../config/firebase';
 import { formatOfferPrice } from '../../utils/price';
 import { formatCents } from '../../utils/currency';
 import { formatTime12hr } from '../../utils/bookingConfig';
+import {
+  getUserTimezone, convertTimezone, getTimezoneLabel, sameZone,
+} from '../../utils/timezone';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
@@ -139,6 +142,12 @@ export function BookingFlow({ nav, notify, expert, session }) {
   // Stored on the booking so a later move on their side can't shift sessions
   // already on the books.
   const [expertTimezone, setExpertTimezone] = useState(null);
+  // Whoever is looking. Read once — a booking session is short and a device
+  // does not change zone mid-flow.
+  const clientTimezone = useMemo(() => getUserTimezone(), []);
+  // Whether any conversion is actually visible. Two names for the same offset
+  // (Asia/Karachi vs Asia/Tashkent) shouldn't produce "also 10:00 AM PKT" noise.
+  const showsTwoZones = !!expertTimezone && !sameZone(clientTimezone, expertTimezone);
   const [slotDuration, setSlotDuration] = useState(null);
   const [currentMonth, setCurrentMonth] = useState(() => {
     // Open on the month of the slot being resumed — availability is fetched per
@@ -220,7 +229,9 @@ export function BookingFlow({ nav, notify, expert, session }) {
       .then((data) => {
         if (cancelled) return;
         setSlots(data.slots || {});
-        if (data.timezone) setExpertTimezone(data.timezone);
+        // expertTimezone is the current field; `timezone` is the original name,
+        // still sent, and still what an older deployed function returns.
+        if (data.expertTimezone || data.timezone) setExpertTimezone(data.expertTimezone || data.timezone);
         if (data.sessionDuration) setSlotDuration(data.sessionDuration);
         // Changing month invalidates whatever was picked in the old one.
         setSelectedDate(null);
@@ -261,17 +272,27 @@ export function BookingFlow({ nav, notify, expert, session }) {
       return;
     }
 
+    // The parked intent holds EXPERT-zone strings (that is what was booked), so
+    // re-derive the client-local day to open on the calendar — otherwise the
+    // grid highlights nothing for anyone whose slot falls on another date.
+    const local = expertTimezone
+      ? convertTimezone(resumeIntent.date, resumeIntent.time, expertTimezone, clientTimezone)
+      : null;
+    const localDate = local?.date || resumeIntent.date;
+    const localTime = local?.time || resumeIntent.time;
+
     const stillFree = (slots[resumeIntent.date] || []).includes(resumeIntent.time);
     if (!stillFree) {
-      setSelectedDate(resumeIntent.date);
+      setSelectedLocalDate(localDate);
       notify('That time was taken while you were signing up — please pick another.', 'warn');
       return;
     }
+    setSelectedLocalDate(localDate);
     setSelectedDate(resumeIntent.date);
     setSelectedTime(resumeIntent.time);
     setStep(1);
-    notify(`Welcome back — ${formatDateLong(resumeIntent.date)} at ${formatTime12hr(resumeIntent.time)} is still yours.`);
-  }, [resumeIntent, resumeHandled, loadingSlots, slots, currentUser]);
+    notify(`Welcome back — ${formatDateLong(localDate)} at ${formatTime12hr(localTime)} ${getTimezoneLabel(clientTimezone)} is still yours.`);
+  }, [resumeIntent, resumeHandled, loadingSlots, slots, currentUser, expertTimezone, clientTimezone]);
 
   // ── Calendar geometry ──
   const calendar = useMemo(() => {
@@ -299,7 +320,61 @@ export function BookingFlow({ nav, notify, expert, session }) {
     setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
   };
 
-  const timesForSelected = selectedDate ? (slots[selectedDate] || []) : [];
+  /**
+   * The expert's slot map, regrouped by the CLIENT's calendar date.
+   *
+   * Converting only the clock face isn't enough: 09:00 in Karachi is the
+   * previous evening in Los Angeles, so a slot genuinely belongs to a different
+   * day for the person booking it. Leaving it under the expert's date would
+   * show a US client "Aug 15" times that are really their Aug 14 night — the
+   * exact class of confusion this whole change is about.
+   *
+   * Each entry keeps the expert-zone strings alongside the local ones. Those
+   * are what get booked and stored; the local values are for display only.
+   */
+  const localSlots = useMemo(() => {
+    const out = {};
+    const push = (date, entry) => { (out[date] ||= []).push(entry); };
+
+    for (const [expertDate, times] of Object.entries(slots || {})) {
+      for (const expertTime of times) {
+        if (!expertTimezone) {
+          // No zone from the server (older deployment, or an expert with no
+          // booking config) — show the times exactly as sent rather than
+          // guessing a conversion.
+          push(expertDate, { expertDate, expertTime, localDate: expertDate, localTime: expertTime });
+          continue;
+        }
+        const c = convertTimezone(expertDate, expertTime, expertTimezone, clientTimezone);
+        if (!c) continue;
+        push(c.date, { expertDate, expertTime, localDate: c.date, localTime: c.time });
+      }
+    }
+
+    // A day can gather slots from two of the expert's dates, so sort by the
+    // local clock rather than trusting insertion order.
+    for (const list of Object.values(out)) list.sort((a, b) => a.localTime.localeCompare(b.localTime));
+    return out;
+  }, [slots, expertTimezone, clientTimezone]);
+
+  // The local day the client has open. selectedDate/selectedTime stay in the
+  // EXPERT's zone throughout — they are what the hold, the booking doc and the
+  // calendar invite are built from, and nothing downstream had to change.
+  const [selectedLocalDate, setSelectedLocalDate] = useState(null);
+  const timesForSelected = selectedLocalDate ? (localSlots[selectedLocalDate] || []) : [];
+
+  /**
+   * The chosen slot as the CLIENT reads it. Every message and the confirmation
+   * summary go through this, so the client is never quoted the expert's clock
+   * face — that mismatch is what sent a London client to a 10:00 AM session
+   * that was really 06:00 for them.
+   */
+  const localSelection = useMemo(() => {
+    if (!selectedDate || !selectedTime) return null;
+    if (!expertTimezone) return { date: selectedDate, time: selectedTime };
+    const c = convertTimezone(selectedDate, selectedTime, expertTimezone, clientTimezone);
+    return c ? { date: c.date, time: c.time } : { date: selectedDate, time: selectedTime };
+  }, [selectedDate, selectedTime, expertTimezone, clientTimezone]);
   const durationMinutes = parseDurationMinutes(
     slotDuration ?? session?.duration,
     60
@@ -378,7 +453,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
         date: selectedDate,
         time: selectedTime,
       });
-      notify(`Create your account to lock in ${formatDateLong(selectedDate)} at ${formatTime12hr(selectedTime)}.`, 'warn');
+      notify(`Create your account to lock in ${formatDateLong(localSelection?.date || selectedDate)} at ${formatTime12hr(localSelection?.time || selectedTime)} ${getTimezoneLabel(clientTimezone)}.`, 'warn');
       nav('signup', { role: 'client', expertId });
       return;
     }
@@ -425,6 +500,9 @@ export function BookingFlow({ nav, notify, expert, session }) {
         date: selectedDate,
         time: selectedTime,
         timezone: expertTimezone,
+        // Display-only, never used to interpret date/time above — see the
+        // schema note in bookingService.js.
+        clientTimezone,
         sessionTitle,
         sessionDuration: durationMinutes,
         price: priceCents,
@@ -508,7 +586,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
           </h2>
           <p style={{ fontSize: '.9rem', color: 'var(--sl)', lineHeight: 1.7, marginBottom: 24 }}>
             Your <strong>{sessionTitle}</strong> with <strong>{expertName}</strong> is confirmed for{' '}
-            <strong>{formatDateLong(selectedDate)} at {formatTime12hr(selectedTime)}</strong>.
+            <strong>{formatDateLong(localSelection?.date || selectedDate)} at {formatTime12hr(localSelection?.time || selectedTime)} {getTimezoneLabel(clientTimezone)}</strong>.
             A Google Calendar invite with your Google Meet link is on its way to your email.
           </p>
           <div style={{ marginBottom: 24 }}>
@@ -558,7 +636,15 @@ export function BookingFlow({ nav, notify, expert, session }) {
             </div>
             {expertTimezone && (
               <div style={{ fontSize: '.74rem', color: 'var(--mu)', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Globe size={12} /> Times shown in {expertTimezone.replace(/_/g, ' ')} ({expertName}'s timezone)
+                <Globe size={12} />
+                {showsTwoZones ? (
+                  <span>
+                    Times shown in <strong>your</strong> timezone, {clientTimezone.replace(/_/g, ' ')} ({getTimezoneLabel(clientTimezone)})
+                    {' · '}{expertName} is in {expertTimezone.replace(/_/g, ' ')}
+                  </span>
+                ) : (
+                  <span>Times shown in {clientTimezone.replace(/_/g, ' ')} ({getTimezoneLabel(clientTimezone)})</span>
+                )}
               </div>
             )}
 
@@ -620,15 +706,15 @@ export function BookingFlow({ nav, notify, expert, session }) {
                   ))}
                   {Array.from({ length: calendar.daysInMonth }, (_, i) => i + 1).map((day) => {
                     const iso = toIsoDate(calendar.year, calendar.month, day);
-                    const hasSlots = (slots[iso] || []).length > 0;
-                    const isSelected = selectedDate === iso;
+                    const hasSlots = (localSlots[iso] || []).length > 0;
+                    const isSelected = selectedLocalDate === iso;
                     return (
                       <button
                         key={day}
                         type="button"
                         className={`cal-day ${hasSlots ? 'available' : 'cal-past'} ${isSelected ? 'selected' : ''}`}
                         disabled={!hasSlots}
-                        onClick={() => { setSelectedDate(iso); setSelectedTime(null); }}
+                        onClick={() => { setSelectedLocalDate(iso); setSelectedDate(null); setSelectedTime(null); }}
                         style={{ position: 'relative' }}
                       >
                         {day}
@@ -643,26 +729,32 @@ export function BookingFlow({ nav, notify, expert, session }) {
                   })}
                 </div>
 
-                {Object.keys(slots).length === 0 && (
+                {Object.keys(localSlots).length === 0 && (
                   <div style={{ padding: '24px 20px', textAlign: 'center', fontSize: '.85rem', color: 'var(--mu)', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
                     No open slots this month. Try the next month.
                   </div>
                 )}
 
-                {selectedDate && (
+                {selectedLocalDate && (
                   <>
                     <div style={{ fontFamily: 'var(--fu)', fontSize: '.82rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 12 }}>
-                      Available times · {formatDateLong(selectedDate)}
+                      Available times · {formatDateLong(selectedLocalDate)}
+                      {showsTwoZones && (
+                        <span style={{ fontWeight: 500, color: 'var(--mu)' }}> · your time ({getTimezoneLabel(clientTimezone)})</span>
+                      )}
                     </div>
                     <div className="time-slots">
                       {timesForSelected.map((t) => (
                         <button
-                          key={t}
+                          key={`${t.expertDate}T${t.expertTime}`}
                           type="button"
-                          className={`time-slot ${selectedTime === t ? 'selected' : ''}`}
-                          onClick={() => setSelectedTime(t)}
+                          className={`time-slot ${selectedDate === t.expertDate && selectedTime === t.expertTime ? 'selected' : ''}`}
+                          onClick={() => { setSelectedDate(t.expertDate); setSelectedTime(t.expertTime); }}
+                          /* The expert's own clock, so a client who wants to
+                             sanity-check against the label above can. */
+                          title={showsTwoZones ? `${formatTime12hr(t.expertTime)} ${getTimezoneLabel(expertTimezone)} for ${expertName}` : undefined}
                         >
-                          {formatTime12hr(t)}
+                          {formatTime12hr(t.localTime)}
                         </button>
                       ))}
                     </div>
@@ -822,8 +914,13 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 ['Expert', expertName, <User key="u" size={13} color="var(--teal)" />],
                 ['Session', sessionTitle, null],
                 ['Duration', durationLabel, <Clock key="c" size={13} color="var(--teal)" />],
-                ['Date', formatDateLong(selectedDate), <Calendar key="d" size={13} color="var(--teal)" />],
-                ['Time', `${formatTime12hr(selectedTime)}${expertTimezone ? ` (${expertTimezone.replace(/_/g, ' ')})` : ''}`, null],
+                ['Date', formatDateLong(localSelection?.date || selectedDate), <Calendar key="d" size={13} color="var(--teal)" />],
+                // The client's own clock leads, with the expert's named after
+                // it when they differ — both parties need to recognise the time
+                // they were told, and this row is what the buyer screenshots.
+                ['Time', `${formatTime12hr(localSelection?.time || selectedTime)} ${getTimezoneLabel(clientTimezone)}${
+                  showsTwoZones ? ` · ${formatTime12hr(selectedTime)} ${getTimezoneLabel(expertTimezone)} for ${expertName}` : ''
+                }`, null],
               ].map(([label, value, icon]) => (
                 <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                   <span style={{ fontSize: '.82rem', color: 'var(--mu)', display: 'flex', alignItems: 'center', gap: 5 }}>

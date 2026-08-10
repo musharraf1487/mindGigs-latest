@@ -3,6 +3,7 @@ import { ProfIcon } from '../../../common/ProfIcon';
 import { useAuth } from '../../../../context/AuthContext';
 import { getExpertBookings, cancelBooking } from '../../../../services/bookingService';
 import { isSessionJoinable } from '../../../../services/availabilityService';
+import { describeBookingTime, getUserTimezone } from '../../../../utils/timezone';
 
 export function Bookings({ user, expertData, notify }) {
   const { currentUser } = useAuth();
@@ -78,9 +79,24 @@ export function Bookings({ user, expertData, notify }) {
 
   // Helpers for both real & mock booking shapes
   const getClientName = (b) => b.clientName || b.client || 'Client';
-  const getDate = (b) => {
-    if (b.date && b.time) return `${b.date}, ${b.time}`;
-    return b.date || '—';
+
+  // The expert's own working clock. Normally that IS their browser zone, so
+  // the stored strings display unchanged and only pick up a zone label. When
+  // it isn't — an expert travelling, or one who set a booking timezone other
+  // than where they physically are — describeBookingTime converts to where
+  // they are now and the row names both, so they don't show up an hour out.
+  const viewerZone = getUserTimezone();
+  const getWhen = (b) => {
+    const d = describeBookingTime(b, viewerZone);
+    if (!d.converted) {
+      // Legacy row: freeform date, no stored zone. Nothing to convert from, so
+      // show what was written rather than inventing an instant.
+      return { text: b.date && b.time ? `${b.date}, ${b.time}` : (b.date || '—'), note: null };
+    }
+    return {
+      text: `${d.date}, ${d.time} ${d.label}`,
+      note: d.matchesSource ? null : `${b.time} ${d.sourceLabel} in ${String(d.sourceZone).replace(/_/g, ' ')}`,
+    };
   };
   const getType = (b) => b.sessionTitle || b.type || '1:1 Session';
   // Spelled out rather than echoing the raw field: "unpaid" next to a booking
@@ -116,7 +132,7 @@ export function Bookings({ user, expertData, notify }) {
               {getClientName(cancelTarget)}
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: 24 }}>
-              {getDate(cancelTarget)} · {getType(cancelTarget)}
+              {getWhen(cancelTarget).text} · {getType(cancelTarget)}
             </div>
             <p style={{ fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 24, padding: '10px 14px', background: 'rgba(232,68,68,0.05)', borderRadius: 8, border: '1px solid rgba(232,68,68,0.12)' }}>
               This action cannot be undone. The client will need to re-book.
@@ -185,7 +201,14 @@ export function Bookings({ user, expertData, notify }) {
                       {booking.clientPhone && <div>{booking.clientPhone}</div>}
                       {!booking.clientEmail && !booking.clientPhone && '—'}
                     </td>
-                    <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>{getDate(booking)}</td>
+                    <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
+                      {getWhen(booking).text}
+                      {getWhen(booking).note && (
+                        <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 2 }}>
+                          {getWhen(booking).note}
+                        </div>
+                      )}
+                    </td>
                     <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>{getType(booking)}</td>
                     <td style={{ padding: '16px 20px' }}>
                       <span className={`tag tag-${booking.status === 'confirmed' ? 'gr' : booking.status === 'completed' ? 'tl' : booking.status === 'cancelled' ? 'rd' : 'yl'}`} style={{ fontSize: '0.7rem' }}>

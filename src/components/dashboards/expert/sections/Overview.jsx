@@ -3,6 +3,9 @@ import { useAuth } from '../../../../context/AuthContext';
 import { formatMoney } from '../../../../utils/currency';
 import { getExpertBookings } from '../../../../services/bookingService';
 import { getSellerCommissions } from '../../../../services/affiliateService';
+import { getExpertPurchases } from '../../../../services/purchaseService';
+import { getExpertSubscriptions } from '../../../../services/subscriptionService';
+import { formatCents } from '../../../../utils/currency';
 import { ProfIcon } from '../../../common/ProfIcon';
 import { VerificationPanel } from '../VerificationPanel';
 import { VerifiedBadge } from '../../../common/VerifiedBadge';
@@ -10,6 +13,14 @@ import { VerifiedBadge } from '../../../common/VerifiedBadge';
 export function Overview({ user, notify, nav, setActive }) {
   const { currentUser } = useAuth();
   const [bookings, setBookings] = useState([]);
+  // Product, book and custom-offering sales plus subscription sign-ups. These
+  // never appeared anywhere on the selling side — getExpertPurchases existed
+  // but nothing called it — so an expert who sold a book had no record of it
+  // outside the buyer's own dashboard. Free ($0) sales are included: they are
+  // still someone taking the expert's work, and they are the ONLY kind that
+  // shows up nowhere else, since a £0 sale produces no commission row and
+  // moves no earnings total.
+  const [sales, setSales] = useState([]);
   const [stats, setStats] = useState({ monthlyRevenue: 0, upcoming: 0 });
   const [loading, setLoading] = useState(true);
 
@@ -18,8 +29,35 @@ export function Overview({ user, notify, nav, setActive }) {
     Promise.all([
       getExpertBookings(currentUser.uid),
       getSellerCommissions(currentUser.uid),
+      getExpertPurchases(currentUser.uid),
+      getExpertSubscriptions(currentUser.uid),
     ])
-      .then(([data, commissions]) => {
+      .then(([data, commissions, purchases, subscriptions]) => {
+        setSales(
+          [
+            ...purchases.map((p) => ({
+              id: p.id,
+              title: p.itemTitle || 'Digital item',
+              buyer: p.buyerEmail || 'Buyer',
+              price: p.price,
+              currency: p.currency,
+              createdAt: p.createdAt,
+              kind: 'one-off',
+            })),
+            ...subscriptions.map((s) => ({
+              id: s.id,
+              title: s.itemTitle || 'Subscription',
+              buyer: s.buyerEmail || 'Subscriber',
+              price: s.price,
+              currency: s.currency,
+              createdAt: s.createdAt,
+              kind: s.status === 'cancelled' ? 'cancelled' : 'subscription',
+            })),
+          ]
+            // ISO timestamps, so a string compare is a date compare.
+            .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+        );
+
         const now = new Date();
         const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
@@ -110,9 +148,50 @@ export function Overview({ user, notify, nav, setActive }) {
           </div>
         </div>
 
+        {/* Sales of everything that isn't a booking: products, books, custom
+            offerings and subscriptions. Nothing on the selling side showed
+            these before, so a book going out — free ones especially — left no
+            trace anywhere the expert could see. */}
+        <div className="card">
+          <div style={{ padding: '20px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)' }}>Recent Sales</h3>
+            <button className="btn btn-gh btn-sm" onClick={() => setActive?.('earnings')}>View All</button>
+          </div>
+          <div style={{ padding: 20 }}>
+            {sales.length > 0 ? sales.slice(0, 4).map((s, i, shown) => (
+              <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: i < shown.length - 1 ? '1px solid rgba(0,0,0,0.03)' : 'none' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--gd)', overflowWrap: 'anywhere' }}>{s.title}</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--mu)', overflowWrap: 'anywhere' }}>
+                    {s.buyer}{s.createdAt ? ` · ${new Date(s.createdAt).toLocaleDateString()}` : ''}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--gd)' }}>
+                    {/* A free download still gets a row — it is the only kind
+                        of sale that appears in no earnings figure anywhere. */}
+                    {s.price ? formatCents(s.price, s.currency) : 'Free'}
+                  </div>
+                  {s.kind !== 'one-off' && (
+                    <span className={`tag ${s.kind === 'cancelled' ? 'tag-rd' : 'tag-gr'}`} style={{ fontSize: '0.62rem' }}>
+                      {s.kind === 'cancelled' ? 'cancelled' : 'subscription'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )) : (
+              <div style={{ textAlign: 'center', padding: '30px 0', color: 'var(--mu)', fontSize: '0.85rem' }}>No product or book sales yet</div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Full width now that Recent Sales has taken the other half of the row
+          above — in a grid-2 on its own it would sit as a stranded half-card. */}
+      <div style={{ marginTop: 30 }}>
         <div className="card" style={{ padding: 24 }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 20 }}>Quick Actions</h3>
-          <div className="grid-2" style={{ gap: 12 }}>
+          <div className="grid-4" style={{ gap: 12 }}>
             <button className="btn btn-gr" style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }} onClick={() => setActive?.('offers')}>
               <ProfIcon icon="package" size={24} color="#fff" style={{ background: 'transparent', border: 'none' }} />
               <span style={{ fontSize: '0.8rem' }}>New Offer</span>

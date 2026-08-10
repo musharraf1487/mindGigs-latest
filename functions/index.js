@@ -627,18 +627,44 @@ function formatBookingWhen(booking) {
   const fallback = { date: booking.date || '', time: booking.time || '' };
   if (!isIsoDate(booking.date)) return fallback;
 
-  const timeZone = safeZone(booking.timezone || 'UTC');
+  const timeZone = safeZone(booking.expertTimezone || booking.timezone || 'UTC');
   const instant = zonedWallClockToUtc(booking.date, booking.time, timeZone);
   if (!instant) return fallback;
+
+  const renderTime = (zone) => new Intl.DateTimeFormat('en-US', {
+    timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short',
+  }).format(instant);
 
   try {
     const date = new Intl.DateTimeFormat('en-US', {
       timeZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
     }).format(instant);
-    const time = new Intl.DateTimeFormat('en-US', {
-      timeZone, hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short',
-    }).format(instant);
-    return { date, time };
+
+    // Both sides of the call, when they aren't in the same zone. One line
+    // saying "10:00 AM GMT+5 / 6:00 AM GMT+1" is the difference between a
+    // client showing up and a client missing the session — this email is the
+    // artefact they'll actually go back and read.
+    // Guarded before safeZone so a booking with no client zone (every one made
+    // before this field existed) doesn't log an "unusable timezone" warning on
+    // every email we send.
+    const clientZone = booking.clientTimezone ? safeZone(booking.clientTimezone) : null;
+    const showBoth = !!clientZone &&
+      clientZone !== timeZone &&
+      renderTime(clientZone) !== renderTime(timeZone);
+
+    const time = showBoth
+      ? `${renderTime(timeZone)} / ${renderTime(clientZone)}`
+      : renderTime(timeZone);
+
+    // The date can differ too — an evening slot in Karachi is the previous day
+    // in Los Angeles — so name the client's date when it does.
+    const clientDate = showBoth
+      ? new Intl.DateTimeFormat('en-US', {
+        timeZone: clientZone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+      }).format(instant)
+      : date;
+
+    return { date: clientDate === date ? date : `${date} / ${clientDate}`, time };
   } catch {
     return fallback;
   }
@@ -2306,7 +2332,7 @@ exports.getAvailableSlots = onRequest(
       const config = expert.bookingConfig;
       // An expert who hasn't set booking hours yet has no bookable slots —
       // an empty map, not an error, so the calendar renders its empty state.
-      if (!config) return res.status(200).json({ slots: {}, timezone: null });
+      if (!config) return res.status(200).json({ slots: {}, timezone: null, expertTimezone: null });
 
       const timeZone = safeZone(config.timezone || 'UTC');
       const availableDays = config.availableDays || {};
@@ -2445,7 +2471,22 @@ exports.getAvailableSlots = onRequest(
       // sessionDuration is returned so the booking flow labels and stores the
       // real slot length from bookingConfig, rather than the offer's freeform
       // "60 min" text which the expert may never have kept in sync with it.
-      return res.status(200).json({ slots, timezone: timeZone, sessionDuration });
+      //
+      // The times in `slots` are the EXPERT's wall clock, and `expertTimezone`
+      // is what they are expressed in — together they pin an exact instant, and
+      // the browser converts to the viewer's zone for display. Deliberately not
+      // converted here: the client's zone is not knowable server-side, and the
+      // browser's Intl carries the full IANA database including DST rules for
+      // dates the function's own copy may predate.
+      //
+      // `timezone` is the original field name and is kept because older
+      // deployed frontends still read it; both carry the same value.
+      return res.status(200).json({
+        slots,
+        timezone: timeZone,
+        expertTimezone: timeZone,
+        sessionDuration,
+      });
     } catch (err) {
       console.error('[getAvailableSlots] error:', err);
       return res.status(500).json({ error: err.message });

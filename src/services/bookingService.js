@@ -13,10 +13,19 @@
  *   clientName    : string
  *   date          : string  ("2026-08-20" — ISO calendar date)
  *   time          : string  ("14:30" — 24h, wall-clock in the EXPERT's timezone)
- *   timezone      : string  (IANA, e.g. "Asia/Karachi" — the zone `time` is in.
- *                   Stored per-booking rather than read back off the expert:
- *                   an expert who later moves timezone must not silently shift
- *                   every session already on the books.)
+ *   timezone      : string  (IANA, e.g. "Asia/Karachi" — the zone `date`/`time`
+ *                   are in, i.e. the EXPERT's. Stored per-booking rather than
+ *                   read back off the expert: an expert who later moves
+ *                   timezone must not silently shift every session already on
+ *                   the books.)
+ *   expertTimezone: string  (same value as `timezone`, under the clearer name
+ *                   now that clientTimezone sits beside it. Both are written;
+ *                   `timezone` stays because existing bookings, the calendar
+ *                   invite and both emails already read it.)
+ *   clientTimezone: string | null  (the buyer's own zone, captured from their
+ *                   browser at booking time. `date`/`time` are NEVER stored in
+ *                   it — it exists so a booking can be displayed to whoever is
+ *                   looking, and so the confirmation email can name both.)
  *   sessionTitle  : string
  *   sessionDuration : number  (minutes)
  *   price         : number  (in cents, e.g. 25000 = $250)
@@ -79,7 +88,8 @@ export async function createBooking({
   clientName,
   date,            // "2026-08-20"
   time,            // "14:30" (expert's timezone)
-  timezone,        // IANA zone the above is expressed in
+  timezone,        // IANA zone the above is expressed in (the EXPERT's)
+  clientTimezone,  // the buyer's own zone, for two-sided display
   sessionTitle,
   sessionDuration, // minutes
   price,           // number in cents
@@ -99,7 +109,16 @@ export async function createBooking({
     clientName,
     date,
     time,
+    // `timezone` is the original field name and every existing booking, the
+    // calendar invite and both emails read it — kept as-is. `expertTimezone`
+    // is the same value under the clearer name now that a second zone sits
+    // beside it; new readers should prefer it.
     timezone: timezone || null,
+    expertTimezone: timezone || null,
+    // Captured at booking time from the buyer's browser rather than derived
+    // later: it is what they were looking at when they agreed to the slot, and
+    // it is what the confirmation email quotes back to them.
+    clientTimezone: clientTimezone || null,
     sessionTitle,
     sessionDuration: Number(sessionDuration) || 60,
     price,

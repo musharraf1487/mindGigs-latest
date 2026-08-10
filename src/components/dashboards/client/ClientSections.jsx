@@ -16,6 +16,7 @@ import { getClientPurchases } from '../../../services/purchaseService';
 import { getClientSubscriptions } from '../../../services/subscriptionService';
 import { isSessionJoinable } from '../../../services/availabilityService';
 import { initiatePayment } from '../../../services/stripeService';
+import { describeBookingTime, getUserTimezone } from '../../../utils/timezone';
 import { submitReview } from '../../../services/reviewService';
 import { formatOfferPrice } from '../../../utils/price';
 import { formatCents, formatGrouped } from '../../../utils/currency';
@@ -51,6 +52,22 @@ function StatusBadge({ status }) {
     );
 }
 
+/**
+ * A booking's date+time as the person looking at it reads them.
+ *
+ * Bookings store the EXPERT's wall clock plus the zone it's written in, so a
+ * buyer in another country was reading the expert's clock face unconverted —
+ * a London client shown "10:00 AM" for a session that starts at 06:00 for them.
+ *
+ * Legacy rows carry a freeform date and no zone, so there is no instant to
+ * convert; those show what was written rather than an invented time.
+ */
+function bookingWhen(b, viewerZone) {
+    const d = describeBookingTime(b, viewerZone);
+    if (!d.converted) return b.date && b.time ? `${b.date}, ${b.time}` : (b.date || '—');
+    return `${d.date}, ${d.time} ${d.label}`;
+}
+
 function StatCard({ label, val, ch, color }) {
     const chColor =
         color === 'gr' ? 'var(--gl)' : color === 'tl' ? 'var(--teal)' : 'var(--gb)';
@@ -71,6 +88,7 @@ import { AutoTextarea } from '../../common/AutoTextarea';
 /* ── SECTIONS ── */
 
 export function ClientOverview({ nav, realBookings, totalSpent }) {
+    const viewerZone = getUserTimezone();
     // A booking whose checkout was abandoned still sits here as `pending`, and
     // counting it as an upcoming session told the buyer they had a seat that
     // was never actually bought. Confirmed (or free) is what "upcoming" means;
@@ -137,7 +155,7 @@ export function ClientOverview({ nav, realBookings, totalSpent }) {
                             <div style={{ fontSize: '.75rem', color: 'var(--mu)' }}>{b.sessionTitle || b.type}</div>
                         </div>
                         <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontSize: '.75rem', fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gb)' }}>{b.date}{b.time ? `, ${b.time}` : ''}</div>
+                            <div style={{ fontSize: '.75rem', fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gb)' }}>{bookingWhen(b, viewerZone)}</div>
                             <StatusBadge status={b.status === 'confirmed' ? 'upcoming' : b.status} />
                         </div>
                     </div>
@@ -202,10 +220,9 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
 
     const getExpert = (b) => b.expertName || b.expert || 'Expert';
     const getType = (b) => b.sessionTitle || b.type || '1:1 Session';
-    const getDate = (b) => {
-        if (b.date && b.time) return `${b.date}, ${b.time}`;
-        return b.date || '—';
-    };
+
+    const viewerZone = getUserTimezone();
+    const getWhen = (b) => bookingWhen(b, viewerZone);
     const getStatus = (b) => {
         if (b.status === 'confirmed') return 'upcoming';
         return b.status || 'pending';
@@ -307,7 +324,7 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
                         <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 8 }}>Cancel Booking?</div>
                         <p style={{ fontSize: '0.85rem', color: 'var(--mu)', marginBottom: 6 }}>You are about to cancel your session with:</p>
                         <div style={{ fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>{getExpert(cancelTarget)}</div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: 20 }}>{getDate(cancelTarget)} · {getType(cancelTarget)}</div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: 20 }}>{getWhen(cancelTarget)} · {getType(cancelTarget)}</div>
                         <p style={{ fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 24, padding: '10px 14px', background: 'rgba(232,68,68,0.05)', borderRadius: 8, border: '1px solid rgba(232,68,68,0.12)' }}>
                             This action cannot be undone.
                         </p>
@@ -343,7 +360,7 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
                                     </span>
                                 </td>
                                 <td>{getType(b)}</td>
-                                <td style={{ fontFamily: 'var(--fu)', fontSize: '.82rem' }}>{getDate(b)}</td>
+                                <td style={{ fontFamily: 'var(--fu)', fontSize: '.82rem' }}>{getWhen(b)}</td>
                                 <td>
                                     <StatusBadge status={getStatus(b)} />
                                 </td>

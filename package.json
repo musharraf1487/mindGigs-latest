@@ -7,7 +7,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:richtext": "node --import ./scripts/lib/registerResolver.mjs scripts/richTextSyntax.test.mjs",
-    "test:rules": "firebase emulators:exec --only firestore --project mindgigs-rules-test \"node scripts/bookingRules.test.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore --project mindgigs-rules-test \"node scripts/bookingRules.test.mjs\"",
+    "test:timezone": "node --import ./scripts/lib/registerResolver.mjs scripts/timezone.test.mjs"
   },
   "dependencies": {
     "@tiptap/pm": "^3.29.2",
