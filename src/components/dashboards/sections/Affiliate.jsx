@@ -19,7 +19,7 @@ import {
   MAX_COUPONS,
 } from '../../../services/affiliateService';
 import { buildReferralLink, buildProfileReferralLink } from '../../../services/referralService';
-import { generateQRCodeSVG, downloadQRCode } from '../../../utils/qrCode';
+import { generateBrandedQRCode, downloadQRCode } from '../../../utils/qrCode';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
 import { formatMoney, formatGrouped, formatCents, currencyOf, groupByCurrency } from '../../../utils/currency';
 import { downloadWorkbook, todayStamp } from '../../../utils/excel';
@@ -353,7 +353,7 @@ export function Affiliate({ user, notify }) {
     if (!handle) { setQrDataUrl(null); setQrLoading(false); return; }
     let cancelled = false;
     setQrLoading(true);
-    generateQRCodeSVG(`https://mindgigs.com/${handle}`, 280)
+    generateBrandedQRCode(`https://mindgigs.com/${handle}`, 280)
       .then((dataUrl) => { if (!cancelled) setQrDataUrl(dataUrl); })
       .finally(() => { if (!cancelled) setQrLoading(false); });
     return () => { cancelled = true; };

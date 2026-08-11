@@ -6,7 +6,7 @@ import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, deleteUser } from 'firebase/auth';
 import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, Camera, CalendarClock, CheckCircle2, Download } from 'lucide-react';
-import { generateQRCodeSVG, downloadQRCode } from '../../../../utils/qrCode';
+import { generateBrandedQRCode, downloadQRCode } from '../../../../utils/qrCode';
 import { ChangeEmailModal } from '../../../common/ChangeEmailModal';
 import { claimHandle, normalizeHandle, validateHandleFormat, isHandleAvailable } from '../../../../services/handleService';
 import { EXPERT_CATEGORIES, detectCategory, normalizeCategory, offerTitlesFromProfile } from '../../../../data/categories';
@@ -119,11 +119,15 @@ export function Settings({ user, notify, logout, nav }) {
   // otherwise every keystroke in the username field would render a QR for a URL
   // that isn't claimed yet. Regenerates once the claim goes through and
   // refreshUserData() lands the new handle.
+  //
+  // Generated at 320px and scaled into the 120px preview by CSS: the button
+  // below hands this same PNG to a download, and a preview-sized code is what
+  // the printer then has to upscale.
   useEffect(() => {
     const saved = user?.handle;
     if (!saved) { setQrDataUrl(null); return; }
     let cancelled = false;
-    generateQRCodeSVG(`https://mindgigs.com/${saved}`, 200)
+    generateBrandedQRCode(`https://mindgigs.com/${saved}`, 320)
       .then((dataUrl) => { if (!cancelled) setQrDataUrl(dataUrl); });
     return () => { cancelled = true; };
   }, [user?.handle]);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Trash2, BookOpen, X } from 'lucide-react';
+import { Trash2, BookOpen, X, QrCode, Download, Printer, Copy } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
@@ -10,6 +10,8 @@ import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { getBookPurchaseFlags } from '../../../../utils/book';
+import { slugify } from '../../../../utils/slug';
+import { generateBrandedQRCode, downloadQRCode } from '../../../../utils/qrCode';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
@@ -450,6 +452,136 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
   );
 }
 
+// The book's own QR code — scanning it opens that book's detail page, not the
+// profile, so a code printed on a back cover or a flyer lands the reader on the
+// buy buttons directly.
+function BookQRModal({ book, url, notify, onClose }) {
+  const [qrDataUrl, setQrDataUrl] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  // 640px so the downloaded PNG still prints crisply at business-card size —
+  // the modal scales it down with CSS rather than generating a screen-sized
+  // code the printer then has to upscale.
+  useEffect(() => {
+    let cancelled = false;
+    setQrDataUrl(null);
+    setFailed(false);
+    generateBrandedQRCode(url, 640).then((dataUrl) => {
+      if (cancelled) return;
+      if (dataUrl) setQrDataUrl(dataUrl);
+      else setFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, [url]);
+
+  const fileName = `mindgigs-${slugify(book.title) || 'book'}-qr.png`;
+
+  // Popup blockers return null from window.open(), which the naive version
+  // dereferenced straight into a TypeError — surface it as a warning instead.
+  const handlePrint = () => {
+    if (!qrDataUrl) return;
+    const w = window.open('', '_blank');
+    if (!w) {
+      notify && notify('Your browser blocked the print window — allow popups for mindgigs.com and try again.', 'warn');
+      return;
+    }
+    w.document.write(`
+      <html>
+      <head><title>mindGigs QR — ${book.title}</title></head>
+      <body style="display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#fff;">
+        <div style="text-align:center;">
+          <img src="${qrDataUrl}" style="width:300px;height:300px;" />
+          <p style="font-family:sans-serif;font-size:15px;font-weight:700;color:#0F172A;margin:16px 0 4px;">
+            ${book.title}
+          </p>
+          <p style="font-family:sans-serif;font-size:13px;color:#64748B;margin:0;">
+            ${url.replace(/^https:\/\//, '')}
+          </p>
+        </div>
+      </body></html>
+    `);
+    w.document.close();
+    // Wait for the image to decode — printing immediately can produce a blank
+    // sheet, since the data URL hasn't painted in the new window yet.
+    const img = w.document.querySelector('img');
+    if (img && !img.complete) {
+      img.onload = () => w.print();
+      img.onerror = () => w.print();
+    } else {
+      w.print();
+    }
+  };
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(url);
+    notify && notify('Book link copied!');
+  };
+
+  return (
+    <div
+      style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'clamp(10px, 3vw, 20px)' }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
+        <div style={{ padding: 'clamp(16px, 4vw, 22px) clamp(18px, 5vw, 26px)', borderBottom: '1px solid rgba(0,0,0,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)' }}>Book QR Code</div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>Scanning it opens {book.title}</div>
+          </div>
+          <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sl)', fontWeight: 700, flexShrink: 0 }}>×</button>
+        </div>
+
+        <div style={{ padding: 'clamp(18px, 5vw, 26px)', textAlign: 'center' }}>
+          <div style={{
+            width: 220, height: 220, margin: '0 auto 16px',
+            borderRadius: 12, background: '#fff', border: '1px solid rgba(0,0,0,0.08)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 8,
+          }}>
+            {qrDataUrl ? (
+              <img src={qrDataUrl} alt={`QR code for ${book.title}`} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+            ) : (
+              <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
+                {failed ? 'QR code unavailable.' : 'Generating…'}
+              </div>
+            )}
+          </div>
+
+          <div
+            onClick={copyLink}
+            title="Copy link"
+            style={{ fontSize: '0.78rem', color: 'var(--mu)', wordBreak: 'break-all', marginBottom: 18, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}
+          >
+            <Copy size={12} /> {url.replace(/^https:\/\//, '')}
+          </div>
+
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              className="btn btn-gh btn-sm"
+              style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              disabled={!qrDataUrl}
+              onClick={() => downloadQRCode(qrDataUrl, fileName)}
+            >
+              <Download size={14} /> Download PNG
+            </button>
+            <button
+              className="btn btn-gh btn-sm"
+              style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              disabled={!qrDataUrl}
+              onClick={handlePrint}
+            >
+              <Printer size={14} /> Print
+            </button>
+          </div>
+
+          <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 16, lineHeight: 1.5 }}>
+            Print it on the back cover, a bookmark or a flyer — readers scan straight through to this book's page.
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Books({ user, expertData, notify }) {
   const { currentUser, refreshUserData } = useAuth();
 
@@ -461,6 +593,24 @@ export function Books({ user, expertData, notify }) {
   const [books, setBooks] = useState(() => buildInitial(user?.booksList || expertData?.booksList));
   const [showCreate, setShowCreate] = useState(false);
   const [editBook, setEditBook] = useState(null);
+  const [qrBook, setQrBook] = useState(null);
+
+  // The QR encodes the same public URL the Share button on the detail page
+  // copies. Without a claimed username there is no such URL yet, so the button
+  // sends the expert to claim one instead of printing a code that 404s.
+  const handle = user?.handle || expertData?.handle || '';
+  const bookUrl = (book) => {
+    const slug = slugify(book?.title);
+    return handle && slug ? `https://mindgigs.com/${handle}/${slug}` : null;
+  };
+
+  const openQR = (book) => {
+    if (!bookUrl(book)) {
+      notify && notify('Claim your username in Settings first — the QR code points at your public book page.', 'warn');
+      return;
+    }
+    setQrBook(book);
+  };
 
   useEffect(() => {
     setBooks(buildInitial(user?.booksList || expertData?.booksList));
@@ -528,6 +678,7 @@ export function Books({ user, expertData, notify }) {
     <>
       {showCreate && <BookModal book={null} onSave={handleCreate} onClose={() => setShowCreate(false)} notify={notify} />}
       {editBook && <BookModal book={editBook} onSave={handleEdit} onClose={() => setEditBook(null)} onDelete={handleDelete} notify={notify} />}
+      {qrBook && <BookQRModal book={qrBook} url={bookUrl(qrBook)} notify={notify} onClose={() => setQrBook(null)} />}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 30 }}>
         <div>
@@ -574,6 +725,15 @@ export function Books({ user, expertData, notify }) {
                     disableDown={i === books.length - 1}
                   />
                   <button className="btn btn-sm btn-gh" style={{ flex: 1 }} onClick={() => setEditBook(book)}>✏️ Edit</button>
+                  <button
+                    className="btn btn-sm btn-gh"
+                    title="QR code for this book"
+                    aria-label={`QR code for ${book.title}`}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 10px' }}
+                    onClick={() => openQR(book)}
+                  >
+                    <QrCode size={15} />
+                  </button>
                 </div>
               </div>
             </div>
