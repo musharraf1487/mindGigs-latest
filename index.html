@@ -54,14 +54,21 @@
     gtag('config', 'G-KQ4QSRTLE0');
   </script>
 
-  <!-- Favicon. Google requires a SQUARE icon and prefers a multiple of 48px;
+  <!-- ── Favicons ──────────────────────────────────────────────────────────
+       Google requires a SQUARE icon and prefers a multiple of 48px. The old
        favicon.svg was 1050x912 and got rejected in favour of the default globe
-       in search results. All three are square now, so whichever a given client
-       picks renders the same mark. -->
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="144x144" href="/favicon-144.png">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="apple-touch-icon" href="/favicon-144.png">
+       in search results — every file here is square (the SVG is 1000x1000 and
+       the .ico carries 48x48 + 32x32), so whichever one a given client picks
+       renders the same mark.
+
+       These live in public/ and Vite copies them to the root of dist/ as-is,
+       which is why every href is an absolute "/…". -->
+  <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="mindGigs" />
+  <link rel="manifest" href="/site.webmanifest" />
   <style>
     /* Spinner animation for loading states */
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

@@ -17,7 +17,7 @@
 
   # Don't redirect static assets (images, js, css) — a crawler fetching the
   # og:image itself must get the real file, not an HTML document.
-  RewriteCond %{REQUEST_URI} !\.(js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2|woff|json|txt|xml|map)$ [NC]
+  RewriteCond %{REQUEST_URI} !\.(js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2|woff|json|webmanifest|txt|xml|map)$ [NC]
 
   # Proxy to Cloud Function with the original path.
   # R=302, not 301: a permanent redirect would be cached by intermediaries
@@ -47,6 +47,14 @@
 </IfModule>
 
 # ── Browser Caching ──────────────────────────────────
+# Declared explicitly rather than left to the server's mime.types: whether
+# Apache knows .webmanifest varies by build, and Chrome silently ignores a
+# manifest served as text/plain — the icons just never appear on an installed
+# home-screen shortcut, with nothing failing loudly.
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
 <IfModule mod_expires.c>
   ExpiresActive On
 
@@ -65,6 +73,7 @@
   ExpiresByType image/svg+xml "access plus 6 months"
   ExpiresByType image/webp "access plus 6 months"
   ExpiresByType image/x-icon "access plus 1 year"
+  ExpiresByType application/manifest+json "access plus 1 week"
 
   # Fonts — cache 1 year
   ExpiresByType font/woff2 "access plus 1 year"
