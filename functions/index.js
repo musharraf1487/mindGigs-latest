@@ -3485,47 +3485,21 @@ function unsubscribeUrl(subscriberId) {
   return `${functionsOrigin()}/unsubscribe?id=${encodeURIComponent(subscriberId)}`;
 }
 
-function escapeHtml(text) {
-  return String(text ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/** Only http(s) links survive — see the matching note in the frontend copy. */
-function newsletterSafeHref(url) {
-  const decoded = String(url).replace(/&amp;/g, '&').trim();
-  if (!/^https?:\/\//i.test(decoded)) return null;
-  return decoded.replace(/&/g, '&amp;').replace(/"/g, '%22');
-}
+// escapeHtml and newsletterSafeHref used to live here for the hand-copied body
+// converter. Both now come from the generated renderer below, which is the only
+// thing that builds newsletter markup.
 
 /**
- * The expert's mini formatting syntax → email HTML.
+ * The renderer that turns a newsletter into the HTML a subscriber receives.
  *
- * ── KEEP IN SYNC with src/utils/newsletterMarkdown.js ────────────────────────
- * That copy renders the dashboard preview; this one builds the mail. If they
- * drift, experts approve something they didn't send. (Duplicated rather than
- * shared for the same reason SUPPORTED_STRIPE_CURRENCIES is — functions/ has
- * its own package.json and cannot import from the Vite app.)
- *
- * Escapes first, so nothing an expert types reaches the recipient as markup.
+ * GENERATED from src/utils/newsletterRenderer.js — the dashboard preview calls
+ * the very same code, so what an expert approves is what ships. Regenerate with
+ * `npm run sync:newsletter`; `npm run test:newsletter` fails while this copy is
+ * stale. (Copied rather than imported for the same reason
+ * SUPPORTED_STRIPE_CURRENCIES is — functions/ has its own package.json and
+ * cannot import from the Vite app.)
  */
-function newsletterBodyToHtml(body) {
-  return escapeHtml(body)
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, url) => {
-      const href = newsletterSafeHref(url);
-      // A rejected link stays as the literal text the expert typed, so they can
-      // see in the preview which one didn't take.
-      return href
-        ? `<a href="${href}" style="color:${NEWSLETTER_TEAL};font-weight:600;">${label}</a>`
-        : match;
-    })
-    .replace(/\n/g, '<br>');
-}
+const newsletterRenderer = require('./newsletterRenderer');
 
 /**
  * Strips anything that could start a new header line.
@@ -3589,75 +3563,40 @@ async function gmailClientFor(subject, credentials) {
   return google.gmail({ version: 'v1', auth: jwt });
 }
 
-/** The email template. One HTML string per recipient — only the link differs. */
-function buildNewsletterHtml(nl, subscriberId, clientUrl) {
-  const unsubLink = unsubscribeUrl(subscriberId);
-  const htmlBody = newsletterBodyToHtml(nl.body || '');
-  const expertName = escapeHtml(nl.expertName || 'Your expert');
-  const firstName = escapeHtml((nl.expertName || '').split(' ')[0] || 'them');
+/**
+ * The email for ONE subscriber: their unsubscribe link, and their name filled
+ * into any {{first_name}} the expert wrote.
+ *
+ * Everything about the layout comes from the shared renderer, so a section the
+ * expert added in the composer needs no change here.
+ */
+function buildNewsletterHtml(nl, subscriber, clientUrl) {
   const handle = encodeURIComponent(nl.expertHandle || '');
-  const profileUrl = `${clientUrl.replace(/\/$/, '')}/${handle}`;
+  return newsletterRenderer.renderNewsletterEmail(nl, {
+    unsubscribeUrl: unsubscribeUrl(subscriber.id),
+    profileUrl: `${clientUrl.replace(/\/$/, '')}/${handle}`,
+    merge: {
+      firstName: (subscriber.name || '').trim().split(' ')[0],
+      name: subscriber.name || '',
+      email: subscriber.email || '',
+    },
+  });
+}
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(nl.subject || 'Newsletter')}</title>
-</head>
-<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
-<div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-
-  <div style="background:${NEWSLETTER_TEAL};padding:18px 32px;">
-    <span style="font-size:18px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</span>
-    <span style="font-size:12px;color:rgba(255,255,255,0.65);margin-left:8px;">Newsletter</span>
-  </div>
-
-  <div style="padding:32px;">
-
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px;">
-      <tr>
-        <td style="padding-right:12px;vertical-align:middle;">
-          ${nl.expertImage
-            ? `<img src="${escapeHtml(nl.expertImage)}" alt="" width="44" height="44" style="width:44px;height:44px;border-radius:50%;object-fit:cover;display:block;">`
-            : `<div style="width:44px;height:44px;border-radius:50%;background:#0F172A;color:#ffffff;font-weight:700;font-size:18px;line-height:44px;text-align:center;">${escapeHtml((nl.expertName || 'E')[0])}</div>`}
-        </td>
-        <td style="vertical-align:middle;">
-          <div style="font-weight:700;color:#0F172A;font-size:15px;">${expertName}</div>
-          ${nl.expertHeadline ? `<div style="font-size:12px;color:#64748B;">${escapeHtml(nl.expertHeadline)}</div>` : ''}
-        </td>
-      </tr>
-    </table>
-
-    <div style="height:1px;background:#e5e7eb;margin-bottom:24px;"></div>
-
-    <h1 style="font-size:22px;font-weight:700;color:#0F172A;line-height:1.3;margin:0 0 20px;">${escapeHtml(nl.subject || '')}</h1>
-
-    ${nl.imageUrl ? `<img src="${escapeHtml(nl.imageUrl)}" alt="" style="width:100%;max-width:100%;border-radius:8px;margin-bottom:20px;display:block;">` : ''}
-
-    <div style="font-size:15px;color:#334155;line-height:1.75;">
-${htmlBody}
-    </div>
-
-    <div style="margin-top:36px;text-align:center;">
-      <a href="${profileUrl}" style="display:inline-block;background:${NEWSLETTER_TEAL};color:#ffffff;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;">
-        Book a Session with ${firstName} &rarr;
-      </a>
-      <div style="font-size:12px;color:#9ca3af;margin-top:8px;">
-        mindgigs.com/${escapeHtml(nl.expertHandle || '')}
-      </div>
-    </div>
-
-  </div>
-
-  <div style="border-top:1px solid #e5e7eb;padding:16px 32px;font-size:11px;color:#9ca3af;line-height:1.6;">
-    You received this because you subscribed to ${expertName}'s newsletter on mindGigs.<br>
-    <a href="${unsubLink}" style="color:${NEWSLETTER_TEAL};">Unsubscribe</a> &middot; mindgigs.com
-  </div>
-
-</div>
-</body>
-</html>`;
+/**
+ * The subject, per recipient.
+ *
+ * Merge tags are filled RAW here, not HTML-escaped: this is an RFC 5322 header,
+ * not markup, and `&#39;` in a subject line is what the recipient would read.
+ * sanitizeHeaderText inside encodeHeaderText still strips anything that could
+ * start a header of its own, which is the risk that actually matters.
+ */
+function buildNewsletterSubject(nl, subscriber) {
+  return newsletterRenderer.applyMergeTags(nl.subject || '', {
+    firstName: (subscriber.name || '').trim().split(' ')[0],
+    name: subscriber.name || '',
+    email: subscriber.email || '',
+  }, { raw: true });
 }
 
 /**
@@ -3872,7 +3811,6 @@ exports.sendNewsletter = onRequest(
       }
 
       const fromHeader = `${encodeDisplayName(`${nl.expertName || 'An expert'} via mindGigs`)} <${senderEmail}>`;
-      const encodedSubject = encodeHeaderText(nl.subject);
 
       let delivered = 0;
       let bounced = 0;
@@ -3897,14 +3835,16 @@ exports.sendNewsletter = onRequest(
           }
 
           try {
-            const html = buildNewsletterHtml(nl, sub.id, clientUrl);
+            const html = buildNewsletterHtml(nl, sub, clientUrl);
             const unsubLink = unsubscribeUrl(sub.id);
 
             const headers = [
               `From: ${fromHeader}`,
               `Reply-To: ${replyTo}`,
               `To: ${sub.email}`,
-              `Subject: ${encodedSubject}`,
+              // Encoded per recipient, not once: the subject may carry a
+              // {{first_name}}, and a non-ASCII name changes how it encodes.
+              `Subject: ${encodeHeaderText(buildNewsletterSubject(nl, sub))}`,
               'MIME-Version: 1.0',
               'Content-Type: text/html; charset=utf-8',
               'Content-Transfer-Encoding: base64',

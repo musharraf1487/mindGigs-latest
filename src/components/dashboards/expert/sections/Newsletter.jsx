@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../../../context/AuthContext';
 import {
   getSubscriberStats, getSubscribers, getNewsletters,
@@ -6,11 +6,13 @@ import {
 } from '../../../../services/newsletterService';
 import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { newsletterBodyToHtml } from '../../../../utils/newsletterMarkdown';
+import { blocksToPlainText, legacyBodyToBlocks, EMAIL_DEFAULTS } from '../../../../utils/newsletterRenderer';
+import { starterBlocks, hasContent, wordCount } from '../../../../utils/newsletterBlocks';
 import {
-  Send, Users, Clock, FileText, Image as ImageIcon, Eye, Trash2, ChevronLeft,
+  Send, Users, Clock, FileText, Eye, Trash2,
 } from 'lucide-react';
-import { AutoTextarea } from '../../../common/AutoTextarea';
+import { BroadcastComposer } from './newsletter/BroadcastComposer';
+import { EmailPreview } from './newsletter/EmailPreview';
 
 /**
  * Newsletter — compose, subscribers, history.
@@ -31,19 +33,19 @@ export function Newsletter({ user, notify }) {
   const [newsletters, setNewsletters] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Compose state
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState('');
-  const [imageUrl, setImageUrl] = useState(null);
+  // Compose state — one draft document, exactly the shape the renderer takes.
+  const [draft, setDraft] = useState(() => ({
+    subject: '',
+    previewText: '',
+    blocks: starterBlocks(user?.name),
+    email: { ...EMAIL_DEFAULTS },
+  }));
   const [draftId, setDraftId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [sendResult, setSendResult] = useState(null);
   const [showConfirm, setShowConfirm] = useState(false);
-  const imageInputRef = useRef(null);
 
   useEffect(() => {
     if (!currentUser?.uid) return;
@@ -72,34 +74,19 @@ export function Newsletter({ user, notify }) {
     }
   }
 
-  const handleImageChange = (e) => {
-    if (e.target.files?.[0]) {
-      const file = e.target.files[0];
-      setImageFile(file);
-      setImagePreview(URL.createObjectURL(file));
-    }
-  };
-
   /**
-   * Uploads the picked image if there is one, otherwise keeps whatever URL the
-   * draft already had. Clears imageFile on success so a save-then-send doesn't
-   * upload the same bytes twice.
+   * Image sections upload straight from the composer, into the same
+   * `newsletters/{uid}/` path the old single-image field used. Returns the URL
+   * the block stores — the composer merges it into whichever section asked.
    */
-  const uploadImage = async () => {
-    if (!imageFile) return imageUrl;
-    const storageRef = ref(
-      storage,
-      `newsletters/${currentUser.uid}/${Date.now()}-${imageFile.name}`,
-    );
-    await uploadBytes(storageRef, imageFile);
-    const url = await getDownloadURL(storageRef);
-    setImageUrl(url);
-    setImageFile(null);
-    return url;
-  };
+  const uploadImage = useCallback(async (file) => {
+    const storageRef = ref(storage, `newsletters/${currentUser.uid}/${Date.now()}-${file.name}`);
+    await uploadBytes(storageRef, file);
+    return getDownloadURL(storageRef);
+  }, [currentUser?.uid]);
 
   /** The denormalized expert fields every newsletter doc carries. */
-  const draftPayload = (img) => ({
+  const draftPayload = () => ({
     id: draftId,
     expertId: currentUser.uid,
     expertName: user?.name || '',
@@ -107,25 +94,28 @@ export function Newsletter({ user, notify }) {
     expertHandle: user?.handle || '',
     expertImage: user?.image || null,
     expertHeadline: user?.headline || null,
-    subject: subject.trim(),
-    body,
-    imageUrl: img,
+    subject: (draft.subject || '').trim(),
+    previewText: (draft.previewText || '').trim(),
+    blocks: draft.blocks,
+    email: draft.email,
+    // A plain-text mirror of the sections — see saveDraft for why it is kept.
+    body: blocksToPlainText(draft.blocks),
   });
 
   const resetCompose = () => {
-    setSubject('');
-    setBody('');
-    setImageFile(null);
-    setImagePreview('');
-    setImageUrl(null);
+    setDraft({
+      subject: '',
+      previewText: '',
+      blocks: starterBlocks(user?.name),
+      email: { ...EMAIL_DEFAULTS },
+    });
     setDraftId(null);
   };
 
   const handleSaveDraft = async () => {
     setSaving(true);
     try {
-      const img = await uploadImage();
-      const id = await saveDraft(draftPayload(img));
+      const id = await saveDraft(draftPayload());
       setDraftId(id);
       await loadData();
       notify('Draft saved.', 'success');
@@ -138,8 +128,8 @@ export function Newsletter({ user, notify }) {
   };
 
   const handleSend = async () => {
-    if (!subject.trim() || !body.trim()) {
-      notify('Subject and body are required.', 'error');
+    if (!draft.subject.trim() || !hasContent(draft.blocks)) {
+      notify('A subject and at least one section with something in it are required.', 'error');
       return;
     }
     if (stats.active === 0) {
@@ -154,8 +144,7 @@ export function Newsletter({ user, notify }) {
     try {
       // Saved first, always: the send is driven off the stored doc, so what
       // goes out is exactly what the history will show.
-      const img = await uploadImage();
-      const id = await saveDraft(draftPayload(img));
+      const id = await saveDraft(draftPayload());
       const result = await sendNewsletter(id);
 
       setSendResult(result);
@@ -180,12 +169,24 @@ export function Newsletter({ user, notify }) {
     }
   };
 
+  /**
+   * Reopens a stored newsletter in the composer.
+   *
+   * One written before the block editor has only `body` and `imageUrl`, so it
+   * is converted to sections on the way in. The stored doc is left alone until
+   * the expert saves — a draft they merely looked at is not rewritten into a
+   * format the old renderer couldn't read.
+   */
   const loadDraft = (nl) => {
-    setSubject(nl.subject || '');
-    setBody(nl.body || '');
-    setImageUrl(nl.imageUrl || null);
-    setImagePreview(nl.imageUrl || '');
-    setImageFile(null);
+    const blocks = Array.isArray(nl.blocks) && nl.blocks.length
+      ? nl.blocks
+      : legacyBodyToBlocks(nl.body, nl.imageUrl);
+    setDraft({
+      subject: nl.subject || '',
+      previewText: nl.previewText || '',
+      blocks: blocks.length ? blocks : starterBlocks(user?.name),
+      email: { ...EMAIL_DEFAULTS, ...(nl.email || {}) },
+    });
     setDraftId(nl.id);
     setSendResult(null);
     setTab('compose');
@@ -236,8 +237,16 @@ export function Newsletter({ user, notify }) {
     return !Number.isFinite(startedAt) || Date.now() - startedAt > 30 * 60 * 1000;
   };
 
-  const wordCount = body.trim() ? body.trim().split(/\s+/).length : 0;
-  const firstName = user?.name?.split(' ')[0] || 'me';
+  const words = wordCount(draft.blocks);
+
+  /** What the preview and the send both read. */
+  const previewDoc = {
+    ...draft,
+    expertName: user?.name || '',
+    expertHandle: user?.handle || '',
+    expertImage: user?.image || null,
+    expertHeadline: user?.headline || null,
+  };
 
   if (loading) {
     return (
@@ -247,91 +256,18 @@ export function Newsletter({ user, notify }) {
     );
   }
 
-  /* ─── PREVIEW ─── */
-  // Renders the same markup the email will, from the same converter the sender
-  // uses — see utils/newsletterMarkdown.js.
-  if (showPreview) {
-    return (
-      <div>
-        <button
-          className="btn btn-gh btn-sm"
-          onClick={() => setShowPreview(false)}
-          style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 6 }}
-        >
-          <ChevronLeft size={16} /> Back to editor
-        </button>
-        <div className="card" style={{ padding: 0, maxWidth: 600, margin: '0 auto', overflow: 'hidden' }}>
-          <div style={{ background: 'var(--teal)', padding: '20px 32px', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: '1rem', fontWeight: 700, color: '#fff' }}>
-              mind<span style={{ opacity: 0.8 }}>G</span>igs
-            </span>
-            <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.6)' }}>Newsletter</span>
-          </div>
-          <div style={{ padding: '28px 32px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 24 }}>
-              <div style={{
-                width: 48, height: 48, borderRadius: '50%', overflow: 'hidden',
-                background: 'linear-gradient(135deg, var(--gd), var(--teal))',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-              }}>
-                {user?.image ? (
-                  <img src={user.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  <span style={{ color: '#fff', fontWeight: 700, fontSize: '1.1rem' }}>
-                    {(user?.name || 'E')[0].toUpperCase()}
-                  </span>
-                )}
-              </div>
-              <div>
-                <div style={{ fontWeight: 700, color: 'var(--gd)', fontSize: '0.95rem' }}>{user?.name}</div>
-                {user?.headline && (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>{user.headline}</div>
-                )}
-              </div>
-            </div>
-            <div style={{ height: 1, background: 'rgba(0,0,0,0.06)', marginBottom: 24 }} />
-            <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 16, lineHeight: 1.3 }}>
-              {subject || 'Newsletter subject'}
-            </h2>
-            {imagePreview && (
-              <img src={imagePreview} alt="" style={{ width: '100%', borderRadius: 8, marginBottom: 20 }} />
-            )}
-            <div
-              style={{ fontSize: '0.92rem', color: 'var(--sl)', lineHeight: 1.7 }}
-              // Safe: newsletterBodyToHtml escapes the expert's text before
-              // applying the mini formatting syntax, so nothing typed into the
-              // textarea can reach the DOM as markup.
-              dangerouslySetInnerHTML={{
-                __html: newsletterBodyToHtml(body || 'Newsletter body…'),
-              }}
-            />
-            <div style={{ marginTop: 32, textAlign: 'center' }}>
-              <span style={{
-                display: 'inline-block', background: 'var(--teal)', color: '#fff',
-                padding: '12px 28px', borderRadius: 8, fontWeight: 600, fontSize: '0.9rem',
-              }}>
-                Book a Session with {firstName} →
-              </span>
-              <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 8 }}>
-                mindgigs.com/{user?.handle}
-              </div>
-            </div>
-          </div>
-          <div style={{
-            borderTop: '1px solid rgba(0,0,0,0.06)', padding: '16px 32px',
-            fontSize: '0.72rem', color: 'var(--mu)', lineHeight: 1.6,
-          }}>
-            You received this because you subscribed to {user?.name}'s newsletter on mindGigs.
-            <br />
-            <span style={{ color: 'var(--teal)' }}>Unsubscribe</span>{' · '}mindgigs.com
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <>
+      {/* The preview renders the REAL email HTML in a sandboxed iframe — the
+          same string the Cloud Function mails. See EmailPreview.jsx. */}
+      {showPreview && (
+        <EmailPreview
+          newsletter={previewDoc}
+          expert={{ ...user, email: user?.email || currentUser?.email }}
+          onClose={() => setShowPreview(false)}
+        />
+      )}
+
       {/* Header */}
       <div style={{ marginBottom: 30 }}>
         <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Newsletter</h2>
@@ -388,126 +324,46 @@ export function Newsletter({ user, notify }) {
 
       {/* ─── COMPOSE ─── */}
       {tab === 'compose' && (
-        <div className="card" style={{ padding: 32 }}>
-          <div style={{ marginBottom: 24 }}>
+        <>
+          {/* Sending-as sits outside the composer card: it is a fact about the
+              account, not something the builder can change. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
             <div style={{
-              fontSize: '0.78rem', fontWeight: 700, color: 'var(--mu)',
-              textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6,
+              width: 30, height: 30, borderRadius: '50%', overflow: 'hidden',
+              background: 'var(--teal)', display: 'flex', alignItems: 'center',
+              justifyContent: 'center', flexShrink: 0,
             }}>
-              Sending as
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <div style={{
-                width: 32, height: 32, borderRadius: '50%', overflow: 'hidden',
-                background: 'var(--teal)', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', flexShrink: 0,
-              }}>
-                {user?.image ? (
-                  <img src={user.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  <span style={{ color: '#fff', fontWeight: 600, fontSize: '0.8rem' }}>
-                    {(user?.name || 'E')[0]}
-                  </span>
-                )}
-              </div>
-              <div>
-                <span style={{ fontWeight: 600, color: 'var(--gd)', fontSize: '0.88rem' }}>
-                  {user?.name} via mindGigs
-                </span>
-                <span style={{ color: 'var(--mu)', fontSize: '0.78rem', marginLeft: 8 }}>
-                  newsletter@mindgigs.com
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="field">
-            <label className="label">Subject</label>
-            <input
-              className="input"
-              placeholder="What's this newsletter about?"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              style={{ fontSize: '1rem', fontWeight: 600 }}
-            />
-          </div>
-
-          <div className="field">
-            <label className="label">Body</label>
-            <AutoTextarea
-              className="textarea"
-              placeholder={'Write your newsletter content here…\n\n**bold text** for emphasis\n*italic* for a lighter touch\n[link text](https://url.com) for links\n\nKeep it personal and valuable — your subscribers signed up because they want to hear from you.'}
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              style={{ minHeight: 280, fontSize: '0.92rem', lineHeight: 1.7 }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 4 }}>
-              <span style={{ fontSize: '0.72rem', color: 'var(--mu)' }}>
-                Supports **bold**, *italic*, and [links](https://…)
-              </span>
-              <span style={{ fontSize: '0.72rem', color: 'var(--mu)', whiteSpace: 'nowrap' }}>
-                {wordCount} words
-              </span>
-            </div>
-          </div>
-
-          <div className="field">
-            <label className="label">Image (optional)</label>
-            <label style={{
-              display: 'flex', alignItems: 'center', gap: 16,
-              border: '2px dashed rgba(25,181,166,0.2)', borderRadius: 'var(--rsm)',
-              padding: 16, cursor: 'pointer', background: 'var(--gmt)',
-            }}>
-              {imagePreview ? (
-                <img
-                  src={imagePreview}
-                  alt=""
-                  style={{ width: 80, height: 56, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
-                />
+              {user?.image ? (
+                <img src={user.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
-                <div style={{
-                  width: 56, height: 56, borderRadius: 8, display: 'flex',
-                  alignItems: 'center', justifyContent: 'center',
-                  background: 'rgba(25,181,166,0.08)', flexShrink: 0,
-                }}>
-                  <ImageIcon size={22} color="var(--teal)" />
-                </div>
+                <span style={{ color: '#fff', fontWeight: 600, fontSize: '0.8rem' }}>
+                  {(user?.name || 'E')[0]}
+                </span>
               )}
-              <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
-                {imageFile ? imageFile.name : 'Upload an image (PNG, JPG, WebP)'}
-              </div>
-              <input
-                type="file"
-                style={{ display: 'none' }}
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleImageChange}
-                ref={imageInputRef}
-              />
-            </label>
-            {imagePreview && (
-              <button
-                style={{
-                  fontSize: '0.75rem', color: '#e84444', cursor: 'pointer',
-                  background: 'none', border: 'none', marginTop: 6, padding: 0,
-                }}
-                onClick={() => {
-                  setImageFile(null);
-                  setImagePreview('');
-                  setImageUrl(null);
-                  if (imageInputRef.current) imageInputRef.current.value = '';
-                }}
-              >
-                Remove image
-              </button>
-            )}
+            </div>
+            <span style={{ fontWeight: 600, color: 'var(--gd)', fontSize: '0.85rem' }}>
+              {user?.name} via mindGigs
+            </span>
+            <span style={{ color: 'var(--mu)', fontSize: '0.76rem' }}>newsletter@mindgigs.com</span>
+            <span style={{ color: 'var(--mu)', fontSize: '0.76rem', marginLeft: 'auto' }}>
+              {words} words{draftId ? ' · draft saved' : ''}
+            </span>
           </div>
 
+          <BroadcastComposer
+            value={draft}
+            onChange={setDraft}
+            onPreview={() => setShowPreview(true)}
+            onUploadImage={uploadImage}
+            notify={notify}
+          />
+
+        <div className="card" style={{ padding: 20, marginTop: 20 }}>
           {/* Actions */}
-          <div style={{ display: 'flex', gap: 12, marginTop: 24, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
             <button
               className="btn btn-gh"
               onClick={() => setShowPreview(true)}
-              disabled={!subject.trim() && !body.trim()}
               style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             >
               <Eye size={16} /> Preview
@@ -515,7 +371,7 @@ export function Newsletter({ user, notify }) {
             <button
               className="btn btn-gh"
               onClick={handleSaveDraft}
-              disabled={saving || sending || !subject.trim()}
+              disabled={saving || sending || !draft.subject.trim()}
               style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             >
               <FileText size={16} /> {saving ? 'Saving…' : 'Save Draft'}
@@ -523,7 +379,7 @@ export function Newsletter({ user, notify }) {
             <button
               className="btn btn-gr"
               onClick={() => setShowConfirm(true)}
-              disabled={sending || saving || !subject.trim() || !body.trim() || stats.active === 0}
+              disabled={sending || saving || !draft.subject.trim() || !hasContent(draft.blocks) || stats.active === 0}
               style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}
             >
               <Send size={16} />
@@ -541,7 +397,7 @@ export function Newsletter({ user, notify }) {
                 Send this newsletter to {stats.active} active subscribers?
               </p>
               <p style={{ fontSize: '0.82rem', color: 'var(--mu)', marginBottom: 16 }}>
-                Subject: "{subject}" — this can't be undone once it goes out.
+                Subject: "{draft.subject}" — this can't be undone once it goes out.
               </p>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button className="btn btn-gh btn-sm" onClick={() => setShowConfirm(false)} disabled={sending}>
@@ -586,7 +442,8 @@ export function Newsletter({ user, notify }) {
               {sendResult.error}
             </div>
           )}
-        </div>
+          </div>
+        </>
       )}
 
       {/* ─── SUBSCRIBERS ─── */}

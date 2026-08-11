@@ -7,10 +7,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:richtext": "node --import ./scripts/lib/registerResolver.mjs scripts/richTextSyntax.test.mjs",
+    "sync:newsletter": "node scripts/syncNewsletterRenderer.mjs",
+    "test:newsletter": "node scripts/newsletterRenderer.test.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project mindgigs-rules-test \"node scripts/bookingRules.test.mjs\"",
     "test:timezone": "node --import ./scripts/lib/registerResolver.mjs scripts/timezone.test.mjs"
   },
   "dependencies": {
+    "@tiptap/extension-text-align": "^3.29.2",
+    "@tiptap/extension-text-style": "^3.29.2",
     "@tiptap/pm": "^3.29.2",
     "@tiptap/react": "^3.29.2",
     "@tiptap/starter-kit": "^3.29.2",

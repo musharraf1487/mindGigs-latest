@@ -17,7 +17,13 @@
  *   expertId, expertName, expertEmail, expertHandle,
  *   expertImage, expertHeadline   — denormalized so the sender can build the
  *                                   email without a second users/ read
- *   subject, body, imageUrl
+ *   subject, previewText
+ *   blocks          : the section array the composer edits (see
+ *                     utils/newsletterBlocks.js) — absent on anything written
+ *                     before the block editor
+ *   email           : email-level settings (colours, width, which parts show)
+ *   body, imageUrl  : the pre-block format, still read as a fallback so an old
+ *                     newsletter renders exactly as it was sent
  *   status          : 'draft' | 'sending' | 'sent' | 'failed'
  *   sentAt          : ISO string | null
  *   totalRecipients, delivered, bounced, failed : number
@@ -37,6 +43,7 @@ import {
   query, where, orderBy,
 } from 'firebase/firestore';
 import { db, auth } from '../config/firebase';
+import { sanitizeForFirestore } from '../utils/firestoreSafe';
 
 const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
 
@@ -119,13 +126,23 @@ export async function removeSubscriber(subscriberId) {
  * let a stale editor zero out a report.
  */
 export async function saveDraft(data) {
+  // The document the composer edits. `body` is kept as a plain-text mirror of
+  // the blocks: it is what the history list and any future text/plain part read,
+  // and a newsletter written before the block editor still has ONLY this field —
+  // newsletterRenderer falls back to it when `blocks` is empty, which is what
+  // lets an already-sent mail render exactly as it went out.
+  const content = sanitizeForFirestore({
+    subject: data.subject,
+    previewText: data.previewText || '',
+    blocks: data.blocks || [],
+    email: data.email || {},
+    body: data.body || '',
+    imageUrl: data.imageUrl || null,
+    status: 'draft',
+  });
+
   if (data.id) {
-    await updateDoc(doc(db, 'newsletters', data.id), {
-      subject: data.subject,
-      body: data.body,
-      imageUrl: data.imageUrl || null,
-      status: 'draft',
-    });
+    await updateDoc(doc(db, 'newsletters', data.id), content);
     return data.id;
   }
   const ref = await addDoc(collection(db, 'newsletters'), {
@@ -135,10 +152,7 @@ export async function saveDraft(data) {
     expertHandle: data.expertHandle || '',
     expertImage: data.expertImage || null,
     expertHeadline: data.expertHeadline || null,
-    subject: data.subject,
-    body: data.body,
-    imageUrl: data.imageUrl || null,
-    status: 'draft',
+    ...content,
     sentAt: null,
     totalRecipients: 0,
     delivered: 0,
