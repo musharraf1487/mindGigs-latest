@@ -39,6 +39,22 @@ service firebase.storage {
       allow write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Book PDFs — the file the buyer actually pays for, so NO client may read
+    // it, not even a signed-in one. Deliberately under its own top-level
+    // prefix rather than books/{uid}/files/: Storage evaluates every matching
+    // rule and grants on any allow, so nesting it under the public books/ rule
+    // above would re-open it no matter what were written here.
+    //
+    // Nothing on the book record points at a readable URL either — the record
+    // lives on the expert's publicly readable user doc, and a Firebase
+    // download URL is a bearer token, so storing one would hand the paid PDF
+    // to every visitor. Only the Storage path is stored; the getBookDownload
+    // Cloud Function checks the purchase and mints a short-lived signed URL.
+    match /bookfiles/{uid}/{allPaths=**} {
+      allow read: if false;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Highlight/achievement images — public read (shown on public profile pages), owner-only write
     match /highlights/{uid}/{allPaths=**} {
       allow read: if true;

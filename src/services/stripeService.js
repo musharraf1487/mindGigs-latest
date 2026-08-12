@@ -84,8 +84,12 @@ export async function initiateSubscriptionPayment(expertId, title, amount, email
  * @param {string} email      Buyer email
  * @param {string|null} deliveryLink  Link emailed to the buyer, if any
  * @param {string|null} buyerId       Firestore uid of the buyer
+ * @param {string|null} bookRef       For a book whose PDF is hosted here: its
+ *                                    `{expertId}__{slug}` ref. The function
+ *                                    emails a link back into mindGigs rather
+ *                                    than a link to the file, which stays private.
  */
-export async function confirmFreeProduct(expertId, title, email, deliveryLink, buyerId) {
+export async function confirmFreeProduct(expertId, title, email, deliveryLink, buyerId, bookRef) {
   if (!FUNCTIONS_URL) {
     throw new Error('Payment system is not configured. Please contact support.');
   }
@@ -93,7 +97,7 @@ export async function confirmFreeProduct(expertId, title, email, deliveryLink, b
   const response = await fetch(`${FUNCTIONS_URL}/confirmFreeSale`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expertId, title, email, deliveryLink: deliveryLink || null, buyerId: buyerId || null }),
+    body: JSON.stringify({ expertId, title, email, deliveryLink: deliveryLink || null, buyerId: buyerId || null, bookRef: bookRef || null }),
   });
 
   if (!response.ok) {
@@ -113,8 +117,12 @@ export async function confirmFreeProduct(expertId, title, email, deliveryLink, b
  * @param {string|null} deliveryLink  Link emailed to the buyer after purchase (books/digital products)
  * @param {string|null} buyerId       Firestore uid of the buyer, so the purchase can be tied to their account and the webhook can look up their referral/affiliate status
  * @param {string|null} couponCode    Coupon entered at checkout (expert handle or affiliate code)
+ * @param {string|null} bookRef       For a book whose PDF is hosted here: its
+ *                                    `{expertId}__{slug}` ref, which sends the
+ *                                    buyer back to their download after paying
+ *                                    instead of to the landing page
  */
-export async function initiateProductPayment(expertId, title, amount, email, deliveryLink, buyerId, couponCode) {
+export async function initiateProductPayment(expertId, title, amount, email, deliveryLink, buyerId, couponCode, bookRef) {
   if (!FUNCTIONS_URL) {
     throw new Error('Payment system is not configured. Please contact support.');
   }
@@ -122,7 +130,7 @@ export async function initiateProductPayment(expertId, title, amount, email, del
   const response = await fetch(`${FUNCTIONS_URL}/createCheckoutSession`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ saleType: 'product', expertId, title, amount, email, deliveryLink: deliveryLink || null, buyerId: buyerId || null, couponCode: couponCode || null }),
+    body: JSON.stringify({ saleType: 'product', expertId, title, amount, email, deliveryLink: deliveryLink || null, buyerId: buyerId || null, couponCode: couponCode || null, bookRef: bookRef || null }),
   });
 
   if (!response.ok) {

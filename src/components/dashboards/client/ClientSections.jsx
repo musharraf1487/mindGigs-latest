@@ -21,6 +21,7 @@ import { submitReview } from '../../../services/reviewService';
 import { formatOfferPrice } from '../../../utils/price';
 import { formatCents, formatGrouped } from '../../../utils/currency';
 import { ChangeEmailModal } from '../../common/ChangeEmailModal';
+import { BookDownloadModal } from '../../common/BookDownloadModal';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
@@ -463,6 +464,7 @@ export function ClientPurchases({ notify, nav }) {
     const [subs, setSubs] = React.useState([]);
     const [loading, setLoading] = useState(true);
     const [cancelTarget, setCancelTarget] = React.useState(null);
+    const [bookDownload, setBookDownload] = useState(null);
 
     useEffect(() => {
         async function fetchOwned() {
@@ -496,6 +498,14 @@ export function ClientPurchases({ notify, nav }) {
 
     return (
         <div>
+            {bookDownload && (
+                <BookDownloadModal
+                    bookRef={bookDownload.ref}
+                    title={bookDownload.title}
+                    nav={nav}
+                    onClose={() => setBookDownload(null)}
+                />
+            )}
             {/* Cancel Confirmation Modal */}
             {cancelTarget && (
                 <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
@@ -563,7 +573,14 @@ export function ClientPurchases({ notify, nav }) {
                                     {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''} · {formatCents(p.price || 0, p.currency)}
                                 </div>
                             </div>
-                            {p.deliveryLink ? (
+                            {p.bookRef ? (
+                                // A book hosted here has no link to follow — the
+                                // download is minted per request, after the purchase
+                                // is re-checked server-side.
+                                <button className="btn btn-gr btn-sm" onClick={() => setBookDownload({ ref: p.bookRef, title: p.itemTitle })}>
+                                    Download →
+                                </button>
+                            ) : p.deliveryLink ? (
                                 <a href={p.deliveryLink} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
                                     <button className="btn btn-gr btn-sm">Download →</button>
                                 </a>

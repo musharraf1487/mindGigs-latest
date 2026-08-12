@@ -13,6 +13,7 @@
  *   adminImpersonateUser   — called by the Admin Dashboard, mints a "log in as this user" token
  *   endImpersonation       — hands a borrowed session back to the admin who started it
  *   ogProxy                — serves Open Graph tags to social crawlers (see public/.htaccess)
+ *   getBookDownload        — hands a verified buyer their book PDF (see below)
  *   subscribeToNewsletter  — public signup for an expert's newsletter (no login)
  *   sendNewsletter         — mails a saved newsletter to that expert's list via Gmail
  *   unsubscribe            — one-click opt-out target carried in every newsletter
@@ -49,6 +50,7 @@ const { setGlobalOptions } = require('firebase-functions/v2');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
+const { getStorage } = require('firebase-admin/storage');
 const Stripe = require('stripe');
 const { Resend } = require('resend');
 
@@ -1572,7 +1574,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
   };
 
   try {
-    const { saleType = 'booking', bookingId, amount, email, title, expertId, deliveryLink, buyerId, couponCode } = req.body;
+    const { saleType = 'booking', bookingId, amount, email, title, expertId, deliveryLink, buyerId, couponCode, bookRef } = req.body;
 
     if (!amount || !email) {
       return res.status(400).json({ error: 'amount and email are required' });
@@ -1739,6 +1741,13 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       const coupon = await validateCheckoutCoupon(couponCode, buyerId || null, sellerId);
       const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon.discountPercent);
 
+      // A book hosted here has no link to email — its PDF is private and every
+      // download is signed on demand. What the buyer gets instead is a
+      // permanent link back into mindGigs, which re-checks the purchase and
+      // hands over the file. Built here rather than in the webhook because
+      // CLIENT_URL is only bound to this function.
+      const bookPortalLink = bookRef ? `${clientUrl}?book=${encodeURIComponent(bookRef)}` : null;
+
       sessionConfig = {
         ...paymentMethodConfig,
         mode: 'payment',
@@ -1755,7 +1764,8 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           saleType: 'product',
           expertId,
           itemTitle: title,
-          deliveryLink: deliveryLink || '',
+          deliveryLink: bookPortalLink || deliveryLink || '',
+          bookRef: bookRef || '',
           buyerId: buyerId || '',
           listAmount: String(amount),
           // The seller's currency, carried to the webhook so purchase and
@@ -1763,7 +1773,10 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           currency: stripeCurrency,
           couponCode: coupon.valid ? (couponCode || '') : '',
         },
-        success_url: `${clientUrl}?payment=success`,
+        // A book lands the buyer straight on their download rather than on the
+        // landing page with a toast — the file they just paid for is the whole
+        // point of the redirect.
+        success_url: bookPortalLink ? `${bookPortalLink}&payment=success` : `${clientUrl}?payment=success`,
         cancel_url:  `${clientUrl}?payment=cancelled`,
       };
 
@@ -1826,7 +1839,7 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
   }
 
   const session = event.data.object;
-  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, buyerId, couponCode, listAmount: listAmountMeta, currency: currencyMeta } = session.metadata || {};
+  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, bookRef, buyerId, couponCode, listAmount: listAmountMeta, currency: currencyMeta } = session.metadata || {};
 
   // The seller's currency — what every stored amount below is denominated in.
   // Sessions created before multi-currency carry no metadata.currency and were
@@ -2021,6 +2034,10 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
           expertId: expertId || null,
           itemTitle: itemTitle || 'Digital Item',
           deliveryLink: deliveryLink || null,
+          // Present only for books hosted here. It's what getBookDownload
+          // matches on, and what turns this row into a Download button in the
+          // buyer's dashboard however many times they come back for it.
+          bookRef: bookRef || null,
           price: saleAmount,
           currency,
           stripeSessionId: session.id,
@@ -2508,8 +2525,13 @@ exports.confirmFreeSale = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY'] 
   if (req.method === 'OPTIONS') return res.status(204).send('');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { expertId, title, email, deliveryLink, buyerId } = req.body || {};
+  const { expertId, title, email, deliveryLink, buyerId, bookRef } = req.body || {};
   if (!expertId || !title) return res.status(400).json({ error: 'expertId and title are required' });
+
+  // Same substitution as the paid path: a book hosted here is delivered by a
+  // permanent link back into mindGigs, not by handing out the file's URL.
+  const clientUrl = (process.env.CLIENT_URL || 'https://mindgigs.com').replace(/\/$/, '');
+  const bookPortalLink = bookRef ? `${clientUrl}?book=${encodeURIComponent(bookRef)}` : null;
 
   try {
     await db.collection('purchases').add({
@@ -2517,7 +2539,8 @@ exports.confirmFreeSale = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY'] 
       buyerEmail: email || null,
       expertId,
       itemTitle: title,
-      deliveryLink: deliveryLink || null,
+      deliveryLink: bookPortalLink || deliveryLink || null,
+      bookRef: bookRef || null,
       price: 0,
       // Zero is zero in any currency, but the buyer's purchase list renders
       // every row with its own — without this a free item from a SAR seller
@@ -2529,7 +2552,7 @@ exports.confirmFreeSale = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY'] 
     console.log(`[confirmFreeSale] Recorded free purchase of "${title}" for ${email || buyerId || 'unknown buyer'}`);
 
     try {
-      await sendPurchaseConfirmationEmail({ buyerEmail: email, itemTitle: title, deliveryLink, expertId, price: 0 });
+      await sendPurchaseConfirmationEmail({ buyerEmail: email, itemTitle: title, deliveryLink: bookPortalLink || deliveryLink, expertId, price: 0 });
     } catch (err) {
       console.error('[confirmFreeSale] Failed to send confirmation email:', err);
     }
@@ -2538,6 +2561,171 @@ exports.confirmFreeSale = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY'] 
   } catch (err) {
     console.error('[confirmFreeSale] Error:', err);
     return res.status(500).json({ error: 'Failed to record free purchase.' });
+  }
+});
+
+// ─── Books: the hosted PDF ─────────────────────────────────────────────────────
+/**
+ * A book's PDF lives at bookfiles/{expertUid}/… where storage.rules denies
+ * reads to every client, and the book record on the expert's (public) user doc
+ * carries only that path — never a URL, because a Firebase download URL is a
+ * bearer token and the record is world-readable. So this is the only door in.
+ *
+ * The bucket is named explicitly: this project's bucket is the newer
+ * <project>.firebasestorage.app, while getStorage().bucket() with no argument
+ * falls back to the historical <project>.appspot.com on any deployment where
+ * FIREBASE_CONFIG doesn't carry the name — which is a "bucket does not exist"
+ * at download time rather than at deploy time.
+ */
+const BOOK_BUCKET =
+  process.env.STORAGE_BUCKET ||
+  (() => { try { return JSON.parse(process.env.FIREBASE_CONFIG || '{}').storageBucket; } catch (e) { return null; } })() ||
+  'mindgigs-62f27.firebasestorage.app';
+
+// Must stay identical to src/utils/slug.js — a book is addressed by the slug of
+// its title (books are an array on the user doc with no persistent id), so a
+// drift between the two spellings makes books undownloadable.
+function slugifyTitle(text) {
+  return String(text || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// Mirrors the frontend's isExplicitlyFree: a price has to actually say zero.
+// "Contact for pricing" has no digits at all and is emphatically not free.
+function isFreePriceString(price) {
+  const str = String(price ?? '');
+  if (!/\d/.test(str)) return false;
+  const num = parseFloat(str.replace(/[^0-9.]/g, ''));
+  return !isNaN(num) && Math.round(num * 100) === 0;
+}
+
+async function findExpertBook(expertId, bookSlug) {
+  const snap = await db.collection('users').doc(expertId).get();
+  if (!snap.exists) return null;
+  const list = snap.data().booksList || [];
+  return list.find((b) => slugifyTitle(b && b.title) === bookSlug) || null;
+}
+
+/**
+ * Whether this buyer has actually paid for this book.
+ *
+ * Queried on buyerId alone and filtered in memory: it keeps the read on a
+ * single-field index, and a buyer's purchase list is small. `bookRef` is the
+ * precise match written by every purchase from here on; the itemTitle
+ * comparison is what covers purchases recorded before books carried a ref.
+ */
+async function buyerOwnsBook(buyerId, expertId, book, bookSlug) {
+  const snap = await db.collection('purchases').where('buyerId', '==', buyerId).get();
+  const ref = `${expertId}__${bookSlug}`;
+  const title = String((book && book.title) || '').trim().toLowerCase();
+  return snap.docs.some((d) => {
+    const p = d.data();
+    if (p.bookRef && p.bookRef === ref) return true;
+    return p.expertId === expertId && String(p.itemTitle || '').trim().toLowerCase() === title;
+  });
+}
+
+/**
+ * Issues a download for one book PDF.
+ *
+ * Request body: { expertId, bookSlug, stream? }
+ * Headers:      Authorization: Bearer <Firebase ID token>
+ *
+ * Two response shapes, because signed URLs are not always available: minting
+ * one needs iam.serviceAccounts.signBlob on the runtime service account, which
+ * is not granted by default. When it works the buyer downloads straight from
+ * Cloud Storage ({ mode: 'url' }); when it doesn't, the caller is told to come
+ * back with stream: true and the file is piped through this function instead
+ * ({ mode: 'stream' }). The access check is identical on both paths.
+ */
+exports.getBookDownload = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const authHeader = req.headers.authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!idToken) return res.status(401).json({ error: 'Please log in to download this book.' });
+
+  let decoded;
+  try {
+    decoded = await getAuth().verifyIdToken(idToken);
+  } catch (err) {
+    return res.status(401).json({ error: 'Your session has expired. Please log in again.' });
+  }
+
+  const { expertId, bookSlug, stream } = req.body || {};
+  if (!expertId || !bookSlug) return res.status(400).json({ error: 'expertId and bookSlug are required' });
+
+  try {
+    const book = await findExpertBook(expertId, bookSlug);
+    if (!book) return res.status(404).json({ error: 'This book is no longer available.' });
+    if (!book.filePath) {
+      return res.status(404).json({ error: 'The seller hasn\'t uploaded this book\'s PDF yet.' });
+    }
+
+    // The expert downloading their own book is how they check what buyers get.
+    const isOwner = decoded.uid === expertId;
+    const isFree = isFreePriceString(book.price);
+    if (!isOwner && !isFree && !(await buyerOwnsBook(decoded.uid, expertId, book, bookSlug))) {
+      return res.status(403).json({ error: 'Buy this book to download it.' });
+    }
+
+    const file = getStorage().bucket(BOOK_BUCKET).file(book.filePath);
+    const [exists] = await file.exists();
+    if (!exists) {
+      console.error(`[getBookDownload] Missing object for "${book.title}": ${book.filePath}`);
+      return res.status(404).json({ error: 'This book\'s file is missing. Please contact support.' });
+    }
+
+    // Quotes and control characters would break out of the Content-Disposition
+    // header (and the signed URL's copy of it), so the filename is reduced to
+    // something that can only ever be a filename.
+    const safeName = (String(book.fileName || 'book.pdf').replace(/[^\w.\- ]+/g, '_') || 'book.pdf');
+
+    if (stream === true) {
+      res.set('Content-Type', 'application/pdf');
+      res.set('Content-Disposition', `attachment; filename="${safeName}"`);
+      // Set before piping: once the first chunk is written the status and
+      // headers are committed, so a stream error after that can only be logged.
+      return file.createReadStream()
+        .on('error', (err) => {
+          console.error('[getBookDownload] Stream failed:', err);
+          if (!res.headersSent) res.status(500).json({ error: 'Download failed. Please try again.' });
+          else res.end();
+        })
+        .pipe(res);
+    }
+
+    let size = 0;
+    try {
+      const [meta] = await file.getMetadata();
+      size = Number(meta.size) || 0;
+    } catch (err) {
+      // Only ever used to print "2.4 MB" next to the button.
+      console.warn('[getBookDownload] Could not read file metadata:', err.message);
+    }
+
+    try {
+      const [url] = await file.getSignedUrl({
+        version: 'v4',
+        action: 'read',
+        expires: Date.now() + 60 * 60 * 1000,
+        responseDisposition: `attachment; filename="${safeName}"`,
+      });
+      return res.status(200).json({ mode: 'url', url, fileName: safeName, fileSize: size, title: book.title || '' });
+    } catch (err) {
+      // Almost always the missing signBlob permission. Not fatal — the caller
+      // asks again with stream: true and gets the bytes through this function.
+      console.warn('[getBookDownload] Signed URL unavailable, falling back to streaming:', err.message);
+      return res.status(200).json({ mode: 'stream', fileName: safeName, fileSize: size, title: book.title || '' });
+    }
+  } catch (err) {
+    console.error('[getBookDownload] Error:', err);
+    return res.status(500).json({ error: 'Could not prepare your download. Please try again.' });
   }
 });
 

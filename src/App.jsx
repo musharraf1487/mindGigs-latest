@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Notifications } from './components/common/Notifications';
 import { ImpersonationBanner } from './components/common/ImpersonationBanner';
+import { BookDownloadModal } from './components/common/BookDownloadModal';
 import { PublicProfile } from './components/pages/PublicProfile';
 import { BookDetailPage } from './components/pages/BookDetailPage';
 import { ExpertsDirectory } from './components/pages/ExpertsDirectory';
@@ -307,6 +308,23 @@ export default function App() {
   // load, so `userData` isn't there yet at the moment the param is read — the
   // handoff to the dashboard has to wait for it.
   const [paidBookingReturn, setPaidBookingReturn] = useState(null);
+
+  // ?book=<expertId>__<slug> — a bought book, arriving either straight off the
+  // Stripe redirect or from the "Download Now" button in the confirmation
+  // email. Held in state rather than acted on immediately: the modal has to
+  // wait for auth to restore before it can ask for a download.
+  const [bookDownloadRef, setBookDownloadRef] = useState(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('book');
+    if (!ref) return;
+    setBookDownloadRef(ref);
+    params.delete('book');
+    params.delete('payment');
+    const qs = params.toString();
+    window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : ''));
+  }, []);
 
   // Handle Stripe redirect return (?payment=success or ?payment=cancelled)
   useEffect(() => {
@@ -826,6 +844,13 @@ export default function App() {
     <>
       <Notifications notifs={notifs} />
       <ImpersonationBanner notify={notify} />
+      {bookDownloadRef && (
+        <BookDownloadModal
+          bookRef={bookDownloadRef}
+          nav={nav}
+          onClose={() => setBookDownloadRef(null)}
+        />
+      )}
       {page === 'resolving-handle' && <RouteFallback />}
       {/* One boundary around every route rather than one per lazy route: the
           fallback is a full-screen splash, so nesting them would only add ways

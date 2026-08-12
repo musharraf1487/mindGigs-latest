@@ -5,7 +5,8 @@ import { initiateProductPayment, confirmFreeProduct } from '../../services/strip
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
 import { slugify } from '../../utils/slug';
-import { getBookPurchaseFlags, getBookCustomLabel } from '../../utils/book';
+import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef } from '../../utils/book';
+import { BookDownloadModal } from '../common/BookDownloadModal';
 import { OrderSummaryModal } from './PublicProfile';
 
 function CoverPanel({ url, label }) {
@@ -41,8 +42,13 @@ export function BookDetailPage({ nav, notify, expert, book }) {
   const { currentUser } = useAuth();
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [pendingBuy, setPendingBuy] = useState(false);
+  const [downloadRef, setDownloadRef] = useState(null);
 
   if (!book) return null;
+
+  const expertId = expert?.id || expert?.uid || '';
+  const bookFile = getBookFile(book);
+  const bookRef = bookFile ? buildBookRef(expertId, book) : null;
 
   const goToSignup = () => nav('signup', { role: 'client', expertId: expert?.id || expert?.uid });
 
@@ -68,13 +74,18 @@ export function BookDetailPage({ nav, notify, expert, book }) {
       setCheckoutLoading(true);
       try {
         await confirmFreeProduct(
-          expert?.id || expert?.uid || '',
+          expertId,
           book.title,
           currentUser.email,
-          book.deliveryLink || book.fileUrl || null,
-          currentUser.uid
+          book.deliveryLink || null,
+          currentUser.uid,
+          bookRef
         );
-        notify('You now have access — check your email for the details.', 'success');
+        // A free book is still recorded as a purchase (and still emailed), but
+        // nobody wants to go to their inbox for something they just clicked —
+        // the PDF is put in front of them right here.
+        if (bookRef) setDownloadRef(bookRef);
+        else notify('You now have access — check your email for the details.', 'success');
       } catch (err) {
         notify(err.message || 'Failed to complete your free purchase. Please try again.', 'error');
       } finally {
@@ -91,12 +102,14 @@ export function BookDetailPage({ nav, notify, expert, book }) {
     setCheckoutLoading(true);
     try {
       await initiateProductPayment(
-        expert?.id || expert?.uid || '',
+        expertId,
         book.title,
         amount,
         currentUser.email,
-        book.deliveryLink || book.fileUrl || null,
-        currentUser.uid
+        book.deliveryLink || null,
+        currentUser.uid,
+        null,
+        bookRef
       );
       // On success, initiateProductPayment redirects the browser away — nothing left to do here.
     } catch (err) {
@@ -122,6 +135,14 @@ export function BookDetailPage({ nav, notify, expert, book }) {
         onClose={() => setPendingBuy(false)}
         loading={checkoutLoading}
       />
+      {downloadRef && (
+        <BookDownloadModal
+          bookRef={downloadRef}
+          title={book.title}
+          nav={nav}
+          onClose={() => setDownloadRef(null)}
+        />
+      )}
       <div style={{ maxWidth: 880, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 32 }}>
           <div
@@ -197,7 +218,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                   {buyNow && (
                     <button className="btn btn-pr btn-lg" disabled={checkoutLoading} onClick={handleBuyBookNow}>
-                      {checkoutLoading ? '...' : 'Buy Now'}
+                      {checkoutLoading ? '...' : (bookFile && parsePriceCents(book.price) === 0 ? 'Download Free' : 'Buy Now')}
                     </button>
                   )}
                   {amazon && (

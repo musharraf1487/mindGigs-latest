@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Trash2, BookOpen, X, QrCode, Download, Printer, Copy } from 'lucide-react';
+import { Trash2, BookOpen, X, QrCode, Download, Printer, Copy, FileText, UploadCloud } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
@@ -9,12 +9,16 @@ import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
-import { getBookPurchaseFlags } from '../../../../utils/book';
+import { getBookPurchaseFlags, formatFileSize } from '../../../../utils/book';
 import { slugify } from '../../../../utils/slug';
 import { generateBrandedQRCode, downloadQRCode } from '../../../../utils/qrCode';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/jpg'];
+// Firebase Storage itself has no such limit — this is about the buyer, who has
+// to download whatever is put here, and about the upload surviving a phone
+// connection.
+const MAX_PDF_BYTES = 50 * 1024 * 1024;
 
 const EMPTY_BOOK = {
   title: '',
@@ -28,7 +32,12 @@ const EMPTY_BOOK = {
   customLabel: '',
   customLink: '',
   link: '',
-  deliveryLink: '',
+  // The PDF sold through Buy Now: a Storage PATH, never a URL. See
+  // utils/book.js#getBookFile and storage.rules for why that distinction is
+  // the entire security model here.
+  filePath: null,
+  fileName: null,
+  fileSize: 0,
   coverUrl: null,
   backCoverUrl: null,
   overview: '',
@@ -94,7 +103,6 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
       ...book,
       title: String(book.title ?? ''),
       price: String(book.price ?? ''),
-      deliveryLink: String(book.deliveryLink ?? ''),
       link: String(book.link ?? ''),
       customLabel: String(book.customLabel ?? ''),
       customLink: String(book.customLink ?? ''),
@@ -103,6 +111,8 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
       customEnabled: custom,
     };
   });
+  const [pdfFile, setPdfFile] = useState(null);
+  const [pdfDragging, setPdfDragging] = useState(false);
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState(book?.coverUrl || null);
   const [backCoverFile, setBackCoverFile] = useState(null);
@@ -159,6 +169,40 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
     set('backCoverUrl', null);
   };
 
+  const handlePdfFile = (file) => {
+    if (!file) return;
+    // Checked on the extension too: some browsers hand over an empty or
+    // generic type for a file dragged out of certain folders, and rejecting a
+    // genuine PDF over that is worse than accepting one mislabelled.
+    const looksLikePdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+    if (!looksLikePdf) {
+      notify && notify('Please upload a PDF file.', 'warn');
+      return;
+    }
+    if (file.size > MAX_PDF_BYTES) {
+      notify && notify(`That PDF is ${formatFileSize(file.size)} — the limit is 50 MB.`, 'warn');
+      return;
+    }
+    setPdfFile(file);
+    set('fileName', file.name);
+    set('fileSize', file.size);
+  };
+
+  const handlePdfDrop = (e) => {
+    e.preventDefault();
+    setPdfDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) handlePdfFile(file);
+  };
+
+  const removePdf = (e) => {
+    e.stopPropagation();
+    setPdfFile(null);
+    set('filePath', null);
+    set('fileName', null);
+    set('fileSize', 0);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const title = String(form.title ?? '').trim();
@@ -168,8 +212,8 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
       notify && notify('Enable at least one purchase option — Buy Now, Buy on Amazon or your own button.', 'warn');
       return;
     }
-    if (form.buyNowEnabled && !String(form.deliveryLink ?? '').trim()) {
-      notify && notify('Please add a delivery link — it\'s what gets emailed to buyers after purchase.', 'warn');
+    if (form.buyNowEnabled && !pdfFile && !form.filePath) {
+      notify && notify('Please upload the book\'s PDF — it\'s what buyers download after purchase.', 'warn');
       return;
     }
     if (form.amazonEnabled && !String(form.link ?? '').trim()) {
@@ -182,6 +226,16 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
     }
     setUploading(true);
     try {
+      let filePath = form.filePath || null;
+      if (pdfFile && currentUser) {
+        // Deliberately no getDownloadURL() call: reads on bookfiles/** are
+        // denied to every client, so it would fail — and a URL is exactly what
+        // must never end up on this record. The path alone is stored, and
+        // getBookDownload signs it for verified buyers.
+        const path = `bookfiles/${currentUser.uid}/${Date.now()}-${pdfFile.name}`;
+        await uploadBytes(ref(storage, path), pdfFile, { contentType: 'application/pdf' });
+        filePath = path;
+      }
       let coverUrl = form.coverUrl || null;
       if (coverFile && currentUser) {
         const storageRef = ref(storage, `books/${currentUser.uid}/${Date.now()}-${coverFile.name}`);
@@ -194,10 +248,14 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
         await uploadBytes(backStorageRef, backCoverFile);
         backCoverUrl = await getDownloadURL(backStorageRef);
       }
-      onSave({ ...form, title, price, coverUrl, backCoverUrl });
+      // deliveryLink is dropped rather than carried forward: books are
+      // delivered as a PDF hosted here now, and leaving the old external link
+      // on a re-saved record would keep a second, ungated copy in circulation.
+      const { deliveryLink: _retiredExternalLink, ...rest } = form;
+      onSave({ ...rest, title, price, filePath, coverUrl, backCoverUrl });
     } catch (err) {
-      console.error('Failed to upload cover image:', err);
-      notify && notify('Failed to upload cover image. Please try again.', 'error');
+      console.error('Failed to upload book files:', err);
+      notify && notify('Failed to upload. Please check your connection and try again.', 'error');
     } finally {
       setUploading(false);
     }
@@ -357,18 +415,62 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <ToggleRow
                 title="Buy Now"
-                sub="Checkout on mindGigs — delivered by email"
+                sub="Checkout on mindGigs — the PDF downloads here"
                 checked={form.buyNowEnabled}
                 onChange={() => set('buyNowEnabled', !form.buyNowEnabled)}
               />
               {form.buyNowEnabled && (
                 <div style={{ paddingLeft: 4 }}>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-                    Delivery Link <span style={{ color: '#e84444' }}>*</span> <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(PDF, Google Drive, Dropbox, etc.)</span>
+                    Book PDF <span style={{ color: '#e84444' }}>*</span>
                   </label>
-                  <input className="input" type="url" value={form.deliveryLink} onChange={(e) => set('deliveryLink', e.target.value)} placeholder="https://drive.google.com/..." required style={{ width: '100%' }} />
+                  <div
+                    onDragOver={(e) => { e.preventDefault(); setPdfDragging(true); }}
+                    onDragLeave={() => setPdfDragging(false)}
+                    onDrop={handlePdfDrop}
+                    onClick={() => document.getElementById('book-pdf-input').click()}
+                    style={{
+                      border: `2px dashed ${pdfDragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
+                      borderRadius: 12, padding: '22px 18px', textAlign: 'center', cursor: 'pointer',
+                      background: pdfDragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
+                      transition: 'all 0.2s', position: 'relative',
+                    }}
+                  >
+                    <input
+                      id="book-pdf-input"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      style={{ display: 'none' }}
+                      onChange={(e) => handlePdfFile(e.target.files[0])}
+                    />
+                    {form.fileName ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={removePdf}
+                          title="Remove PDF"
+                          style={{ position: 'absolute', top: 8, right: 8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.16)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                        >
+                          <X size={12} color="var(--sl)" />
+                        </button>
+                        <FileText size={26} color="var(--teal)" style={{ marginBottom: 6 }} />
+                        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--teal)', wordBreak: 'break-word' }}>{form.fileName}</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
+                          {formatFileSize(form.fileSize) ? `${formatFileSize(form.fileSize)} · ` : ''}
+                          {pdfFile ? 'Uploads when you save' : 'Stored on mindGigs'} · click to replace
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud size={28} color="var(--mu)" style={{ marginBottom: 6 }} />
+                        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Drag & drop or click to upload</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>PDF only · up to 50 MB</div>
+                      </>
+                    )}
+                  </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
-                    This is what gets emailed to buyers automatically right after purchase.
+                    Buyers download this straight from mindGigs after paying. It's never shared publicly —
+                    the file stays private and each download link is issued only to someone who bought the book.
                   </div>
                 </div>
               )}
@@ -714,6 +816,19 @@ export function Books({ user, expertData, notify }) {
                   </div>
                 </div>
                 {book.author && <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginBottom: 8 }}>by {book.author}</div>}
+                {/* Buy Now with no PDF behind it takes money and delivers
+                    nothing, and a listing carried over from the delivery-link
+                    era is exactly that — so it's called out on the card rather
+                    than left to be discovered inside the editor. */}
+                {getBookPurchaseFlags(book).buyNow && (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, alignSelf: 'flex-start', fontSize: '0.68rem', fontWeight: 700, padding: '3px 9px', borderRadius: 20, marginBottom: 8,
+                    background: book.filePath ? 'rgba(26,184,160,0.1)' : 'rgba(232,68,68,0.08)',
+                    color: book.filePath ? 'var(--teal)' : '#e84444' }}
+                  >
+                    <FileText size={11} />
+                    {book.filePath ? 'PDF attached' : 'No PDF — add one'}
+                  </div>
+                )}
                 <p style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: 16, lineHeight: 1.5, flex: 1 }}>
                   {book.tagline || 'No tagline provided.'}
                 </p>

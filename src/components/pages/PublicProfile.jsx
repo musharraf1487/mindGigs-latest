@@ -29,7 +29,8 @@ import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
 import { ApproxPrice } from '../common/ApproxPrice';
 import { renderFormattedText } from '../../utils/richText';
-import { getBookPurchaseFlags, getBookCustomLabel } from '../../utils/book';
+import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef } from '../../utils/book';
+import { BookDownloadModal } from '../common/BookDownloadModal';
 
 const BADGE_BG = 'rgba(25, 181, 166, 0.08)';
 // How many lines of the bio are visible before the "more" toggle. Line-based
@@ -383,6 +384,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // opens on comes from the account's activeMode, not from a role lookup.
   const dashboardRoute = userData?.role === 'admin' ? 'admin-dashboard' : 'dashboard';
   const [checkoutLoading, setCheckoutLoading] = useState(null);
+  const [bookDownload, setBookDownload] = useState(null);
   // The purchase awaiting confirmation in the Order Summary modal — every
   // non-free product/subscription/book pauses here before actually charging.
   const [pendingPurchase, setPendingPurchase] = useState(null); // { type: 'product'|'subscription', item, couponKey }
@@ -591,7 +593,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           currentUser.email,
           item.deliveryLink || item.fileUrl || null,
           currentUser.uid,
-          appliedCoupon
+          appliedCoupon,
+          // Only a book carries a filePath. Sending the ref is what brings the
+          // buyer back from Stripe onto their download rather than the landing page.
+          getBookFile(item) ? buildBookRef(expert?.id || expert?.uid || '', item) : null
         );
       }
       // On success, initiate*Payment redirects the browser away — nothing left to do here.
@@ -601,7 +606,33 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
     }
   };
 
-  const handleBuyBookNow = (book) => handleBuyNow(book);
+  // Books whose PDF is hosted here take their own free path: the file is put in
+  // front of the reader immediately instead of being described in an email.
+  // Everything else — priced books, books that only have external buy buttons —
+  // falls through to the shared product handler.
+  const handleBuyBookNow = async (book) => {
+    const ref = getBookFile(book) ? buildBookRef(expert?.id || expert?.uid || '', book) : null;
+    if (!ref || !isExplicitlyFree(book.price)) return handleBuyNow(book);
+    if (!currentUser) { goToSignup(); return; }
+    if (blockSelfPurchase()) return;
+
+    setCheckoutLoading(`prod-${book.title}`);
+    try {
+      await confirmFreeProduct(
+        expert?.id || expert?.uid || '',
+        book.title,
+        currentUser.email,
+        null,
+        currentUser.uid,
+        ref
+      );
+      setBookDownload({ ref, title: book.title });
+    } catch (err) {
+      notify(err.message || 'Failed to complete your free purchase. Please try again.', 'error');
+    } finally {
+      setCheckoutLoading(null);
+    }
+  };
 
   const handleBuyBookAmazon = (book) => {
     if (!book.link) return;
@@ -691,6 +722,14 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           checkoutLoading === `${pendingPurchase.type === 'subscription' ? 'sub' : 'prod'}-${pendingPurchase.item.title}`
         }
       />
+      {bookDownload && (
+        <BookDownloadModal
+          bookRef={bookDownload.ref}
+          title={bookDownload.title}
+          nav={nav}
+          onClose={() => setBookDownload(null)}
+        />
+      )}
       {/* Nav */}
       <div
         style={{
@@ -1135,7 +1174,9 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           {buyNow && (
                             <button className="btn btn-pr btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookNow(b)}>
-                              {checkoutLoading === `prod-${b.title}` ? '...' : 'Buy Now'}
+                              {checkoutLoading === `prod-${b.title}`
+                                ? '...'
+                                : (getBookFile(b) && isExplicitlyFree(b.price) ? 'Download Free' : 'Buy Now')}
                             </button>
                           )}
                           {amazon && (
