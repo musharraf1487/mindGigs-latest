@@ -23,6 +23,7 @@ import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
 import { validateCoupon, couponDiscountCents, couponRejectionMessage } from '../../services/affiliateService';
 import { getStoredReferralCode } from '../../services/referralService';
+import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
@@ -440,6 +441,18 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // passed in only as an instant-paint placeholder while that load completes.
   const [expert, setExpert] = useState(expertProp);
 
+  // A purchase this same visitor started before being sent off to sign up.
+  // Read once on mount; the actual dispatch waits for the account and the live
+  // expert doc (see the effect below the purchase handlers).
+  //
+  // A pure read, not a read-and-clear: StrictMode invokes state initializers
+  // twice, and consuming here would let the second call find nothing and lose
+  // the resume in development. Only the shape is checked here — which expert it
+  // belongs to is checked at dispatch, against the loaded doc rather than the
+  // placeholder, which may still be null on a deep link.
+  const [resumeIntent] = useState(() => peekPendingIntent('purchase'));
+  const [resumeHandled, setResumeHandled] = useState(false);
+
   useEffect(() => {
     setExpert(expertProp);
     const expertId = expertProp?.id || expertProp?.uid;
@@ -475,6 +488,27 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
 
   const goToSignup = () => nav('signup', { role: 'client', expertId: expert?.id || expert?.uid });
 
+  /**
+   * The auth wall in front of every paid thing on this page. Parks WHAT they
+   * were buying before handing off to signup, so the trip back lands on the
+   * order summary for that exact item instead of on a dashboard with the
+   * choice thrown away — the same treatment booking already got.
+   *
+   * `kind` is what the resume needs to know to pick the right handler again;
+   * everything else the handlers need is on `item`.
+   */
+  const bounceToSignup = (kind, item, message) => {
+    savePendingIntent({
+      type: 'purchase',
+      kind,
+      expertId: expert?.id || expert?.uid,
+      expert,
+      item,
+    });
+    notify(message, 'warn');
+    goToSignup();
+  };
+
   // A blank price (e.g. an unpriced "Custom" offering) is not the same as an
   // explicit "$0" — only the latter should skip checkout and grant free access.
   const isExplicitlyFree = (priceStr) => {
@@ -507,7 +541,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
       return;
     }
     if (!currentUser) {
-      goToSignup();
+      bounceToSignup('subscription', sub, `Create your account to subscribe to ${sub.title}.`);
       return;
     }
     if (blockSelfPurchase()) return;
@@ -524,7 +558,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
 
   const handleBuyNow = async (product) => {
     if (!currentUser) {
-      goToSignup();
+      bounceToSignup('product', product, `Create your account to get ${product.title}.`);
       return;
     }
     if (blockSelfPurchase()) return;
@@ -613,7 +647,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   const handleBuyBookNow = async (book) => {
     const ref = getBookFile(book) ? buildBookRef(expert?.id || expert?.uid || '', book) : null;
     if (!ref || !isExplicitlyFree(book.price)) return handleBuyNow(book);
-    if (!currentUser) { goToSignup(); return; }
+    if (!currentUser) {
+      bounceToSignup('product', book, `Create your account to read ${book.title}.`);
+      return;
+    }
     if (blockSelfPurchase()) return;
 
     setCheckoutLoading(`prod-${book.title}`);
@@ -633,6 +670,34 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
       setCheckoutLoading(null);
     }
   };
+
+  /**
+   * Picks the parked purchase back up on the way in from signup or login.
+   *
+   * Waits for both the account and the live expert doc: the handlers price the
+   * item off `expert`, which arrives a tick after the placeholder. Matching on
+   * the loaded doc also means an intent parked on someone else's profile stays
+   * parked rather than firing against the wrong seller.
+   */
+  useEffect(() => {
+    if (!resumeIntent?.item || resumeHandled) return;
+    if (!currentUser) return;
+    const here = String(expert?.id || expert?.uid || '');
+    if (!here || String(resumeIntent.expertId) !== here) return;
+
+    setResumeHandled(true);
+    // Cleared before dispatching, not after: these handlers can navigate away
+    // to Stripe, and an intent left parked would fire again on the next visit
+    // to this profile — charging for something they already bought.
+    clearPendingIntent();
+
+    // handleBuyBookNow is the safe superset for everything that isn't a
+    // subscription: a product or custom offering has no filePath, so
+    // getBookFile returns null and it falls straight through to handleBuyNow.
+    if (resumeIntent.kind === 'subscription') handleSubscribe(resumeIntent.item);
+    else handleBuyBookNow(resumeIntent.item);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeIntent, resumeHandled, currentUser, expert?.id, expert?.uid]);
 
   const handleBuyBookAmazon = (book) => {
     if (!book.link) return;

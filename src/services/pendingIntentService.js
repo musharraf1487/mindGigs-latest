@@ -3,11 +3,17 @@
  * "What I was in the middle of doing when you asked me to sign in."
  *
  * A visitor can go a long way into a flow before hitting the one wall that
- * needs an account. Booking is the case that matters: pick an expert, open the
+ * needs an account. Booking is the clearest case: pick an expert, open the
  * calendar, choose a day, choose a time — and only then does the flow need to
  * know who they are. Sending them to signup used to throw all of that away and
  * drop them on the dashboard, so finishing the booking meant navigating back to
  * the expert, reopening the calendar and re-picking the same slot from memory.
+ *
+ * The same wall sits in front of every other paid thing on the platform —
+ * books, digital products, custom offerings and subscriptions — and they all
+ * used to have the same problem: hit "Buy", get asked to sign up, and land on
+ * a dashboard with no memory of what you were buying. They now park an intent
+ * here too.
  *
  * So the flow parks its state here before handing off to signup/login, and
  * picks it back up on the way in. The auth pages only decide WHERE to go
@@ -25,10 +31,19 @@ const STORAGE_KEY = 'mindgigs_pending_intent';
 const TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 /**
- * Parks an intent. Shape:
- *   { type: 'booking', expertId, expert, session, date, time }
- * `expert` and `session` are the objects the destination page needs as props —
- * stored whole so the resume doesn't depend on the experts list having loaded.
+ * Parks an intent. Shapes:
+ *   { type: 'booking',  expertId, expert, session, date, time }
+ *   { type: 'purchase', kind: 'product' | 'subscription', expertId, expert, item }
+ *   { type: 'book',     expertId, expert, book }
+ *
+ * `expert`, `session`, `item` and `book` are the objects the destination page
+ * needs as props — stored whole so the resume doesn't depend on the experts
+ * list having loaded.
+ *
+ * 'purchase' covers digital products, custom offerings, books bought from the
+ * profile page and subscriptions, because on the profile they all funnel
+ * through the same two handlers. 'book' is the standalone book page, which has
+ * its own route and its own free-download path.
  */
 export function savePendingIntent(intent) {
   if (typeof window === 'undefined' || !intent?.type) return;
@@ -86,6 +101,15 @@ export function intentDestination() {
   if (!intent) return null;
   if (intent.type === 'booking') {
     return ['booking', { expertId: intent.expertId, expert: intent.expert, session: intent.session }];
+  }
+  // Both profile-page purchase kinds resume on the profile itself — that is
+  // where the order summary lives, and where the seller's other offerings are
+  // if they change their mind on the way back.
+  if (intent.type === 'purchase') {
+    return ['public-profile', { expertId: intent.expertId, expert: intent.expert }];
+  }
+  if (intent.type === 'book') {
+    return ['book-detail', { expertId: intent.expertId, expert: intent.expert, book: intent.book }];
   }
   return null;
 }

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowLeft, BookOpen, Share2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
@@ -44,7 +45,15 @@ export function BookDetailPage({ nav, notify, expert, book }) {
   const [pendingBuy, setPendingBuy] = useState(false);
   const [downloadRef, setDownloadRef] = useState(null);
 
-  if (!book) return null;
+  // A buy this visitor started before being sent off to sign up. Peeked rather
+  // than consumed — StrictMode invokes state initializers twice, and taking it
+  // here would leave the second call with nothing to resume.
+  //
+  // These sit above the `!book` bail-out below because hooks can't run behind a
+  // conditional return; the bail-out moved down to just before the JSX for the
+  // same reason. Everything between is null-safe.
+  const [resumeIntent] = useState(() => peekPendingIntent('book'));
+  const [resumeHandled, setResumeHandled] = useState(false);
 
   const expertId = expert?.id || expert?.uid || '';
   const bookFile = getBookFile(book);
@@ -64,6 +73,11 @@ export function BookDetailPage({ nav, notify, expert, book }) {
 
   const handleBuyBookNow = async () => {
     if (!currentUser) {
+      // Park the book before handing off to signup, so the trip back lands on
+      // this page mid-purchase instead of on a dashboard with nothing to show
+      // for the click.
+      savePendingIntent({ type: 'book', expertId, expert, book });
+      notify(`Create your account to get ${book.title}.`, 'warn');
       goToSignup();
       return;
     }
@@ -124,6 +138,29 @@ export function BookDetailPage({ nav, notify, expert, book }) {
     navigator.clipboard.writeText(url);
     notify('Book link copied!');
   };
+
+  /**
+   * Picks the parked buy back up on the way in from signup or login.
+   *
+   * Matched on both the seller and the title: an intent parked on a different
+   * book stays parked rather than charging for whichever one this page happens
+   * to be showing.
+   */
+  useEffect(() => {
+    if (!book || !resumeIntent || resumeHandled) return;
+    if (!currentUser || !expertId) return;
+    if (String(resumeIntent.expertId) !== String(expertId)) return;
+    if (resumeIntent.book?.title !== book.title) return;
+
+    setResumeHandled(true);
+    // Cleared before dispatching, not after: a priced book redirects to Stripe,
+    // and an intent left parked would fire again on the next visit.
+    clearPendingIntent();
+    handleBuyBookNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book, resumeIntent, resumeHandled, currentUser, expertId]);
+
+  if (!book) return null;
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--gmt)', padding: 'clamp(56px, 9vw, 80px) clamp(14px, 4vw, 24px) 64px' }}>
