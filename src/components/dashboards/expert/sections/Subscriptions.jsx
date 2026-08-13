@@ -640,7 +640,7 @@ export function Subscriptions({ user, expertData, notify }) {
             <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>Loading subscribers...</div>
           </div>
         ) : subscribers.length > 0 ? (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="table-scroll">
             <table className="table" style={{ width: '100%' }}>
               <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>

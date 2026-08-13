@@ -69,9 +69,28 @@
   overflow: hidden;
 }
 
+/* Sits between .table-wrap and a wide table. The wrap itself has to keep
+   `overflow: hidden` to clip its rounded corners, which silently *cut off* any
+   table wider than the column — the admin Users table (eight columns, ending
+   in Actions) lost its right-hand end entirely, with no scrollbar to say so.
+   This scrolls that overflow instead of hiding it, and stays inside the card
+   so the page never pans. */
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
+}
+
+/* Columns size to their content and the table scrolls, rather than being
+   squeezed until every cell wraps to three lines. `min-width: 100%` keeps it
+   filling the card when there's room to spare. */
+.table-scroll > .table {
+  width: max-content;
+  min-width: 100%;
 }
 
 .table th {

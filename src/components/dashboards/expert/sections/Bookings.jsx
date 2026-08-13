@@ -179,7 +179,7 @@ export function Bookings({ user, expertData, notify }) {
 
       <div className="card" style={{ overflow: 'hidden' }}>
         {filteredBookings.length > 0 ? (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="table-scroll">
             <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>

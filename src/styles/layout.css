@@ -1,7 +1,14 @@
 /* ── SIDEBAR LAYOUT ── */
+/* One variable drives both the panel width and the main column's offset, so
+   collapsing the rail can never leave a gap or an overlap between them. */
 .dash-layout {
+  --sb-w: 260px;
   display: flex;
   min-height: 100vh;
+}
+
+.dash-layout.is-collapsed {
+  --sb-w: 76px;
 }
 
 /* Dark panel, matching the site's dark surface (--text-main, #0F172A).
@@ -12,7 +19,7 @@
    divider. One shared sidebar now serves both dashboard modes and admin, so
    this is fixed once here rather than per-dashboard. */
 .sidebar {
-  width: 260px;
+  width: var(--sb-w);
   background: var(--text-main);
   flex-shrink: 0;
   display: flex;
@@ -22,8 +29,12 @@
   left: 0;
   bottom: 0;
   overflow-y: auto;
+  /* Labels are still in the DOM while the rail is collapsing; without this they
+     spill out of the narrowing panel for the length of the transition. */
+  overflow-x: hidden;
   z-index: 50;
   border-right: 1px solid rgba(255, 255, 255, 0.07);
+  transition: width 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sidebar-admin,
@@ -32,11 +43,43 @@
 }
 
 .sidebar-logo {
-  padding: 24px 20px;
+  padding: 20px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 72px;
+}
+
+/* The brand half of the logo row — the half that goes away when collapsed,
+   leaving just the expand button. */
+.sidebar-logo-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.sidebar-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
+.sidebar-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
 }
 
 .sidebar-logo-mark {
@@ -151,16 +194,85 @@
   flex-shrink: 0;
 }
 
+.nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+}
+
 .sidebar-footer {
   padding: 16px 20px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
+/* ── COLLAPSED RAIL ──
+   Icons only, plus the expand button at the top. Everything that carries text
+   is hidden rather than shrunk — a 76px column can't hold a label, and half a
+   word is worse than none. Each nav item keeps a `title`, so hovering an icon
+   still names the section. */
+.dash-layout.is-collapsed .sidebar-logo {
+  justify-content: center;
+  padding: 20px 12px;
+}
+
+.dash-layout.is-collapsed .sidebar-logo-main,
+.dash-layout.is-collapsed .nav-label,
+.dash-layout.is-collapsed .nav-group-label {
+  display: none;
+}
+
+.dash-layout.is-collapsed .sidebar-nav {
+  padding: 12px 10px;
+}
+
+/* Stands in for the group heading, so the sections still read as grouped
+   without the text that named them. */
+.nav-group-sep {
+  height: 1px;
+  margin: 12px 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dash-layout.is-collapsed .nav-item {
+  justify-content: center;
+  gap: 0;
+  padding: 12px 0;
+}
+
+.dash-layout.is-collapsed .sidebar-footer {
+  padding: 14px 10px;
+}
+
+/* Shared shape for the icon-only stand-ins the sidebars swap in when
+   collapsed (mode switch, find experts, logout, the user chip). */
+.rail-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
 .dash-main {
-  margin-left: 260px;
+  margin-left: var(--sb-w);
   flex: 1;
   min-height: 100vh;
   background: var(--cr);
+  /* A flex item's default `min-width: auto` lets an over-wide child (a table,
+     a long unbroken string) stretch the column past the viewport, which pans
+     the whole page sideways and pushes content out of reach — the sidebar
+     stays put while everything else slides under it. `min-width: 0` makes the
+     column keep the viewport's width and forces wide children to scroll
+     inside their own container instead. This used to be set only below 900px,
+     so the desktop admin tables did exactly that. */
+  min-width: 0;
+  /* `clip` rather than `hidden`: hidden would make this a scroll container and
+     the sticky topbar would stop sticking to the viewport. */
+  overflow-x: clip;
+  transition: margin-left 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .dash-main-dark {
@@ -210,8 +322,14 @@
   display: none;
 }
 
+/* Capped and centred. Unbounded, a 2560px monitor stretched every table and
+   stat row the full width of the glass, which is what made the admin screens
+   read as sprawling. */
 .dash-content {
   padding: 32px;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
 }
 
 /* ── DASHBOARD ON MOBILE ──
@@ -242,11 +360,31 @@
 
   .dash-main {
     margin-left: 0;
-    /* Without this a wide child (a table, a long unbroken string) stretches the
-       flex item instead of scrolling inside it, and the whole page pans. */
-    min-width: 0;
     max-width: 100vw;
-    overflow-x: hidden;
+  }
+
+  /* The rail preference is ignored at drawer widths (see DashShell), but keep
+     the CSS honest in case the class ever outlives a resize. */
+  .dash-layout.is-collapsed .sidebar-logo-main {
+    display: flex;
+  }
+
+  .dash-layout.is-collapsed .nav-label {
+    display: inline;
+  }
+
+  .dash-layout.is-collapsed .nav-group-label {
+    display: block;
+  }
+
+  .dash-layout.is-collapsed .nav-item {
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 11px 12px;
+  }
+
+  .sidebar-collapse-btn {
+    display: none;
   }
 
   .dash-menu-toggle {

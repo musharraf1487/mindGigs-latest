@@ -391,167 +391,169 @@ export function Users({ user, notify }) {
           {loading && <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>Syncing...</span>}
         </div>
         {filteredUsers.length > 0 ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Verified</th>
-                <th>Profile</th>
-                <th>Joined</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredUsers.map((u, i) => (
-                <tr key={u.id || i}>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <div style={{ width: 34, height: 34, borderRadius: '50%', background: roleBg[u.role] || 'rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        {roleIcon(u.role)}
-                      </div>
-                      <span style={{ fontWeight: 600, color: 'var(--ch)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        {u.name}
-                        {u.verified && <VerifiedBadge size={13} />}
-                      </span>
-                    </div>
-                  </td>
-                  <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{u.email}</td>
-                  <td>
-                    <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--fu)', textTransform: 'capitalize', background: roleBg[u.role], color: roleColor[u.role] }}>
-                      {u.role}
-                    </span>
-                  </td>
-                  <td>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: u.status === 'suspended' ? 'rgba(232,68,68,0.08)' : 'rgba(26,184,160,0.08)', color: u.status === 'suspended' ? '#e84444' : 'var(--teal)' }}>
-                      {u.status === 'suspended' ? <UserX size={10} /> : <UserCheck size={10} />} {u.status}
-                    </span>
-                  </td>
-                  <td>
-                    {u.role === 'expert' ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <button
-                          disabled={togglingVerified === u.id}
-                          onClick={() => handleToggleVerified(u)}
-                          title={u.verified ? 'Remove the blue tick' : 'Award the blue tick'}
-                          style={{
-                            padding: '5px 10px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
-                            background: u.verified ? 'rgba(29,155,240,0.1)' : 'rgba(0,0,0,0.04)',
-                            color: u.verified ? '#1d9bf0' : 'var(--mu)',
-                            border: u.verified ? '1px solid rgba(29,155,240,0.3)' : '1px solid rgba(0,0,0,0.08)',
-                            display: 'flex', alignItems: 'center', gap: 5,
-                          }}>
-                          {togglingVerified === u.id
-                            ? '...'
-                            : u.verified
-                              ? <><VerifiedBadge size={12} title="Verified" /> Verified</>
-                              : <><BadgeCheck size={12} /> Verify</>}
-                        </button>
-                        {/* A request the admin hasn't ruled on yet — the only
-                            place the pending state is actionable. */}
-                        {!u.verified && u.verificationStatus === 'pending' && (
-                          <>
-                            <span style={{ padding: '3px 8px', borderRadius: '100px', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(255,155,81,0.1)', color: 'var(--gb)' }}>
-                              Requested
-                            </span>
-                            <button
-                              disabled={togglingVerified === u.id}
-                              onClick={() => handleDeclineVerification(u)}
-                              title="Decline this request"
-                              style={{
-                                padding: '4px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer',
-                                background: 'transparent', color: 'var(--mu)', border: '1px solid rgba(0,0,0,0.08)',
-                              }}>
-                              Decline
-                            </button>
-                          </>
-                        )}
-                        {!u.verified && u.verificationStatus === 'rejected' && (
-                          <span style={{ fontSize: '0.7rem', color: 'var(--mu)' }}>declined</span>
-                        )}
-                      </div>
-                    ) : (
-                      <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>—</span>
-                    )}
-                  </td>
-                  <td>
-                    {u.role === 'expert' ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <div
-                          onClick={() => togglingProfile !== u.id && handleToggleProfile(u)}
-                          title={u.profileActive === false ? 'Hidden from expert listings' : 'Visible in expert listings'}
-                          style={{
-                            width: 38, height: 21, borderRadius: 11, cursor: togglingProfile === u.id ? 'wait' : 'pointer',
-                            transition: 'background 0.2s', position: 'relative', flexShrink: 0,
-                            background: u.profileActive === false ? 'rgba(0,0,0,0.15)' : 'var(--teal)',
-                            opacity: togglingProfile === u.id ? 0.6 : 1,
-                          }}
-                        >
-                          <div style={{
-                            position: 'absolute', top: 2.5, left: u.profileActive === false ? 3 : 20,
-                            width: 16, height: 16, borderRadius: '50%', background: '#fff',
-                            transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
-                          }} />
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Verified</th>
+                  <th>Profile</th>
+                  <th>Joined</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredUsers.map((u, i) => (
+                  <tr key={u.id || i}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ width: 34, height: 34, borderRadius: '50%', background: roleBg[u.role] || 'rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          {roleIcon(u.role)}
                         </div>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 600, color: u.profileActive === false ? 'var(--mu)' : 'var(--teal)' }}>
-                          {u.profileActive === false ? 'Off' : 'On'}
+                        <span style={{ fontWeight: 600, color: 'var(--ch)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          {u.name}
+                          {u.verified && <VerifiedBadge size={13} />}
                         </span>
                       </div>
-                    ) : (
-                      <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>—</span>
-                    )}
-                  </td>
-                  <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{u.joined}</td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        disabled={suspending === u.id}
-                        onClick={() => handleSuspend(u)}
-                        style={{
-                          padding: '5px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
-                          background: u.status === 'suspended' ? 'rgba(26,184,160,0.08)' : 'rgba(232,68,68,0.07)',
-                          color: u.status === 'suspended' ? 'var(--teal)' : '#e84444',
-                          border: u.status === 'suspended' ? '1px solid rgba(26,184,160,0.18)' : '1px solid rgba(232,68,68,0.15)',
-                          display: 'flex', alignItems: 'center', gap: 4,
-                        }}>
-                        {suspending === u.id ? '...' : u.status === 'suspended'
-                          ? <><UserCheck size={11} /> Reactivate</>
-                          : <><UserX size={11} /> Suspend</>}
-                      </button>
-                      {u.id !== currentUser?.uid && u.role !== 'admin' && (
+                    </td>
+                    <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{u.email}</td>
+                    <td>
+                      <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--fu)', textTransform: 'capitalize', background: roleBg[u.role], color: roleColor[u.role] }}>
+                        {u.role}
+                      </span>
+                    </td>
+                    <td>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: u.status === 'suspended' ? 'rgba(232,68,68,0.08)' : 'rgba(26,184,160,0.08)', color: u.status === 'suspended' ? '#e84444' : 'var(--teal)' }}>
+                        {u.status === 'suspended' ? <UserX size={10} /> : <UserCheck size={10} />} {u.status}
+                      </span>
+                    </td>
+                    <td>
+                      {u.role === 'expert' ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <button
+                            disabled={togglingVerified === u.id}
+                            onClick={() => handleToggleVerified(u)}
+                            title={u.verified ? 'Remove the blue tick' : 'Award the blue tick'}
+                            style={{
+                              padding: '5px 10px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
+                              background: u.verified ? 'rgba(29,155,240,0.1)' : 'rgba(0,0,0,0.04)',
+                              color: u.verified ? '#1d9bf0' : 'var(--mu)',
+                              border: u.verified ? '1px solid rgba(29,155,240,0.3)' : '1px solid rgba(0,0,0,0.08)',
+                              display: 'flex', alignItems: 'center', gap: 5,
+                            }}>
+                            {togglingVerified === u.id
+                              ? '...'
+                              : u.verified
+                                ? <><VerifiedBadge size={12} title="Verified" /> Verified</>
+                                : <><BadgeCheck size={12} /> Verify</>}
+                          </button>
+                          {/* A request the admin hasn't ruled on yet — the only
+                              place the pending state is actionable. */}
+                          {!u.verified && u.verificationStatus === 'pending' && (
+                            <>
+                              <span style={{ padding: '3px 8px', borderRadius: '100px', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(255,155,81,0.1)', color: 'var(--gb)' }}>
+                                Requested
+                              </span>
+                              <button
+                                disabled={togglingVerified === u.id}
+                                onClick={() => handleDeclineVerification(u)}
+                                title="Decline this request"
+                                style={{
+                                  padding: '4px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer',
+                                  background: 'transparent', color: 'var(--mu)', border: '1px solid rgba(0,0,0,0.08)',
+                                }}>
+                                Decline
+                              </button>
+                            </>
+                          )}
+                          {!u.verified && u.verificationStatus === 'rejected' && (
+                            <span style={{ fontSize: '0.7rem', color: 'var(--mu)' }}>declined</span>
+                          )}
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>—</span>
+                      )}
+                    </td>
+                    <td>
+                      {u.role === 'expert' ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div
+                            onClick={() => togglingProfile !== u.id && handleToggleProfile(u)}
+                            title={u.profileActive === false ? 'Hidden from expert listings' : 'Visible in expert listings'}
+                            style={{
+                              width: 38, height: 21, borderRadius: 11, cursor: togglingProfile === u.id ? 'wait' : 'pointer',
+                              transition: 'background 0.2s', position: 'relative', flexShrink: 0,
+                              background: u.profileActive === false ? 'rgba(0,0,0,0.15)' : 'var(--teal)',
+                              opacity: togglingProfile === u.id ? 0.6 : 1,
+                            }}
+                          >
+                            <div style={{
+                              position: 'absolute', top: 2.5, left: u.profileActive === false ? 3 : 20,
+                              width: 16, height: 16, borderRadius: '50%', background: '#fff',
+                              transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
+                            }} />
+                          </div>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 600, color: u.profileActive === false ? 'var(--mu)' : 'var(--teal)' }}>
+                            {u.profileActive === false ? 'Off' : 'On'}
+                          </span>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>—</span>
+                      )}
+                    </td>
+                    <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{u.joined}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6 }}>
                         <button
-                          disabled={impersonatingId === u.id}
-                          onClick={() => handleImpersonate(u)}
-                          title="View the site as this user"
+                          disabled={suspending === u.id}
+                          onClick={() => handleSuspend(u)}
                           style={{
                             padding: '5px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
-                            background: 'rgba(37,52,63,0.06)', color: 'var(--gd)', border: '1px solid rgba(37,52,63,0.14)',
+                            background: u.status === 'suspended' ? 'rgba(26,184,160,0.08)' : 'rgba(232,68,68,0.07)',
+                            color: u.status === 'suspended' ? 'var(--teal)' : '#e84444',
+                            border: u.status === 'suspended' ? '1px solid rgba(26,184,160,0.18)' : '1px solid rgba(232,68,68,0.15)',
                             display: 'flex', alignItems: 'center', gap: 4,
                           }}>
-                          {impersonatingId === u.id ? '...' : <><Eye size={11} /> Log in as</>}
+                          {suspending === u.id ? '...' : u.status === 'suspended'
+                            ? <><UserCheck size={11} /> Reactivate</>
+                            : <><UserX size={11} /> Suspend</>}
                         </button>
-                      )}
-                      {u.id !== currentUser?.uid && (
-                        <button
-                          disabled={deleting === u.id}
-                          onClick={() => handleDelete(u)}
-                          title="Permanently remove this profile"
-                          style={{
-                            padding: '5px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
-                            background: 'rgba(232,68,68,0.07)', color: '#e84444', border: '1px solid rgba(232,68,68,0.15)',
-                            display: 'flex', alignItems: 'center', gap: 4,
-                          }}>
-                          {deleting === u.id ? '...' : <><Trash2 size={11} /> Delete</>}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                        {u.id !== currentUser?.uid && u.role !== 'admin' && (
+                          <button
+                            disabled={impersonatingId === u.id}
+                            onClick={() => handleImpersonate(u)}
+                            title="View the site as this user"
+                            style={{
+                              padding: '5px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
+                              background: 'rgba(37,52,63,0.06)', color: 'var(--gd)', border: '1px solid rgba(37,52,63,0.14)',
+                              display: 'flex', alignItems: 'center', gap: 4,
+                            }}>
+                            {impersonatingId === u.id ? '...' : <><Eye size={11} /> Log in as</>}
+                          </button>
+                        )}
+                        {u.id !== currentUser?.uid && (
+                          <button
+                            disabled={deleting === u.id}
+                            onClick={() => handleDelete(u)}
+                            title="Permanently remove this profile"
+                            style={{
+                              padding: '5px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
+                              background: 'rgba(232,68,68,0.07)', color: '#e84444', border: '1px solid rgba(232,68,68,0.15)',
+                              display: 'flex', alignItems: 'center', gap: 4,
+                            }}>
+                            {deleting === u.id ? '...' : <><Trash2 size={11} /> Delete</>}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--mu)' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>

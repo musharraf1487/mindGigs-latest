@@ -1078,36 +1078,38 @@ export function Affiliate({ user, notify }) {
           </button>
         </div>
         {referredUsers.length > 0 ? (
-          <table className="table">
-            <thead>
-              <tr><th>Person</th><th>Joined As</th><th>Joined</th><th>Earned You</th></tr>
-            </thead>
-            <tbody>
-              {referredUsers.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        <User size={14} color="var(--teal)" />
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr><th>Person</th><th>Joined As</th><th>Joined</th><th>Earned You</th></tr>
+              </thead>
+              <tbody>
+                {referredUsers.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <User size={14} color="var(--teal)" />
+                        </div>
+                        <span style={{ fontWeight: 600, color: 'var(--ch)' }}>{r.name || r.email || 'Referred user'}</span>
                       </div>
-                      <span style={{ fontWeight: 600, color: 'var(--ch)' }}>{r.name || r.email || 'Referred user'}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <span style={{
-                      padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600,
-                      background: r.isExpert ? 'rgba(255,155,81,0.1)' : 'rgba(26,184,160,0.1)',
-                      color: r.isExpert ? 'var(--gl)' : 'var(--teal)',
-                    }}>
-                      {r.isExpert ? 'Expert' : 'Client'}
-                    </span>
-                  </td>
-                  <td style={{ color: 'var(--mu)' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatCents(earningsByReferee[r.id]?.amount || 0, earningsByReferee[r.id]?.currency)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </td>
+                    <td>
+                      <span style={{
+                        padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600,
+                        background: r.isExpert ? 'rgba(255,155,81,0.1)' : 'rgba(26,184,160,0.1)',
+                        color: r.isExpert ? 'var(--gl)' : 'var(--teal)',
+                      }}>
+                        {r.isExpert ? 'Expert' : 'Client'}
+                      </span>
+                    </td>
+                    <td style={{ color: 'var(--mu)' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatCents(earningsByReferee[r.id]?.amount || 0, earningsByReferee[r.id]?.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <EmptyState
             icon={<Users size={22} color="var(--teal)" />}
@@ -1130,28 +1132,30 @@ export function Affiliate({ user, notify }) {
           </div>
         </div>
         {couponBuyers.length > 0 ? (
-          <table className="table">
-            <thead>
-              <tr><th>Buyer</th><th>Purchases</th><th>Last Purchase</th><th>You Earned</th></tr>
-            </thead>
-            <tbody>
-              {couponBuyers.map((b) => (
-                <tr key={b.key}>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <div style={{ width: 32, height: 32, borderRadius: '50%', background: b.known ? 'rgba(255,155,81,0.1)' : 'rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        <User size={14} color={b.known ? 'var(--gl)' : 'var(--mu)'} />
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr><th>Buyer</th><th>Purchases</th><th>Last Purchase</th><th>You Earned</th></tr>
+              </thead>
+              <tbody>
+                {couponBuyers.map((b) => (
+                  <tr key={b.key}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div style={{ width: 32, height: 32, borderRadius: '50%', background: b.known ? 'rgba(255,155,81,0.1)' : 'rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <User size={14} color={b.known ? 'var(--gl)' : 'var(--mu)'} />
+                        </div>
+                        <span style={{ fontWeight: 600, color: b.known ? 'var(--ch)' : 'var(--mu)', fontStyle: b.known ? 'normal' : 'italic' }}>{b.name}</span>
                       </div>
-                      <span style={{ fontWeight: 600, color: b.known ? 'var(--ch)' : 'var(--mu)', fontStyle: b.known ? 'normal' : 'italic' }}>{b.name}</span>
-                    </div>
-                  </td>
-                  <td style={{ color: 'var(--mu)' }}>{b.count}</td>
-                  <td style={{ color: 'var(--mu)' }}>{b.lastAt ? new Date(b.lastAt).toLocaleDateString() : '—'}</td>
-                  <td style={{ fontWeight: 700, color: 'var(--gl)' }}>{formatCents(b.earned, b.currency)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </td>
+                    <td style={{ color: 'var(--mu)' }}>{b.count}</td>
+                    <td style={{ color: 'var(--mu)' }}>{b.lastAt ? new Date(b.lastAt).toLocaleDateString() : '—'}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--gl)' }}>{formatCents(b.earned, b.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <EmptyState
             icon={<Copy size={22} color="var(--gl)" />}
@@ -1168,44 +1172,46 @@ export function Affiliate({ user, notify }) {
           <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Commission History</div>
         </div>
         {history.length > 0 ? (
-          <table className="table">
-            <thead>
-              <tr><th>Date</th><th>Sale</th><th>Why You Earned</th><th>Amount</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {/* One row per SALE, not per channel — a sale that paid this user
-                  through two channels shows both badges and one combined
-                  amount, rather than appearing twice. */}
-              {history.slice(0, 20).map((c) => (
-                <tr key={c.id}>
-                  <td style={{ fontWeight: 500 }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
-                  <td style={{ color: 'var(--sl)', textTransform: 'capitalize' }}>
-                    {c.saleType || 'sale'}
-                    {c.listAmount ? <span style={{ color: 'var(--mu)' }}> · {formatCents(c.listAmount, c.currency)}</span> : null}
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      {(c.channels || []).map((ch) => (
-                        <span key={ch.key} title={ch.blurb} style={{
-                          padding: '3px 10px', borderRadius: 100, fontSize: '0.7rem', fontWeight: 600,
-                          background: ch.key === 'couponOwner' ? 'rgba(255,155,81,0.1)' : 'rgba(84,119,146,0.1)',
-                          color: ch.key === 'couponOwner' ? 'var(--gl)' : 'var(--gb)',
-                        }}>
-                          {ch.label}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{formatCents(c.amount || 0, c.currency)}</td>
-                  <td>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600, background: c.status === 'paid' ? 'rgba(26,184,160,0.1)' : 'rgba(255,155,81,0.08)', color: c.status === 'paid' ? 'var(--teal)' : 'var(--gb)' }}>
-                      {c.status === 'paid' ? '✓' : '○'} {c.status || 'pending'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr><th>Date</th><th>Sale</th><th>Why You Earned</th><th>Amount</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {/* One row per SALE, not per channel — a sale that paid this user
+                    through two channels shows both badges and one combined
+                    amount, rather than appearing twice. */}
+                {history.slice(0, 20).map((c) => (
+                  <tr key={c.id}>
+                    <td style={{ fontWeight: 500 }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
+                    <td style={{ color: 'var(--sl)', textTransform: 'capitalize' }}>
+                      {c.saleType || 'sale'}
+                      {c.listAmount ? <span style={{ color: 'var(--mu)' }}> · {formatCents(c.listAmount, c.currency)}</span> : null}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {(c.channels || []).map((ch) => (
+                          <span key={ch.key} title={ch.blurb} style={{
+                            padding: '3px 10px', borderRadius: 100, fontSize: '0.7rem', fontWeight: 600,
+                            background: ch.key === 'couponOwner' ? 'rgba(255,155,81,0.1)' : 'rgba(84,119,146,0.1)',
+                            color: ch.key === 'couponOwner' ? 'var(--gl)' : 'var(--gb)',
+                          }}>
+                            {ch.label}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{formatCents(c.amount || 0, c.currency)}</td>
+                    <td>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600, background: c.status === 'paid' ? 'rgba(26,184,160,0.1)' : 'rgba(255,155,81,0.08)', color: c.status === 'paid' ? 'var(--teal)' : 'var(--gb)' }}>
+                        {c.status === 'paid' ? '✓' : '○'} {c.status || 'pending'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <EmptyState
             icon={<DollarSign size={22} color="var(--teal)" />}

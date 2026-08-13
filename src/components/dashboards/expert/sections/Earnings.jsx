@@ -121,7 +121,7 @@ export function Earnings({ user, notify }) {
           <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--gd)' }}>Selling History</h3>
           <button className="btn btn-gh btn-sm" onClick={handleExportCSV}>Export CSV</button>
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        <div className="table-scroll">
           <table className="table" style={{ width: '100%' }}>
             <thead>
               <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>

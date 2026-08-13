@@ -181,7 +181,7 @@ export function Transactions({ user, notify }) {
       {/* Commission Table */}
       <div className="table-wrap" style={{ marginBottom: 32 }}>
         {filtered.length > 0 ? (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="table-scroll">
             <table className="table">
               <thead>
                 <tr>
@@ -249,45 +249,47 @@ export function Transactions({ user, notify }) {
       </div>
       <div className="table-wrap">
         {payouts.length > 0 ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Requested</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payouts.map((p) => (
-                <tr key={p.id}>
-                  <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{p.requestedAt ? new Date(p.requestedAt).toLocaleDateString() : '—'}</td>
-                  <td style={{ fontWeight: 600 }}>{p.affiliateName || '—'}</td>
-                  <td style={{ color: 'var(--sl)', fontSize: '0.85rem' }}>{p.affiliateEmail || '—'}</td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatMoney(p.amount || 0, p.currency)}</td>
-                  <td>
-                    <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'capitalize', background: 'rgba(0,0,0,0.04)', color: STATUS_COLOR[p.status] || 'var(--mu)' }}>
-                      {p.status || 'pending'}
-                    </span>
-                  </td>
-                  <td>
-                    {NEXT_STATUS[p.status] ? (
-                      <button
-                        onClick={() => handleAdvancePayoutStatus(p)}
-                        disabled={updatingPayoutId === p.id}
-                        style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: updatingPayoutId === p.id ? 'wait' : 'pointer', background: 'rgba(26,184,160,0.08)', color: 'var(--teal)', border: '1px solid rgba(26,184,160,0.18)' }}>
-                        <Send size={12} /> {updatingPayoutId === p.id ? 'Updating…' : NEXT_LABEL[p.status]}
-                      </button>
-                    ) : (
-                      <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>✓ Complete</span>
-                    )}
-                  </td>
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Requested</th>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {payouts.map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{p.requestedAt ? new Date(p.requestedAt).toLocaleDateString() : '—'}</td>
+                    <td style={{ fontWeight: 600 }}>{p.affiliateName || '—'}</td>
+                    <td style={{ color: 'var(--sl)', fontSize: '0.85rem' }}>{p.affiliateEmail || '—'}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatMoney(p.amount || 0, p.currency)}</td>
+                    <td>
+                      <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'capitalize', background: 'rgba(0,0,0,0.04)', color: STATUS_COLOR[p.status] || 'var(--mu)' }}>
+                        {p.status || 'pending'}
+                      </span>
+                    </td>
+                    <td>
+                      {NEXT_STATUS[p.status] ? (
+                        <button
+                          onClick={() => handleAdvancePayoutStatus(p)}
+                          disabled={updatingPayoutId === p.id}
+                          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: updatingPayoutId === p.id ? 'wait' : 'pointer', background: 'rgba(26,184,160,0.08)', color: 'var(--teal)', border: '1px solid rgba(26,184,160,0.18)' }}>
+                          <Send size={12} /> {updatingPayoutId === p.id ? 'Updating…' : NEXT_LABEL[p.status]}
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>✓ Complete</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <div style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--mu)' }}>
             <div style={{ fontFamily: 'var(--fu)', fontWeight: 600 }}>No payout requests yet</div>

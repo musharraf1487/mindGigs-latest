@@ -1,5 +1,37 @@
-import React, { useState, useEffect } from 'react';
-import { Menu } from 'lucide-react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+
+const COLLAPSE_KEY = 'mg.sidebarCollapsed';
+
+/* The collapse state lives here rather than in each dashboard because the
+   sidebar *contents* belong to the dashboards but the *chrome* belongs to the
+   shell — expert, client and admin all read the same flag so the rail can't
+   drift between them. */
+const SidebarContext = createContext({ collapsed: false, toggleCollapsed: () => {} });
+
+export const useSidebar = () => useContext(SidebarContext);
+
+/**
+ * The expand/collapse control. Each dashboard drops this into its own logo row
+ * so the button sits at the top of the panel, which is the only thing left
+ * visible there once the rail is collapsed.
+ */
+export function SidebarCollapseButton() {
+  const { collapsed, toggleCollapsed } = useSidebar();
+  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  return (
+    <button
+      type="button"
+      className="sidebar-collapse-btn"
+      onClick={toggleCollapsed}
+      title={label}
+      aria-label={label}
+      aria-expanded={!collapsed}
+    >
+      {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+    </button>
+  );
+}
 
 export function DashShell({
   sidebar,
@@ -12,6 +44,32 @@ export function DashShell({
   // off-canvas drawer opened from the topbar, because at phone widths it
   // otherwise covered the content with no way to dismiss it.
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Desktop-only preference: how the user left the rail last time.
+  const [collapsePref, setCollapsePref] = useState(() => {
+    try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
+  });
+
+  // Below the breakpoint the panel is already an off-canvas drawer, and a
+  // drawer you have to expand before you can read it is just a worse drawer —
+  // so the preference is ignored there rather than rendering an icon rail
+  // inside a full-width drawer.
+  const [isNarrow, setIsNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 900px)');
+    const sync = (e) => setIsNarrow(e.matches);
+    sync(mq);
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const collapsed = collapsePref && !isNarrow;
+
+  const toggleCollapsed = () => setCollapsePref((prev) => {
+    const next = !prev;
+    try { localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0'); } catch { /* private mode */ }
+    return next;
+  });
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -36,32 +94,34 @@ export function DashShell({
   };
 
   return (
-    <div className="dash-layout">
-      <div
-        className={`dash-sidebar-slot${menuOpen ? ' is-open' : ''}`}
-        onClick={handleSidebarClick}
-      >
-        {sidebar}
-      </div>
-      {menuOpen && <div className="dash-scrim" onClick={() => setMenuOpen(false)} />}
-      <div className={`dash-main ${dark ? 'dash-main-dark' : ''}`}>
-        <div className={`dash-topbar ${dark ? 'dash-topbar-dark' : ''}`}>
-          <button
-            type="button"
-            className="dash-menu-toggle"
-            aria-label="Open menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(true)}
-          >
-            <Menu size={20} />
-          </button>
-          <div className="dash-topbar-title">{topbarTitle}</div>
-          <div className="dash-topbar-right">
-            {topbarRight}
-          </div>
+    <SidebarContext.Provider value={{ collapsed, toggleCollapsed }}>
+      <div className={`dash-layout${collapsed ? ' is-collapsed' : ''}`}>
+        <div
+          className={`dash-sidebar-slot${menuOpen ? ' is-open' : ''}`}
+          onClick={handleSidebarClick}
+        >
+          {sidebar}
         </div>
-        <div className="dash-content">{children}</div>
+        {menuOpen && <div className="dash-scrim" onClick={() => setMenuOpen(false)} />}
+        <div className={`dash-main ${dark ? 'dash-main-dark' : ''}`}>
+          <div className={`dash-topbar ${dark ? 'dash-topbar-dark' : ''}`}>
+            <button
+              type="button"
+              className="dash-menu-toggle"
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              <Menu size={20} />
+            </button>
+            <div className="dash-topbar-title">{topbarTitle}</div>
+            <div className="dash-topbar-right">
+              {topbarRight}
+            </div>
+          </div>
+          <div className="dash-content">{children}</div>
+        </div>
       </div>
-    </div>
+    </SidebarContext.Provider>
   );
 }

@@ -251,37 +251,39 @@ export function Analytics({ user }) {
           <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: '2px' }}>Experts and clients ranked by referral earnings (referrals + coupons)</div>
         </div>
         {topAffiliates.length > 0 ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Name</th>
-                <th>Role</th>
-                <th>Affiliate Earnings</th>
-                <th>Pending Payout</th>
-              </tr>
-            </thead>
-            <tbody>
-              {topAffiliates.map((u, i) => (
-                <tr key={u.id}>
-                  <td style={{ color: 'var(--mu)', fontFamily: 'var(--fu)', fontWeight: 700 }}>#{i + 1}</td>
-                  <td style={{ fontWeight: 600 }}>{u.name || '—'}</td>
-                  {/* isExpert, not role — since the single-login merge `role`
-                      only records what they picked at signup, so a buyer who
-                      later set up a seller profile still reads 'client'. */}
-                  <td>
-                    <span style={{
-                      padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--fu)', textTransform: 'capitalize',
-                      background: u.isExpert ? 'rgba(255,178,122,0.1)' : 'rgba(191,201,209,0.1)',
-                      color: u.isExpert ? 'var(--gl)' : 'var(--teal)',
-                    }}>{u.isExpert ? 'expert' : 'client'}</span>
-                  </td>
-                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatCents(u.affiliateEarnings || 0, u.currency)}</td>
-                  <td style={{ color: 'var(--sl)' }}>{formatCents(u.pendingPayout || 0, u.currency)}</td>
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Name</th>
+                  <th>Role</th>
+                  <th>Affiliate Earnings</th>
+                  <th>Pending Payout</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {topAffiliates.map((u, i) => (
+                  <tr key={u.id}>
+                    <td style={{ color: 'var(--mu)', fontFamily: 'var(--fu)', fontWeight: 700 }}>#{i + 1}</td>
+                    <td style={{ fontWeight: 600 }}>{u.name || '—'}</td>
+                    {/* isExpert, not role — since the single-login merge `role`
+                        only records what they picked at signup, so a buyer who
+                        later set up a seller profile still reads 'client'. */}
+                    <td>
+                      <span style={{
+                        padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--fu)', textTransform: 'capitalize',
+                        background: u.isExpert ? 'rgba(255,178,122,0.1)' : 'rgba(191,201,209,0.1)',
+                        color: u.isExpert ? 'var(--gl)' : 'var(--teal)',
+                      }}>{u.isExpert ? 'expert' : 'client'}</span>
+                    </td>
+                    <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatCents(u.affiliateEarnings || 0, u.currency)}</td>
+                    <td style={{ color: 'var(--sl)' }}>{formatCents(u.pendingPayout || 0, u.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <div style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--mu)', fontSize: '0.85rem' }}>No affiliate earnings yet</div>
         )}
@@ -296,50 +298,52 @@ export function Analytics({ user }) {
           </div>
         </div>
         {topActiveUsers.length > 0 ? (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Name</th>
-              <th>Role</th>
-              <th>Sales</th>
-              <th>Joined</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {topActiveUsers.map((u, i) => (
-              <tr key={i}>
-                <td style={{ color: 'var(--mu)', fontFamily: 'var(--fu)', fontWeight: 700 }}>#{i + 1}</td>
-                <td style={{ fontWeight: 600 }}>{u.name}</td>
-                <td>
-                  <span style={{
-                    padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--fu)', textTransform: 'capitalize',
-                    background: u.role === 'expert' ? 'rgba(255,178,122,0.1)' : u.role === 'affiliate' ? 'rgba(191,201,209,0.1)' : 'rgba(138,145,153,0.1)',
-                    color: u.role === 'expert' ? 'var(--gl)' : u.role === 'affiliate' ? 'var(--teal)' : 'var(--mu)',
-                  }}>{u.role}</span>
-                </td>
-                <td style={{ fontWeight: 700, color: 'var(--gd)' }}>
-                  {u.total}
-                  <span style={{ fontSize: '0.72rem', fontWeight: 500, color: 'var(--mu)' }}>
-                    {' '}({u.sold} sold · {u.bought} bought)
-                  </span>
-                </td>
-                <td style={{ color: 'var(--mu)' }}>{u.joined}</td>
-                <td>
-                  <span style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '4px',
-                    padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600,
-                    background: u.status === 'active' ? 'rgba(255,178,122,0.1)' : 'rgba(232,68,68,0.1)',
-                    color: u.status === 'active' ? 'var(--gl)' : 'var(--rd)',
-                  }}>
-                    {u.status === 'active' ? '●' : '○'} {u.status}
-                  </span>
-                </td>
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Sales</th>
+                <th>Joined</th>
+                <th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {topActiveUsers.map((u, i) => (
+                <tr key={i}>
+                  <td style={{ color: 'var(--mu)', fontFamily: 'var(--fu)', fontWeight: 700 }}>#{i + 1}</td>
+                  <td style={{ fontWeight: 600 }}>{u.name}</td>
+                  <td>
+                    <span style={{
+                      padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--fu)', textTransform: 'capitalize',
+                      background: u.role === 'expert' ? 'rgba(255,178,122,0.1)' : u.role === 'affiliate' ? 'rgba(191,201,209,0.1)' : 'rgba(138,145,153,0.1)',
+                      color: u.role === 'expert' ? 'var(--gl)' : u.role === 'affiliate' ? 'var(--teal)' : 'var(--mu)',
+                    }}>{u.role}</span>
+                  </td>
+                  <td style={{ fontWeight: 700, color: 'var(--gd)' }}>
+                    {u.total}
+                    <span style={{ fontSize: '0.72rem', fontWeight: 500, color: 'var(--mu)' }}>
+                      {' '}({u.sold} sold · {u.bought} bought)
+                    </span>
+                  </td>
+                  <td style={{ color: 'var(--mu)' }}>{u.joined}</td>
+                  <td>
+                    <span style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '4px',
+                      padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600,
+                      background: u.status === 'active' ? 'rgba(255,178,122,0.1)' : 'rgba(232,68,68,0.1)',
+                      color: u.status === 'active' ? 'var(--gl)' : 'var(--rd)',
+                    }}>
+                      {u.status === 'active' ? '●' : '○'} {u.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         ) : (
           <div style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--mu)', fontSize: '0.85rem' }}>No sales yet</div>
         )}

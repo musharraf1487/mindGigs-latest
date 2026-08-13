@@ -341,101 +341,103 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
             )}
 
             <div className="table-wrap">
-                <table className="table">
-                    <thead>
-                        <tr>
-                            <th>Expert</th>
-                            <th>Session Type</th>
-                            <th>Date & Time</th>
-                            <th>Status</th>
-                            <th>Payment</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {allBookings.map((b, i) => (
-                            <tr key={b.id || i}>
-                                <td>
-                                    <span style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)' }}>
-                                        {getExpert(b)}
-                                    </span>
-                                </td>
-                                <td>{getType(b)}</td>
-                                <td style={{ fontFamily: 'var(--fu)', fontSize: '.82rem' }}>{getWhen(b)}</td>
-                                <td>
-                                    <StatusBadge status={getStatus(b)} />
-                                </td>
-                                <td>
-                                    <span className={`tag ${isPaid(b) ? 'tag-gr' : b.paymentStatus === 'failed' ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.65rem' }}>
-                                        {PAYMENT_LABELS[b.paymentStatus] || PAYMENT_LABELS.unpaid}
-                                    </span>
-                                    {isPayable(b) && (
-                                        <div style={{ fontSize: '0.68rem', color: 'var(--mu)', marginTop: 4, maxWidth: 190, lineHeight: 1.4 }}>
-                                            {b.paymentStatus === 'failed'
-                                                ? 'Your payment didn’t go through. This session isn’t booked until it does.'
-                                                : 'Your payment isn’t complete, so this session isn’t booked yet.'}
-                                        </div>
-                                    )}
-                                </td>
-                                <td>
-                                    {(b.status === 'upcoming' || b.status === 'confirmed' || b.status === 'pending') ? (
-                                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                            {/* The buyer's way out of an abandoned checkout. Without
-                                                it the only route back was to find the expert again
-                                                and re-book a slot they already hold a booking for. */}
-                                            {isPayable(b) && (
-                                                <button
-                                                    className="btn btn-gr btn-sm"
-                                                    style={{ fontSize: '.7rem', fontWeight: 700 }}
-                                                    onClick={() => handlePay(b)}
-                                                    disabled={payingId === b.id}
-                                                >
-                                                    {payingId === b.id ? 'Opening…' : b.paymentStatus === 'failed' ? 'Try payment again' : 'Pay now'}
-                                                </button>
-                                            )}
-                                            {isSessionJoinable(b, now) && b.meetingUrl && (
-                                                <a href={b.meetingUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
-                                                    <button
-                                                        className="btn btn-sm"
-                                                        style={{ fontSize: '.7rem', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 'var(--rsm)', fontWeight: 700 }}
-                                                    >
-                                                        Join Google Meet
-                                                    </button>
-                                                </a>
-                                            )}
-                                            <button
-                                                className="btn btn-sm"
-                                                style={{
-                                                    fontSize: '.7rem',
-                                                    background: 'var(--rd-lt)',
-                                                    color: 'var(--rd)',
-                                                    borderRadius: 'var(--rsm)',
-                                                }}
-                                                onClick={() => setCancelTarget(b)}
-                                            >
-                                                Cancel
-                                            </button>
-                                        </div>
-                                    ) : b.status === 'completed' ? (
-                                        alreadyReviewed(b) ? (
-                                            <span style={{ fontSize: '.72rem', color: 'var(--teal)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}><CheckCircle size={12} /> Reviewed</span>
-                                        ) : (
-                                        <button
-                                            className="btn btn-gh btn-sm"
-                                            style={{ fontSize: '.7rem', display: 'flex', alignItems: 'center', gap: 4 }}
-                                            onClick={() => { setReviewTarget(b); setReviewRating(5); setReviewText(''); }}
-                                        >
-                                            <Star size={12} /> Leave Review
-                                        </button>
-                                        )
-                                    ) : (
-                                        <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>—</span>
-                                    )}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                <div className="table-scroll">
+                  <table className="table">
+                      <thead>
+                          <tr>
+                              <th>Expert</th>
+                              <th>Session Type</th>
+                              <th>Date & Time</th>
+                              <th>Status</th>
+                              <th>Payment</th>
+                              <th>Actions</th>
+                          </tr>
+                      </thead>
+                      <tbody>
+                          {allBookings.map((b, i) => (
+                              <tr key={b.id || i}>
+                                  <td>
+                                      <span style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)' }}>
+                                          {getExpert(b)}
+                                      </span>
+                                  </td>
+                                  <td>{getType(b)}</td>
+                                  <td style={{ fontFamily: 'var(--fu)', fontSize: '.82rem' }}>{getWhen(b)}</td>
+                                  <td>
+                                      <StatusBadge status={getStatus(b)} />
+                                  </td>
+                                  <td>
+                                      <span className={`tag ${isPaid(b) ? 'tag-gr' : b.paymentStatus === 'failed' ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.65rem' }}>
+                                          {PAYMENT_LABELS[b.paymentStatus] || PAYMENT_LABELS.unpaid}
+                                      </span>
+                                      {isPayable(b) && (
+                                          <div style={{ fontSize: '0.68rem', color: 'var(--mu)', marginTop: 4, maxWidth: 190, lineHeight: 1.4 }}>
+                                              {b.paymentStatus === 'failed'
+                                                  ? 'Your payment didn’t go through. This session isn’t booked until it does.'
+                                                  : 'Your payment isn’t complete, so this session isn’t booked yet.'}
+                                          </div>
+                                      )}
+                                  </td>
+                                  <td>
+                                      {(b.status === 'upcoming' || b.status === 'confirmed' || b.status === 'pending') ? (
+                                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                              {/* The buyer's way out of an abandoned checkout. Without
+                                                  it the only route back was to find the expert again
+                                                  and re-book a slot they already hold a booking for. */}
+                                              {isPayable(b) && (
+                                                  <button
+                                                      className="btn btn-gr btn-sm"
+                                                      style={{ fontSize: '.7rem', fontWeight: 700 }}
+                                                      onClick={() => handlePay(b)}
+                                                      disabled={payingId === b.id}
+                                                  >
+                                                      {payingId === b.id ? 'Opening…' : b.paymentStatus === 'failed' ? 'Try payment again' : 'Pay now'}
+                                                  </button>
+                                              )}
+                                              {isSessionJoinable(b, now) && b.meetingUrl && (
+                                                  <a href={b.meetingUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+                                                      <button
+                                                          className="btn btn-sm"
+                                                          style={{ fontSize: '.7rem', background: 'var(--teal)', color: '#fff', border: 'none', borderRadius: 'var(--rsm)', fontWeight: 700 }}
+                                                      >
+                                                          Join Google Meet
+                                                      </button>
+                                                  </a>
+                                              )}
+                                              <button
+                                                  className="btn btn-sm"
+                                                  style={{
+                                                      fontSize: '.7rem',
+                                                      background: 'var(--rd-lt)',
+                                                      color: 'var(--rd)',
+                                                      borderRadius: 'var(--rsm)',
+                                                  }}
+                                                  onClick={() => setCancelTarget(b)}
+                                              >
+                                                  Cancel
+                                              </button>
+                                          </div>
+                                      ) : b.status === 'completed' ? (
+                                          alreadyReviewed(b) ? (
+                                              <span style={{ fontSize: '.72rem', color: 'var(--teal)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}><CheckCircle size={12} /> Reviewed</span>
+                                          ) : (
+                                          <button
+                                              className="btn btn-gh btn-sm"
+                                              style={{ fontSize: '.7rem', display: 'flex', alignItems: 'center', gap: 4 }}
+                                              onClick={() => { setReviewTarget(b); setReviewRating(5); setReviewText(''); }}
+                                          >
+                                              <Star size={12} /> Leave Review
+                                          </button>
+                                          )
+                                      ) : (
+                                          <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>—</span>
+                                      )}
+                                  </td>
+                              </tr>
+                          ))}
+                      </tbody>
+                  </table>
+                </div>
             </div>
         </div>
     );

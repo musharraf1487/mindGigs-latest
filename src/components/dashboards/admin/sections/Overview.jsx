@@ -192,29 +192,31 @@ export function Overview({ user, notify }) {
               purchases never showed up in this table at all. */}
           <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>Last 5 · all sale types</span>
         </div>
-        <table className="table">
-          <thead>
-            <tr>
-              <th>ID</th><th>User</th><th>Type</th><th>Date</th><th>Amount</th><th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recentTxns.slice(0, 5).map((txn, i) => (
-              <tr key={i}>
-                <td style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'var(--mu)' }}>{txn.id}</td>
-                <td style={{ fontWeight: 500 }}>{txn.user}</td>
-                <td>{txn.type}</td>
-                <td style={{ color: 'var(--mu)' }}>{txn.date}</td>
-                <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{formatCents(txn.amountCents, txn.currency)}</td>
-                <td>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: txn.status === 'completed' ? 'rgba(26,184,160,0.08)' : 'rgba(255,155,81,0.08)', color: txn.status === 'completed' ? 'var(--teal)' : 'var(--gb)' }}>
-                    {txn.status === 'completed' ? <CheckCircle size={10} /> : <Clock size={10} />} {txn.status}
-                  </span>
-                </td>
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>ID</th><th>User</th><th>Type</th><th>Date</th><th>Amount</th><th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {recentTxns.slice(0, 5).map((txn, i) => (
+                <tr key={i}>
+                  <td style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'var(--mu)' }}>{txn.id}</td>
+                  <td style={{ fontWeight: 500 }}>{txn.user}</td>
+                  <td>{txn.type}</td>
+                  <td style={{ color: 'var(--mu)' }}>{txn.date}</td>
+                  <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{formatCents(txn.amountCents, txn.currency)}</td>
+                  <td>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: txn.status === 'completed' ? 'rgba(26,184,160,0.08)' : 'rgba(255,155,81,0.08)', color: txn.status === 'completed' ? 'var(--teal)' : 'var(--gb)' }}>
+                      {txn.status === 'completed' ? <CheckCircle size={10} /> : <Clock size={10} />} {txn.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

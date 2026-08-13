@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
-import { DashShell } from '../common/DashShell';
+import { DashShell, SidebarCollapseButton, useSidebar } from '../common/DashShell';
 import { ProfileMenu } from '../common/ProfileMenu';
 
 // Shared — one referral identity, one screen, both modes.
@@ -76,7 +76,7 @@ const EXPERT_GROUPS = ['MAIN', 'MANAGEMENT', 'OFFERINGS', 'NETWORK', 'ACCOUNT'];
 
 /* ── Sidebar mode toggle ── */
 
-function ModeSwitch({ mode, isExpert, profileComplete, onSwitch }) {
+function ModeSwitch({ mode, isExpert, profileComplete, onSwitch, collapsed }) {
   const toExpert = mode === 'client';
   const label = !toExpert
     ? 'Switch to Buying'
@@ -88,6 +88,28 @@ function ModeSwitch({ mode, isExpert, profileComplete, onSwitch }) {
     : profileComplete ? 'Manage your offers'
     : isExpert ? 'A few steps left before you can sell'
     : 'Set up a profile first';
+
+  const Icon = toExpert ? Briefcase : ShoppingBag;
+
+  // Collapsed, the two lines of copy have nowhere to go — the switch becomes a
+  // single square that says the same thing on hover.
+  if (collapsed) {
+    return (
+      <div style={{ padding: '12px 10px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+        <button
+          onClick={onSwitch}
+          className="rail-btn"
+          title={`${label} — ${sub}`}
+          aria-label={label}
+          style={{ background: 'rgba(26,184,160,0.12)', border: '1px solid rgba(26,184,160,0.28)' }}
+          onMouseEnter={e => e.currentTarget.style.background = 'rgba(26,184,160,0.2)'}
+          onMouseLeave={e => e.currentTarget.style.background = 'rgba(26,184,160,0.12)'}
+        >
+          <Icon size={17} color="var(--teal)" />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: '14px 16px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
@@ -105,7 +127,7 @@ function ModeSwitch({ mode, isExpert, profileComplete, onSwitch }) {
           width: 30, height: 30, borderRadius: '50%', background: 'rgba(26,184,160,0.2)', flexShrink: 0,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
-          {toExpert ? <Briefcase size={15} color="var(--teal)" /> : <ShoppingBag size={15} color="var(--teal)" />}
+          <Icon size={15} color="var(--teal)" />
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#fff' }}>{label}</div>
@@ -120,27 +142,40 @@ function ModeSwitch({ mode, isExpert, profileComplete, onSwitch }) {
 /* ── Sidebar ── */
 
 function Sidebar({ mode, isExpert, profileComplete, navItems, groups, active, setActive, nav, logout, onSwitchMode, user }) {
+  const { collapsed } = useSidebar();
+  const roleLine = mode === 'expert' ? 'Selling' : 'Buying';
+
   return (
     <div className="sidebar">
-      <div className="sidebar-logo" onClick={() => nav('landingboard')} style={{ cursor: 'pointer' }}>
-        <div className="sidebar-logo-dot" />
-        <span className="sidebar-logo-mark">mind<span style={{ color: 'var(--teal)' }}>G</span>igs</span>
-        <span className={`sidebar-role-badge role-${mode}`}>{mode === 'expert' ? 'Expert' : 'Client'}</span>
+      <div className="sidebar-logo">
+        <div className="sidebar-logo-main" onClick={() => nav('landingboard')}>
+          <div className="sidebar-logo-dot" />
+          <span className="sidebar-logo-mark">mind<span style={{ color: 'var(--teal)' }}>G</span>igs</span>
+          <span className={`sidebar-role-badge role-${mode}`}>{mode === 'expert' ? 'Expert' : 'Client'}</span>
+        </div>
+        <SidebarCollapseButton />
       </div>
 
-      <ModeSwitch mode={mode} isExpert={isExpert} profileComplete={profileComplete} onSwitch={onSwitchMode} />
+      <ModeSwitch mode={mode} isExpert={isExpert} profileComplete={profileComplete} onSwitch={onSwitchMode} collapsed={collapsed} />
 
       <nav className="sidebar-nav">
-        {groups.map(group => (
+        {groups.map((group, gi) => (
           <div key={group}>
-            <div className="nav-group-label">{group}</div>
+            {collapsed
+              // The group heading is the one thing a 76px rail can't show, so a
+              // rule stands in for it and the sections still read as grouped
+              // rather than as one undifferentiated stack.
+              ? (gi > 0 && <div className="nav-group-sep" />)
+              : <div className="nav-group-label">{group}</div>}
             {navItems.filter(i => i.group === group).map(item => (
               <button
                 key={item.key}
                 className={`nav-item ${active === item.key ? 'active' : ''}`}
                 onClick={() => setActive(item.key)}
+                title={collapsed ? item.label : undefined}
               >
-                <span className="nav-icon">{item.icon}</span>{item.label}
+                <span className="nav-icon">{item.icon}</span>
+                <span className="nav-label">{item.label}</span>
               </button>
             ))}
           </div>
@@ -149,26 +184,44 @@ function Sidebar({ mode, isExpert, profileComplete, navItems, groups, active, se
 
       <div className="sidebar-footer">
         {mode === 'client' && (
-          <button className="btn btn-gr w-full btn-sm" onClick={() => nav('experts')} style={{ marginBottom: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-              <Search size={16} /> Find Experts
-            </div>
-          </button>
+          collapsed ? (
+            <button
+              onClick={() => nav('experts')}
+              className="rail-btn"
+              title="Find Experts"
+              aria-label="Find Experts"
+              style={{ background: 'rgba(26,184,160,0.12)', border: '1px solid rgba(26,184,160,0.28)', color: 'var(--teal)', marginBottom: 10 }}
+            >
+              <Search size={17} />
+            </button>
+          ) : (
+            <button className="btn btn-gr w-full btn-sm" onClick={() => nav('experts')} style={{ marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                <Search size={16} /> Find Experts
+              </div>
+            </button>
+          )
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', border: '1px solid rgba(26,184,160,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, justifyContent: collapsed ? 'center' : 'flex-start' }}>
+          <div
+            title={collapsed ? `${user?.name} — ${roleLine}` : undefined}
+            style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', border: '1px solid rgba(26,184,160,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+          >
             <Briefcase size={15} color="var(--teal)" />
           </div>
-          <div style={{ overflow: 'hidden' }}>
-            <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.name}</div>
-            <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)' }}>
-              {mode === 'expert' ? 'Selling' : 'Buying'}
+          {!collapsed && (
+            <div style={{ overflow: 'hidden' }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.name}</div>
+              <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)' }}>{roleLine}</div>
             </div>
-          </div>
+          )}
         </div>
         <button onClick={() => { logout(); nav('home'); }}
+          title={collapsed ? 'Logout' : undefined}
           style={{ width: '100%', padding: 8, borderRadius: 6, background: 'rgba(232,68,68,0.12)', color: '#e84444', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', border: '1px solid rgba(232,68,68,0.2)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><LogOut size={16} /> Logout</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <LogOut size={16} />{!collapsed && ' Logout'}
+          </div>
         </button>
       </div>
     </div>
