@@ -1,3 +1,22 @@
+# ── Deploy metadata must not be public ───────────────
+# FTP-Deploy-Action keeps .ftp-deploy-sync-state.json in the document root and
+# uses it to decide which files to skip on the next run. It was being served
+# over HTTP at 200, which handed anyone who asked a complete listing of every
+# file on the site with its hash and size.
+#
+# Denied, not deleted: the deploy reads it over FTP, not HTTP, so blocking the
+# web path keeps incremental uploads working. Removing it would instead force a
+# full re-upload on the next run.
+<FilesMatch "^\.ftp-deploy-sync-state\.json$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
 # ── OG Proxy for social media crawlers ───────────────
 # mindGigs is a client-rendered SPA, so every URL serves the same index.html
 # with the same generic meta tags. Social crawlers don't run JavaScript, so a

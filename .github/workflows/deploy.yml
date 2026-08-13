@@ -102,19 +102,52 @@ jobs:
       # The deploy action reports success per-file; this checks the thing that
       # actually matters — that the live site is serving THIS build. The old
       # pipeline once reported success while silently dropping the JS bundle.
+      # The old version of this step ran `curl -sL` with no --fail and never
+      # looked at the exit code, so a 403, a 5xx and a timeout all came out as
+      # the same empty string and were reported as "live serves (nothing)" —
+      # indistinguishable from the site genuinely serving an older build, which
+      # sent debugging after a cache problem that wasn't there. The status code
+      # is now read separately from the body, and the three failure modes are
+      # reported as three different things.
       - name: Verify the live site serves this build
         run: |
           expected=$(grep -o 'assets/index-[a-z0-9]*\.js' dist/index.html | head -1)
           echo "Expecting $expected"
+
+          body=$(mktemp)
+          live=''
+          code='000'
+
           for attempt in 1 2 3 4 5; do
-            live=$(curl -sL --max-time 30 "https://www.mindgigs.com/?cachebust=${GITHUB_RUN_ID}-${attempt}" \
-                   | grep -o 'assets/index-[a-z0-9]*\.js' | head -1)
-            echo "Attempt ${attempt}: live serves ${live:-(nothing)}"
+            url="https://www.mindgigs.com/?cachebust=${GITHUB_RUN_ID}-${attempt}"
+            # A named UA so these requests are identifiable in the access log if
+            # the host ever does start filtering them.
+            code=$(curl -sS -L --max-time 30 -o "$body" -w '%{http_code}' \
+                     -A 'mindgigs-deploy-verify (+github-actions)' "$url") || code='000'
+            live=$(grep -o 'assets/index-[a-z0-9]*\.js' "$body" | head -1) || true
+
+            if [ "$code" != "200" ]; then
+              echo "Attempt ${attempt}: HTTP ${code} — the site did not answer with a page ($(wc -c < "$body") bytes)."
+            elif [ -z "$live" ]; then
+              echo "Attempt ${attempt}: HTTP 200 but no bundle reference in the HTML ($(wc -c < "$body") bytes)."
+            else
+              echo "Attempt ${attempt}: HTTP 200, live serves ${live}"
+            fi
+
             if [ "$live" = "$expected" ]; then
               echo "Live site is serving this build."
               exit 0
             fi
             sleep 15
           done
-          echo "::error::mindgigs.com is still serving ${live:-an unknown build}, not ${expected}. The upload itself reported success, so check FTP_SERVER_DIR points at the real document root — or, if the site looks correct in a browser, this is SiteGround's proxy cache (x-proxy-cache-info) lagging, in which case re-running this job will pass."
+
+          # Three distinct causes, three distinct messages — the previous single
+          # catch-all message named the least likely one first.
+          if [ "$code" != "200" ]; then
+            echo "::error::Could not reach https://www.mindgigs.com/ — last status HTTP ${code}. This is NOT a stale-build or cache problem: the upload succeeded but the runner never got a page back. Check whether the host is blocking or rate-limiting GitHub's IP ranges before touching the deploy."
+          elif [ -z "$live" ]; then
+            echo "::error::https://www.mindgigs.com/ answered 200 but the HTML references no entry bundle. Something other than the app is being served at the document root — check FTP_SERVER_DIR and that index.html was not replaced by a holding page."
+          else
+            echo "::error::Live serves ${live}, not ${expected}. The upload reported success and the assets are on the server, so index.html was almost certainly overwritten by a different deploy — a manual dist/ upload alongside this workflow will do exactly this, and whichever finishes last wins. If the site looks right in a browser, that is what happened."
+          fi
           exit 1
