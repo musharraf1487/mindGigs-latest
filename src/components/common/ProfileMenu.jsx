@@ -81,6 +81,19 @@ function MenuItem({ icon, label, sub, onClick, danger = false, accent = false })
 
 const DIVIDER = <div style={{ height: 1, background: 'rgba(0,0,0,0.05)', margin: '5px 0' }} />;
 
+/**
+ * Hides the buying/selling switch from this menu. Turned off on 2026-08-14 at
+ * the owner's request — "for right now", so the row is gated rather than
+ * deleted: flip this back to `true` to restore it exactly as it was.
+ *
+ * Scope is this menu only. The same switch still sits at the top of the
+ * dashboard sidebar (ModeSwitch in dashboards/Dashboard.jsx), so switching
+ * sides remains reachable for anyone on a dashboard — hide that one too if the
+ * intent is to close the feature off entirely rather than just declutter the
+ * profile dropdown.
+ */
+const SHOW_MODE_SWITCH = false;
+
 export function ProfileMenu({ nav, notify, dark = false }) {
   const { currentUser, userData, activeMode, isExpert, expertProfileComplete, switchMode, logout } = useAuth();
   const [open, setOpen] = useState(false);
@@ -189,8 +202,9 @@ export function ProfileMenu({ nav, notify, dark = false }) {
 
           <div style={{ padding: '6px 10px' }}>
             {/* Mode switch — the headline action, so it sits first and is the
-                only accented row. Admin has no buying/selling side. */}
-            {!isAdmin && (
+                only accented row. Admin has no buying/selling side, and
+                SHOW_MODE_SWITCH currently hides it from everyone else. */}
+            {SHOW_MODE_SWITCH && !isAdmin && (
               <>
                 {activeMode === 'expert' ? (
                   <MenuItem
