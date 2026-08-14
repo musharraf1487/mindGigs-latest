@@ -660,6 +660,8 @@ module.exports = {
   normalizeEmail,
   renderBlocks,
   renderNewsletterEmail,
+  renderNodes,
+  safeAlign,
   safeColor,
   safeHref,
 };

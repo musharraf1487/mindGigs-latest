@@ -22,14 +22,23 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SOURCE = resolve(here, '../src/utils/newsletterRenderer.js');
-const TARGET = resolve(here, '../functions/newsletterRenderer.js');
+
+/**
+ * Every renderer functions/ needs a copy of. blogRenderer joined newsletter-
+ * Renderer when blog posts started reusing the newsletter composer's blocks:
+ * ogProxy server-renders a post for crawlers, so the same
+ * "what shipped is what was previewed" guarantee now has to hold for the web
+ * output too, not just the email.
+ */
+const MODULES = ['newsletterRenderer', 'blogRenderer'];
+const sourcePath = (name) => resolve(here, `../src/utils/${name}.js`);
+const targetPath = (name) => resolve(here, `../functions/${name}.js`);
 
 const BANNER = `/* eslint-disable */
 /**
  * GENERATED FILE — DO NOT EDIT.
  *
- * Built from src/utils/newsletterRenderer.js by scripts/syncNewsletterRenderer.mjs.
+ * Built from src/utils/__NAME__.js by scripts/syncNewsletterRenderer.mjs.
  * Edit the source and run \`npm run sync:newsletter\`. \`npm run test:newsletter\`
  * fails while this copy is stale, so a send can never render differently from
  * the preview the expert approved.
@@ -37,42 +46,68 @@ const BANNER = `/* eslint-disable */
 
 `;
 
-export function toCommonJs(source) {
+const bannerFor = (name) => BANNER.replace('__NAME__', name);
+
+export function toCommonJs(source, name = 'newsletterRenderer') {
   const names = [];
-  const body = source.replace(
+  let body = source.replace(
     /^export\s+(async\s+)?(function|const|let|class)\s+([A-Za-z0-9_$]+)/gm,
-    (_match, asyncKeyword, kind, name) => {
-      names.push(name);
-      return `${asyncKeyword || ''}${kind} ${name}`;
+    (_match, asyncKeyword, kind, ident) => {
+      names.push(ident);
+      return `${asyncKeyword || ''}${kind} ${ident}`;
     },
   );
-  if (source.includes('\nimport ') || source.startsWith('import ')) {
-    throw new Error('newsletterRenderer.js must stay import-free — see the header note.');
+
+  // The only import allowed is a named one from a SIBLING synced module, which
+  // becomes a plain require of the generated copy next to it. Anything else
+  // (a default import, a node_modules package, a path outside src/utils) would
+  // not exist inside functions/, so it is rejected here rather than at deploy.
+  body = body.replace(
+    /^import\s+\{([^}]+)\}\s+from\s+'\.\/([A-Za-z0-9_$]+)';?$/gm,
+    (match, bindings, from) => {
+      if (!MODULES.includes(from)) {
+        throw new Error(`${name}.js imports './${from}', which is not a synced module (see MODULES).`);
+      }
+      return `const {${bindings}} = require('./${from}');`;
+    },
+  );
+
+  if (/^\s*import\s/m.test(body)) {
+    throw new Error(
+      `${name}.js has an import the sync cannot rewrite — only \`import { a, b } from './siblingModule'\` is handled.`,
+    );
   }
   if (/^export\s/m.test(body)) {
-    throw new Error('Unsupported export form in newsletterRenderer.js (only `export function|const|let|class` is handled).');
+    throw new Error(`Unsupported export form in ${name}.js (only \`export function|const|let|class\` is handled).`);
   }
   const unique = [...new Set(names)].sort();
-  return `${BANNER}${body.trimEnd()}\n\nmodule.exports = {\n${unique.map((n) => `  ${n},`).join('\n')}\n};\n`;
+  return `${bannerFor(name)}${body.trimEnd()}\n\nmodule.exports = {\n${unique.map((n) => `  ${n},`).join('\n')}\n};\n`;
 }
 
-const source = await readFile(SOURCE, 'utf8');
-const generated = toCommonJs(source);
-const existing = await readFile(TARGET, 'utf8').catch(() => null);
 const check = process.argv.includes('--check');
+let stale = false;
 
-if (existing === generated) {
-  console.log(`newsletterRenderer: functions copy is up to date${check ? '' : ' (nothing to write)'}`);
-  process.exit(0);
+for (const name of MODULES) {
+  const source = await readFile(sourcePath(name), 'utf8');
+  const generated = toCommonJs(source, name);
+  const existing = await readFile(targetPath(name), 'utf8').catch(() => null);
+
+  if (existing === generated) {
+    console.log(`${name}: functions copy is up to date${check ? '' : ' (nothing to write)'}`);
+    continue;
+  }
+
+  if (check) {
+    console.error(
+      `${name}: functions/${name}.js is STALE.\n`
+      + 'What ships would render differently from the preview. Run: npm run sync:newsletter',
+    );
+    stale = true;
+    continue;
+  }
+
+  await writeFile(targetPath(name), generated, 'utf8');
+  console.log(`${name}: wrote ${targetPath(name)}`);
 }
 
-if (check) {
-  console.error(
-    'newsletterRenderer: functions/newsletterRenderer.js is STALE.\n'
-    + 'The preview and the send would render differently. Run: npm run sync:newsletter',
-  );
-  process.exit(1);
-}
-
-await writeFile(TARGET, generated, 'utf8');
-console.log(`newsletterRenderer: wrote ${TARGET}`);
+process.exit(stale ? 1 : 0);

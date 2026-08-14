@@ -4,6 +4,10 @@ import { ImpersonationBanner } from './components/common/ImpersonationBanner';
 import { BookDownloadModal } from './components/common/BookDownloadModal';
 import { PublicProfile } from './components/pages/PublicProfile';
 import { BookDetailPage } from './components/pages/BookDetailPage';
+// Eager for the same reason as PublicProfile and BookDetailPage: blog URLs
+// are indexable, so a visitor arriving cold from search must not wait on a
+// second chunk before the article paints.
+import { BlogPage, BlogPostPage } from './components/pages/BlogPage';
 import { ExpertsDirectory } from './components/pages/ExpertsDirectory';
 import { LoginPage } from './components/pages/LoginPage';
 import { SignupPage } from './components/pages/SignupPage';
@@ -16,7 +20,7 @@ import { captureReferralFromUrl } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { intentDestination } from './services/pendingIntentService';
 import { slugify } from './utils/slug';
-import { applySeo, expertMeta, bookMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, resolvingMeta } from './utils/seo';
+import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
 import './styles/utilities.css';
@@ -60,7 +64,18 @@ function getPendingPathFromLocation() {
   if (parts[0].toLowerCase() === 'experts') return null;
   const handle = normalizeHandle(parts[0]);
   if (!handle || RESERVED_HANDLES.has(handle)) return null;
-  return { handle, bookSlug: parts[1] ? parts[1].toLowerCase() : null };
+
+  // /{handle}/blog and /{handle}/blog/{post-slug}.
+  //
+  // Checked BEFORE the book branch, so 'blog' in the second segment is always
+  // the blog. A book whose title slugifies to exactly "blog" is therefore
+  // unreachable at that address — an acceptable trade, since the blog is a
+  // fixed part of the URL scheme and the book can be renamed, whereas the
+  // reverse would make every blog shadowable by anyone's book title.
+  if (parts[1] && parts[1].toLowerCase() === 'blog') {
+    return { handle, bookSlug: null, blog: true, postSlug: parts[2] ? parts[2].toLowerCase() : null };
+  }
+  return { handle, bookSlug: parts[1] ? parts[1].toLowerCase() : null, blog: false, postSlug: null };
 }
 
 // /experts and /experts/{category-slug} — the directory's own addresses.
@@ -103,6 +118,20 @@ function getStaticRouteFromLocation() {
 function staticRoutePath(page) {
   const entry = Object.entries(STATIC_ROUTES).find(([, target]) => target === page);
   return entry ? `/${entry[0]}` : null;
+}
+
+/**
+ * Address-bar path for whatever getPendingPathFromLocation() just parsed.
+ *
+ * Kept next to that parser so the two can't drift: both resolvers write the URL
+ * back with replaceState, and a mismatch would silently rewrite a reader's
+ * address to a different page than the one rendering.
+ */
+function blogPathFor(handle, parsed, bookSlug) {
+  if (parsed?.blog) {
+    return parsed.postSlug ? `/${handle}/blog/${parsed.postSlug}` : `/${handle}/blog`;
+  }
+  return bookSlug ? `/${handle}/${bookSlug}` : `/${handle}`;
 }
 
 // Address-bar path for a directory view. Kept next to the parser above so the
@@ -219,6 +248,15 @@ export default function App() {
   const [activeExpertId, setActiveExpertId] = useState(() => window.history.state?.expertId || null);
   const [activeSession, setActiveSession] = useState(null);
   const [activeBook, setActiveBook] = useState(null);
+  // A blog post arrives either as nav context (clicked from the index) or as
+  // nothing but a slug (a shared link opened cold). The slug is the durable
+  // half — it survives a reload and a history entry — so it is what the URL
+  // and history state carry; the object is only a head start that saves
+  // BlogPostPage a fetch.
+  const [activePost, setActivePost] = useState(null);
+  const [activePostSlug, setActivePostSlug] = useState(
+    () => window.history.state?.activePostSlug || getPendingPathFromLocation()?.postSlug || null,
+  );
   // Seeded from /experts/{category-slug} so a cold load on a category URL opens
   // filtered, rather than showing every expert for a beat and then narrowing.
   const [activeCategory, setActiveCategory] = useState(
@@ -429,6 +467,11 @@ export default function App() {
       if (s.category !== undefined) setActiveCategory(s.category);
       if (s.activeSession !== undefined) setActiveSession(s.activeSession);
       if (s.activeBook !== undefined) setActiveBook(s.activeBook);
+      // Only the slug is restored: the post object was never in history state
+      // (it can be large, and structured-clone limits apply), so BlogPostPage
+      // refetches from the slug. Clearing the stale object is what stops the
+      // previous post flashing while the new one loads.
+      if (s.activePostSlug !== undefined) { setActivePostSlug(s.activePostSlug); setActivePost(null); }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -501,20 +544,27 @@ export default function App() {
         setActiveExpert(expert);
         setActiveExpertId(expert.id);
 
+        // The blog is resolved by URL shape alone — the post itself is fetched
+        // by BlogPostPage from the slug, because posts live in their own
+        // collection rather than on the expert doc the way books do.
         const book = bookSlug
           ? (expert.booksList || []).find(b => slugify(b.title) === bookSlug)
           : null;
-        const nextPage = book ? 'book-detail' : 'public-profile';
+        const nextPage = pendingPath.blog
+          ? (pendingPath.postSlug ? 'blog-post' : 'blog')
+          : (book ? 'book-detail' : 'public-profile');
         if (book) setActiveBook(book);
+        if (pendingPath.postSlug) setActivePostSlug(pendingPath.postSlug);
         setPage(nextPage);
         setPendingPath(null);
         window.history.replaceState(
           {
             page: nextPage, expertId: expert.id, category: null, signupRole: null,
             signupExpertId: null, activeSession: null, activeBook: book || null,
+            activePostSlug: pendingPath.postSlug || null,
           },
           '',
-          book ? `/${handle}/${bookSlug}` : `/${handle}`,
+          blogPathFor(handle, pendingPath, bookSlug),
         );
       } catch (err) {
         // Swallowed on purpose: the listener below is still running and will
@@ -576,7 +626,20 @@ export default function App() {
             : null;
           setActiveExpert(match);
           setActiveExpertId(match.id);
-          if (book) {
+          if (pendingPath.blog) {
+            const blogPage = pendingPath.postSlug ? 'blog-post' : 'blog';
+            if (pendingPath.postSlug) setActivePostSlug(pendingPath.postSlug);
+            setPage(blogPage);
+            window.history.replaceState(
+              {
+                page: blogPage, expertId: match.id, category: null, signupRole: null,
+                signupExpertId: null, activeSession: null, activeBook: null,
+                activePostSlug: pendingPath.postSlug || null,
+              },
+              '',
+              blogPathFor(pendingPath.handle, pendingPath, null),
+            );
+          } else if (book) {
             setActiveBook(book);
             setPage('book-detail');
             window.history.replaceState(
@@ -726,6 +789,11 @@ export default function App() {
     else if (p !== 'booking') setActiveSession(null);
     if (ctx?.book !== undefined) setActiveBook(ctx.book);
     else if (p !== 'book-detail') setActiveBook(null);
+    // The post object is a head start, the slug is the identity. Both are
+    // cleared when leaving the blog so a later visit can't render a stale post
+    // under a new expert's header.
+    if (ctx?.post !== undefined) { setActivePost(ctx.post); setActivePostSlug(ctx.post?.slug || null); }
+    else if (p !== 'blog-post') { setActivePost(null); setActivePostSlug(null); }
 
     // Give an expert's public profile, a book page and the experts directory
     // real, shareable address-bar paths. Every other page keeps today's
@@ -750,11 +818,18 @@ export default function App() {
     } else if (p === 'book-detail') {
       const bookSlug = ctx?.book?.title ? slugify(ctx.book.title) : '';
       urlPath = resolvedForNav?.handle && bookSlug ? `/${resolvedForNav.handle}/${bookSlug}` : '/';
+    } else if (p === 'blog') {
+      urlPath = resolvedForNav?.handle ? `/${resolvedForNav.handle}/blog` : '/';
+    } else if (p === 'blog-post') {
+      const postSlug = ctx?.post?.slug || activePostSlug || '';
+      urlPath = resolvedForNav?.handle && postSlug
+        ? `/${resolvedForNav.handle}/blog/${postSlug}`
+        : (resolvedForNav?.handle ? `/${resolvedForNav.handle}/blog` : '/');
     } else if (p === 'experts') {
       // Reads ctx.category rather than the activeCategory state, which this
       // same call is still in the middle of setting above.
       urlPath = directoryPath(ctx?.category ?? activeCategory);
-    } else if (['public-profile', 'book-detail', 'experts'].includes(page) || staticRoutePath(page)) {
+    } else if (['public-profile', 'book-detail', 'blog', 'blog-post', 'experts'].includes(page) || staticRoutePath(page)) {
       // Leaving a page that owns a path — reset, or the address bar keeps
       // showing /privacy while the homepage renders underneath it.
       urlPath = '/';
@@ -770,6 +845,7 @@ export default function App() {
       becomingExpert: p === 'onboarding' ? !!ctx?.becomingExpert : false,
       activeSession: p === 'booking' ? (ctx?.session || activeSession) : null,
       activeBook: p === 'book-detail' ? (ctx?.book || activeBook) : null,
+      activePostSlug: p === 'blog-post' ? (ctx?.post?.slug || activePostSlug || null) : null,
     }, '', urlPath);
     setPage(p);
   };
@@ -821,6 +897,14 @@ export default function App() {
       meta = expertMeta(resolvedExpert);
     } else if (page === 'book-detail') {
       meta = bookMeta(activeBook, resolvedExpert, activeBook?.title ? slugify(activeBook.title) : '');
+    } else if (page === 'blog') {
+      meta = blogMeta(resolvedExpert);
+    } else if (page === 'blog-post') {
+      // activePost is null on a cold load until BlogPostPage fetches it, so
+      // this falls back to the blog index's meta for that beat rather than
+      // stamping a half-built article card. ogProxy is what a crawler actually
+      // reads, and it has the post server-side before it responds.
+      meta = blogPostMeta(activePost, resolvedExpert, activePostSlug);
     } else if (page === 'experts') {
       // `experts` feeds the ItemList — the directory's structured data lists
       // the profiles it links to, so it has to see the roster.
@@ -838,7 +922,7 @@ export default function App() {
       meta = noindexMeta(SEO_PAGE_LABELS[page] || 'mindGigs');
     }
     applySeo(meta);
-  }, [page, resolvedExpert, activeBook, activeCategory, experts, pendingPath]);
+  }, [page, resolvedExpert, activeBook, activePost, activePostSlug, activeCategory, experts, pendingPath]);
 
   return (
     <>
@@ -865,6 +949,10 @@ export default function App() {
         {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} />}
         {page === 'booking' && <BookingFlow nav={nav} notify={notify} expert={resolvedExpert} session={activeSession} />}
         {page === 'book-detail' && <BookDetailPage nav={nav} notify={notify} expert={resolvedExpert} book={activeBook} />}
+        {page === 'blog' && <BlogPage nav={nav} notify={notify} expert={resolvedExpert} />}
+        {page === 'blog-post' && (
+          <BlogPostPage nav={nav} notify={notify} expert={resolvedExpert} post={activePost} slug={activePostSlug} />
+        )}
         {page === 'dashboard' && userData && userData.role !== 'admin' && (
           <Dashboard user={userData} nav={nav} logout={logout} notify={notify} initialSection={dashboardSection} />
         )}

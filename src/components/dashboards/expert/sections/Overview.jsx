@@ -9,6 +9,103 @@ import { formatCents } from '../../../../utils/currency';
 import { ProfIcon } from '../../../common/ProfIcon';
 import { VerificationPanel } from '../VerificationPanel';
 import { VerifiedBadge } from '../../../common/VerifiedBadge';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../../../../config/firebase';
+import { PenSquare, X, ArrowRight } from 'lucide-react';
+
+/**
+ * "Do you want your own blog?" — the one prompt on this page for something the
+ * expert doesn't have yet.
+ *
+ * Creating a blog is a single flag on the user doc rather than a document to
+ * write: posts live in their own collection, so `blogEnabled` is what decides
+ * whether /{handle}/blog is a page at all. Without it every expert would have a
+ * blog URL and most would be empty, which is worse for them and for the site's
+ * crawl budget than not having one.
+ *
+ * Only shown to verified experts, matching the nav gate and firestore.rules.
+ * Dismissal is remembered per browser, not on the account: this is an
+ * invitation, and someone who isn't interested today shouldn't have to keep
+ * closing it, but neither should "no thanks" on a phone mean the prompt is
+ * gone forever on their laptop.
+ */
+const BLOG_PROMPT_DISMISSED = 'mg.blogPromptDismissed';
+
+function CreateBlogBanner({ user, notify, setActive }) {
+  const { currentUser } = useAuth();
+  const [creating, setCreating] = useState(false);
+  const [dismissed, setDismissed] = useState(() => {
+    try { return localStorage.getItem(BLOG_PROMPT_DISMISSED) === '1'; } catch { return false; }
+  });
+
+  if (!user?.verified || user?.blogEnabled || dismissed) return null;
+
+  const dismiss = () => {
+    try { localStorage.setItem(BLOG_PROMPT_DISMISSED, '1'); } catch { /* private mode */ }
+    setDismissed(true);
+  };
+
+  const create = async () => {
+    if (!currentUser?.uid) return;
+    if (!user?.handle) {
+      notify?.('Set your public profile URL in Settings first — your blog lives at that address.', 'warn');
+      return;
+    }
+    setCreating(true);
+    try {
+      await updateDoc(doc(db, 'users', currentUser.uid), { blogEnabled: true });
+      notify?.('Your blog is ready. Write your first post!');
+      // Straight into the editor's home rather than just closing the banner —
+      // the click said "yes I want this", and an empty Overview would leave
+      // them hunting the sidebar for where it went.
+      setActive?.('blog');
+    } catch (err) {
+      console.error('Failed to enable blog:', err);
+      notify?.('Could not create your blog. Please try again.', 'error');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <div style={{
+      position: 'relative', marginBottom: 24, padding: '18px 20px', borderRadius: 14,
+      background: 'linear-gradient(135deg, rgba(26,184,160,0.10), rgba(26,184,160,0.03))',
+      border: '1px solid rgba(26,184,160,0.28)',
+      display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap',
+    }}>
+      <div style={{
+        width: 42, height: 42, borderRadius: 12, flexShrink: 0,
+        background: 'rgba(26,184,160,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>
+        <PenSquare size={20} color="var(--teal)" />
+      </div>
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', fontSize: '0.95rem' }}>
+          Do you want to have your own blog?
+        </div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--mu)', marginTop: 3 }}>
+          Publish articles at <strong>mindgigs.com/{user?.handle || 'your-handle'}/blog</strong> — found on Google, and linked from your profile.
+        </div>
+      </div>
+      <button className="btn btn-gr" onClick={create} disabled={creating} style={{ flexShrink: 0 }}>
+        {creating ? 'Creating…' : <>Create <ArrowRight size={15} /></>}
+      </button>
+      <button
+        onClick={dismiss}
+        aria-label="Dismiss"
+        title="Not now"
+        style={{
+          position: 'absolute', top: 8, right: 8, width: 26, height: 26, borderRadius: 7,
+          border: 'none', background: 'transparent', color: 'var(--mu)', cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}
+      >
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
 
 export function Overview({ user, notify, nav, setActive }) {
   const { currentUser } = useAuth();
@@ -107,6 +204,11 @@ export function Overview({ user, notify, nav, setActive }) {
           as the Settings one, so both always show the same state. */}
       <VerificationPanel user={user} notify={notify} variant="banner" />
 
+      {/* Below verification on purpose — the blog is gated on being verified,
+          so an unverified expert should read the panel that gets them there
+          before an invitation they can't accept yet. */}
+      <CreateBlogBanner user={user} notify={notify} setActive={setActive} />
+
       <div style={{ marginBottom: 30 }}>
         <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 8 }}>Dashboard Overview</h2>
         <p style={{ color: 'var(--sl)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -200,6 +302,19 @@ export function Overview({ user, notify, nav, setActive }) {
               <ProfIcon icon="users" size={24} />
               <span style={{ fontSize: '0.8rem' }}>My Profile</span>
             </button>
+            {/* Sits next to My Profile because it is the same kind of thing —
+                the public face of this account — and only appears once the
+                blog exists, so the tile is never a dead end. */}
+            {user?.blogEnabled && (
+              <button
+                className="btn btn-gh"
+                style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }}
+                onClick={() => nav('blog', { expertId: user?.uid, expert: user })}
+              >
+                <PenSquare size={24} color="var(--gd)" />
+                <span style={{ fontSize: '0.8rem' }}>My Blog</span>
+              </button>
+            )}
             <button className="btn btn-gh" style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }} onClick={() => setActive?.('affiliate')}>
               <ProfIcon icon="link" size={24} />
               <span style={{ fontSize: '0.8rem' }}>Affiliate</span>

@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   LayoutDashboard, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
   Sparkles, Rocket, DollarSign, Settings as SettingsIcon, LogOut, Search,
-  Home, ShoppingBag, ArrowLeftRight, Mail,
+  Home, ShoppingBag, ArrowLeftRight, Mail, PenSquare,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +23,7 @@ import { Books } from './expert/sections/Books';
 import { Highlights } from './expert/sections/Highlights';
 import { CustomOfferings } from './expert/sections/CustomOfferings';
 import { Newsletter } from './expert/sections/Newsletter';
+import { Blog } from './expert/sections/Blog';
 import { Earnings as SellingEarnings } from './expert/sections/Earnings';
 import { Settings as ExpertSettings } from './expert/sections/Settings';
 
@@ -68,6 +69,10 @@ const EXPERT_NAV = [
   { key: 'highlights', label: 'Highlights', icon: <Award size={18} color="var(--teal)" />, group: 'OFFERINGS' },
   { key: 'custom-offerings', label: 'Custom Offerings', icon: <Sparkles size={18} color="var(--teal)" />, group: 'OFFERINGS' },
   { key: 'affiliate', label: 'Affiliate', icon: <Rocket size={18} color="var(--teal)" />, group: 'NETWORK' },
+  // Verified experts only — see `verifiedOnly` handling in Dashboard below and
+  // the matching gate in firestore.rules. A blog is a public, indexable page
+  // published under the mindgigs.com domain, so it is tied to a vetted account.
+  { key: 'blog', label: 'Blog', icon: <PenSquare size={18} color="var(--teal)" />, group: 'NETWORK', verifiedOnly: true },
   { key: 'newsletter', label: 'Newsletter', icon: <Mail size={18} color="var(--teal)" />, group: 'NETWORK' },
   { key: 'earnings', label: 'Earnings', icon: <DollarSign size={18} color="var(--teal)" />, group: 'NETWORK' },
   { key: 'settings', label: 'Settings', icon: <SettingsIcon size={18} color="var(--teal)" />, group: 'ACCOUNT' },
@@ -246,7 +251,14 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, expertProfileComplete]);
 
-  const navItems = mode === 'expert' ? EXPERT_NAV : CLIENT_NAV;
+  // `verifiedOnly` items drop out of the nav for an unverified expert. The
+  // section is unreachable rather than merely hidden: the fallback effect below
+  // bounces `active` to overview when it isn't in this list, and firestore.rules
+  // refuses the writes regardless of what the client renders.
+  const navItems = useMemo(
+    () => (mode === 'expert' ? EXPERT_NAV : CLIENT_NAV).filter(i => !i.verifiedOnly || user?.verified),
+    [mode, user?.verified],
+  );
   const groups = mode === 'expert' ? EXPERT_GROUPS : CLIENT_GROUPS;
 
   const [active, setActive] = useState(initialSection || 'overview');
@@ -348,7 +360,8 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
         case 'highlights': return <Highlights user={user} notify={notify} />;
         case 'custom-offerings': return <CustomOfferings user={user} notify={notify} />;
         case 'affiliate': return <Affiliate user={user} notify={notify} />;
-        case 'newsletter': return <Newsletter user={user} notify={notify} />;
+        case 'blog': return <Blog user={user} notify={notify} />;
+      case 'newsletter': return <Newsletter user={user} notify={notify} />;
         case 'earnings': return <SellingEarnings user={user} notify={notify} />;
         case 'settings': return <ExpertSettings user={user} notify={notify} logout={logout} nav={nav} />;
         default: return <ExpertOverview user={user} notify={notify} nav={nav} setActive={setActive} />;

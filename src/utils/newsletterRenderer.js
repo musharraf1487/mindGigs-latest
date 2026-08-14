@@ -147,7 +147,7 @@ export function fontStack(key, fallbackKey = 'system') {
   return FONT_STACKS[key] || FONT_STACKS[fallbackKey] || FONT_STACKS.system;
 }
 
-function safeAlign(value, fallback = 'left') {
+export function safeAlign(value, fallback = 'left') {
   return ['left', 'center', 'right', 'justify'].includes(value) ? value : fallback;
 }
 
@@ -249,7 +249,7 @@ function renderInline(content, ctx) {
  * Outlook and Gmail disagree about default paragraph margins, and the gap
  * between paragraphs is the single most visible thing an expert lays out.
  */
-function renderNodes(content, ctx) {
+export function renderNodes(content, ctx) {
   if (!Array.isArray(content)) return '';
   const nodes = content.filter((n) => n && typeof n === 'object');
   let out = '';

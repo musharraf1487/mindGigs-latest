@@ -3225,10 +3225,57 @@ function ogRealImage(url) {
   return url;
 }
 
+// Rendering a blog post for a crawler uses the SAME renderer as the live page
+// — see the sync note in scripts/syncNewsletterRenderer.mjs. Requiring it here
+// rather than inside the handler keeps the cold-start cost on the module load.
+const { renderPostBlocks, firstPostImage } = require('./blogRenderer');
+
+/**
+ * A published post by its URL, for the crawler renderer below.
+ *
+ * Reads with the Admin SDK, so firestore.rules do not apply — which is why the
+ * `status == 'published'` filter is repeated here rather than trusted from the
+ * client rules. A draft must never be served to a crawler; it would be indexed
+ * and cached long after it was meant to be private.
+ */
+async function ogLookupPost(handle, slug) {
+  if (!handle || !slug) return null;
+  const q = await db.collection('blogPosts')
+    .where('handle', '==', handle)
+    .where('slug', '==', slug)
+    .where('status', '==', 'published')
+    .limit(1)
+    .get();
+  return q.empty ? null : q.docs[0].data();
+}
+
+/** Published posts for a blog index card and its ItemList. */
+async function ogLookupPosts(handle, max = 20) {
+  if (!handle) return [];
+  const q = await db.collection('blogPosts')
+    .where('handle', '==', handle)
+    .where('status', '==', 'published')
+    .orderBy('publishedAt', 'desc')
+    .limit(max)
+    .get();
+  return q.docs.map((d) => d.data());
+}
+
 exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
   const rawPath = String(req.query.path || '').split('?')[0].replace(/^\/+/, '');
   const clientUrl = (process.env.CLIENT_URL || 'https://mindgigs.com').replace(/\/+$/, '');
   const segments = rawPath.split('/').filter(Boolean);
+
+  // Every expert-controlled value below is escaped before it reaches HTML.
+  // Declared up here, not next to the response builder where it used to live:
+  // the blog builders call it from inside the try/catch above that point, and
+  // a `const` referenced before its declaration is a TDZ error, not a hoist.
+  const esc = (s) => String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 
   const og = {
     title: 'mindGigs — Book a Brilliant Mind',
@@ -3236,6 +3283,13 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
     image: `${clientUrl}/images/og-default.svg`,
     url: clientUrl,
     type: 'website',
+    // Set only for blog paths. `body` turns this from a card-only response
+    // into a real indexable document — see the response builder at the end.
+    jsonLd: null,
+    body: null,
+    publishedTime: null,
+    modifiedTime: null,
+    author: null,
   };
 
   // KEEP IN SYNC with directoryMeta() in src/utils/seo.js — the rendered page
@@ -3282,6 +3336,95 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
     og.type = 'book';
   };
 
+  /**
+   * An expert's blog index. KEEP IN SYNC with blogMeta() in src/utils/seo.js.
+   *
+   * Carries a body: the index is a real page a crawler should be able to read
+   * without executing JavaScript, and its list of post links is how a crawler
+   * discovers the posts in the first place.
+   */
+  const applyBlog = (expert, handle, posts) => {
+    const name = String(expert.name || handle).trim();
+    og.title = `${name}'s Blog — mindGigs`;
+    og.description = expert.headline
+      ? ogTruncate(`Articles by ${name} — ${String(expert.headline).trim()}. Read and book a 1-on-1 session on mindGigs.`, 160)
+      : `Articles and insights from ${name} on mindGigs.`;
+    const image = ogRealImage(expert.image);
+    if (image) og.image = image;
+    og.url = `${clientUrl}/${handle}/blog`;
+    og.type = 'website';
+    og.jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'Blog',
+      '@id': og.url,
+      url: og.url,
+      name: `${name}'s Blog`,
+      author: { '@type': 'Person', name, url: `${clientUrl}/${handle}` },
+      publisher: { '@type': 'Organization', name: 'mindGigs', url: clientUrl },
+      blogPost: posts.map((p) => ({
+        '@type': 'BlogPosting',
+        headline: String(p.title || '').trim(),
+        url: `${clientUrl}/${handle}/blog/${p.slug}`,
+        ...(p.publishedAt ? { datePublished: p.publishedAt } : {}),
+      })),
+    };
+    og.body = `<h1>${esc(`${name}'s Blog`)}</h1>`
+      + (expert.headline ? `<p>${esc(String(expert.headline).trim())}</p>` : '')
+      + (posts.length
+        ? `<ul>${posts.map((p) => `<li><a href="${esc(`${clientUrl}/${handle}/blog/${p.slug}`)}">`
+            + `${esc(String(p.title || '').trim())}</a>`
+            + (p.excerpt ? ` — ${esc(String(p.excerpt).trim())}` : '') + '</li>').join('')}</ul>`
+        : '<p>No posts published yet.</p>');
+  };
+
+  /**
+   * One post, rendered in full. KEEP IN SYNC with blogPostMeta() in
+   * src/utils/seo.js.
+   *
+   * The body comes from renderPostBlocks — the SAME function the live page
+   * uses — which is the whole point of syncing blogRenderer into functions/.
+   * A crawler seeing different words from a reader is cloaking; sharing one
+   * renderer makes that impossible by construction rather than by discipline.
+   */
+  const applyBlogPost = (post, expert, handle, slug) => {
+    const name = String(expert.name || handle).trim();
+    const title = String(post.title || '').trim();
+    og.title = `${title} — mindGigs`;
+    og.description = ogTruncate(String(post.excerpt || '').trim(), 160)
+      || `An article by ${name} on mindGigs.`;
+    const postImage = firstPostImage(post.blocks) || ogRealImage(expert.image);
+    if (postImage) og.image = postImage;
+    og.url = `${clientUrl}/${handle}/blog/${slug}`;
+    og.type = 'article';
+    og.publishedTime = post.publishedAt || null;
+    og.modifiedTime = post.updatedAt || post.publishedAt || null;
+    og.author = name;
+    og.jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      '@id': og.url,
+      url: og.url,
+      headline: title,
+      ...(og.description ? { description: og.description } : {}),
+      ...(post.publishedAt ? { datePublished: post.publishedAt } : {}),
+      ...(og.modifiedTime ? { dateModified: og.modifiedTime } : {}),
+      ...(postImage ? { image: postImage } : {}),
+      author: { '@type': 'Person', name, url: `${clientUrl}/${handle}` },
+      publisher: { '@type': 'Organization', name: 'mindGigs', url: clientUrl },
+      mainEntityOfPage: { '@type': 'WebPage', '@id': og.url },
+      isPartOf: { '@type': 'Blog', '@id': `${clientUrl}/${handle}/blog` },
+    };
+    og.body = `<h1>${esc(title)}</h1>`
+      + `<p>By <a href="${esc(`${clientUrl}/${handle}`)}">${esc(name)}</a>`
+      + (post.publishedAt ? ` · <time datetime="${esc(post.publishedAt)}">${esc(String(post.publishedAt).slice(0, 10))}</time>` : '')
+      + '</p>'
+      // Already-escaped, already-sanitised HTML from the shared renderer —
+      // every string in it went through escapeHtml and every href through
+      // safeHref on the way in. Not re-escaped, or the article would render as
+      // visible tag soup.
+      + renderPostBlocks(post.blocks, post.style);
+  };
+
   const findBook = (expert, bookSlug) =>
     (expert.booksList || []).find((b) => {
       // `slug` is honoured if a book ever grows one; today the URL is the title.
@@ -3313,11 +3456,19 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
       //   /handle/book-slug              /experts/handle/books/book-slug
       let handle = null;
       let bookSlug = null;
+      // Mirrors getPendingPathFromLocation() in src/App.jsx: 'blog' in the
+      // second segment always means the blog, never a book slug.
+      let blogSlug = null;
+      let isBlog = false;
 
       if (segments.length === 1) {
         handle = segments[0].toLowerCase();
       } else if (segments.length === 2 && segments[0] === 'experts') {
         handle = segments[1].toLowerCase();
+      } else if (segments.length >= 2 && segments[1].toLowerCase() === 'blog') {
+        handle = segments[0].toLowerCase();
+        isBlog = true;
+        blogSlug = segments[2] ? segments[2].toLowerCase() : null;
       } else if (segments.length === 2) {
         handle = segments[0].toLowerCase();
         bookSlug = segments[1].toLowerCase();
@@ -3330,7 +3481,21 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
         const expert = await ogLookupExpert(handle);
         if (expert) {
           applyExpert(expert, handle);
-          if (bookSlug) {
+          if (isBlog) {
+            // An expert who never turned the blog on has no blog page, so the
+            // profile card stands — better than advertising an empty section.
+            if (expert.blogEnabled) {
+              if (blogSlug) {
+                const post = await ogLookupPost(handle, blogSlug);
+                // Unknown or unpublished slug falls back to the blog index
+                // rather than 404-ing a link someone already shared.
+                if (post) applyBlogPost(post, expert, handle, blogSlug);
+                else applyBlog(expert, handle, await ogLookupPosts(handle));
+              } else {
+                applyBlog(expert, handle, await ogLookupPosts(handle));
+              }
+            }
+          } else if (bookSlug) {
             const book = findBook(expert, bookSlug);
             // No such book — the expert's own card is still the right preview.
             if (book) applyBook(book, expert, handle, bookSlug);
@@ -3343,20 +3508,23 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
     // Fall through to whatever og currently holds — never fail a crawler fetch.
   }
 
-  // Every value below is expert-controlled free text, so it is escaped before
-  // it reaches an HTML attribute.
-  const esc = (s) => String(s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  // A blog response is a DOCUMENT, everything else is a CARD.
+  //
+  // The card form ends in a meta refresh, which is right for a social crawler:
+  // it reads the og: tags and never follows it, and a human who somehow lands
+  // here gets bounced to the real page. It is wrong for a search crawler, which
+  // treats the refresh as a redirect and indexes the destination instead of
+  // this response — so a post rendered that way would never be indexed at all.
+  //
+  // Blog paths therefore return the article itself, at 200, with a canonical
+  // pointing at the reader-facing URL. Same words as the live page, because
+  // both come from renderPostBlocks; a crawler shown different content from a
+  // reader is cloaking, and the shared renderer is what rules that out.
+  const isDocument = !!og.body;
 
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>${esc(og.title)}</title>
+  const head = `  <title>${esc(og.title)}</title>
+  <meta name="description" content="${esc(og.description)}" />
+  <link rel="canonical" href="${esc(og.url)}" />
   <meta property="og:type" content="${esc(og.type)}" />
   <meta property="og:site_name" content="mindGigs" />
   <meta property="og:title" content="${esc(og.title)}" />
@@ -3367,11 +3535,28 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${esc(og.title)}" />
   <meta name="twitter:description" content="${esc(og.description)}" />
-  <meta name="twitter:image" content="${esc(og.image)}" />
-  <meta http-equiv="refresh" content="0;url=${esc(og.url)}" />
+  <meta name="twitter:image" content="${esc(og.image)}" />`
+    + (og.publishedTime ? `\n  <meta property="article:published_time" content="${esc(og.publishedTime)}" />` : '')
+    + (og.modifiedTime ? `\n  <meta property="article:modified_time" content="${esc(og.modifiedTime)}" />` : '')
+    + (og.author ? `\n  <meta property="article:author" content="${esc(og.author)}" />` : '')
+    // JSON.stringify escapes the quotes; `<` is escaped as well so a title
+    // containing "</script>" cannot break out of the block.
+    + (og.jsonLd
+      ? `\n  <script type="application/ld+json">${JSON.stringify(og.jsonLd).replace(/</g, '\\u003c')}</script>`
+      : '')
+    + (isDocument ? '' : `\n  <meta http-equiv="refresh" content="0;url=${esc(og.url)}" />`);
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+${head}
 </head>
 <body>
-  <p>Redirecting to <a href="${esc(og.url)}">${esc(og.title)}</a></p>
+${isDocument
+    ? `  <main>${og.body}</main>\n  <p><a href="${esc(og.url)}">Read this on mindGigs</a></p>`
+    : `  <p>Redirecting to <a href="${esc(og.url)}">${esc(og.title)}</a></p>`}
 </body>
 </html>`;
 

@@ -69,5 +69,14 @@ service firebase.storage {
       allow read: if true;
       allow write: if request.auth != null && request.auth.uid == uid;
     }
+
+    // Blog images — public read for the same reason, one step further: these
+    // are embedded in a published web page and in its og:image, so they are
+    // fetched by signed-out readers, by Googlebot and by every social crawler
+    // that renders a share card. None of them has a session.
+    match /blog/{uid}/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
   }
 }

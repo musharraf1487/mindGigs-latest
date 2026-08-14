@@ -10,7 +10,8 @@
     "sync:newsletter": "node scripts/syncNewsletterRenderer.mjs",
     "test:newsletter": "node scripts/newsletterRenderer.test.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project mindgigs-rules-test \"node scripts/bookingRules.test.mjs\"",
-    "test:timezone": "node --import ./scripts/lib/registerResolver.mjs scripts/timezone.test.mjs"
+    "test:timezone": "node --import ./scripts/lib/registerResolver.mjs scripts/timezone.test.mjs",
+    "test:blog": "node --import ./scripts/lib/registerResolver.mjs scripts/blog.test.mjs"
   },
   "dependencies": {
     "@tiptap/extension-text-align": "^3.29.2",

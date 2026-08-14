@@ -9,6 +9,7 @@ import { AlertCircle, Trash2, Key, Shield, User as UserIcon, Link as LinkIcon, C
 import { generateBrandedQRCode, downloadQRCode } from '../../../../utils/qrCode';
 import { ChangeEmailModal } from '../../../common/ChangeEmailModal';
 import { claimHandle, normalizeHandle, validateHandleFormat, isHandleAvailable } from '../../../../services/handleService';
+import { renamePostHandles } from '../../../../services/blogService';
 import { EXPERT_CATEGORIES, detectCategory, normalizeCategory, offerTitlesFromProfile } from '../../../../data/categories';
 import { BookingConfigFields } from '../../../common/BookingConfigFields';
 import { normalizeBookingConfig, validateBookingConfig } from '../../../../utils/bookingConfig';
@@ -192,6 +193,18 @@ export function Settings({ user, notify, logout, nav }) {
       });
       setHandle(claimed);
       setHandleStatus(null);
+
+      // Blog posts carry a denormalised copy of the handle so the public page
+      // can query by URL. Left behind, they would disappear from the new blog
+      // address while still sitting under an address this account no longer
+      // owns. Not awaited inside the try for the same reason as the refresh
+      // below — the handle is already claimed, and a failure here must not
+      // report the rename as failed. Its own catch keeps a rejection from
+      // surfacing as an unhandled promise.
+      renamePostHandles(currentUser.uid, claimed)
+        .then((moved) => { if (moved) notify(`Moved ${moved} blog post${moved === 1 ? '' : 's'} to the new URL.`); })
+        .catch((err) => console.error('Failed to move blog posts to the new handle:', err));
+
       // Not awaited inside the try: the handle is already claimed at this
       // point, so a hiccup refreshing AuthContext must not report the change
       // as failed.

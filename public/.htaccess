@@ -17,6 +17,36 @@
   </IfModule>
 </FilesMatch>
 
+# ── Server-side rendering of blog pages for SEARCH crawlers ──
+# Separate from the social-crawler rule below, and deliberately so.
+#
+# That rule REDIRECTS (R=302) to the Cloud Function, which is fine for Facebook
+# and WhatsApp — they read og: tags off wherever they land. A search crawler
+# would instead conclude the content lives on cloudfunctions.net and index it
+# there, under a URL nobody can share and with none of this domain's authority.
+#
+# So these rewrite INTERNALLY (no R flag) to api/blog.php, which fetches the
+# same function server-side and echoes it. The crawler sees 200 at the real
+# address. This is Google's documented dynamic-rendering pattern; it is not
+# cloaking, because the HTML blog.php returns is produced by the same renderer
+# the browser page uses.
+#
+# Scoped to /{handle}/blog paths ONLY. Every other URL keeps rendering through
+# the SPA exactly as before — profiles already index fine that way, and putting
+# the whole site behind a pre-render would be a large, risky change to make as
+# a side effect of adding a blog.
+#
+# MUST stay above the SPA catch-all at the bottom of this file.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  RewriteCond %{HTTP_USER_AGENT} Googlebot|Google-InspectionTool|Storebot-Google|bingbot|Slurp|DuckDuckBot|Applebot|YandexBot|Baiduspider|PetalBot [NC]
+  RewriteRule ^([A-Za-z0-9_-]+)/blog/?$ /api/blog.php?path=$1/blog [L]
+
+  RewriteCond %{HTTP_USER_AGENT} Googlebot|Google-InspectionTool|Storebot-Google|bingbot|Slurp|DuckDuckBot|Applebot|YandexBot|Baiduspider|PetalBot [NC]
+  RewriteRule ^([A-Za-z0-9_-]+)/blog/([A-Za-z0-9-]+)/?$ /api/blog.php?path=$1/blog/$2 [L]
+</IfModule>
+
 # ── OG Proxy for social media crawlers ───────────────
 # mindGigs is a client-rendered SPA, so every URL serves the same index.html
 # with the same generic meta tags. Social crawlers don't run JavaScript, so a

@@ -122,12 +122,48 @@ async function main() {
     categories++;
   }
 
+  // Published posts, keyed by handle. One query for the whole platform rather
+  // than one per expert: a sitemap run touching every seller doc individually
+  // would be hundreds of reads to list what is a single indexed query.
+  const postsByHandle = new Map();
+  let posts = 0;
+  {
+    const snap = await db.collection('blogPosts').where('status', '==', 'published').get();
+    for (const d of snap.docs) {
+      const p = d.data();
+      if (!p.handle || !p.slug) continue;
+      if (!postsByHandle.has(p.handle)) postsByHandle.set(p.handle, []);
+      postsByHandle.get(p.handle).push(p);
+    }
+  }
+
   for (const e of docs) {
     if (e.profileActive === false) { skippedInactive++; continue; }
     if (!e.handle) { skippedNoHandle++; continue; }
 
     entries.push(urlEntry({ loc: `${ORIGIN}/${e.handle}`, changefreq: 'weekly', priority: '0.8' }));
     experts++;
+
+    // The blog index and every published post. Gated on blogEnabled for the
+    // same reason ogProxy is: an expert who never turned the blog on has no
+    // blog page, and listing one would submit a URL that renders empty.
+    if (e.blogEnabled) {
+      const mine = postsByHandle.get(e.handle) || [];
+      if (mine.length) {
+        entries.push(urlEntry({ loc: `${ORIGIN}/${e.handle}/blog`, changefreq: 'weekly', priority: '0.7' }));
+        for (const p of mine) {
+          entries.push(urlEntry({
+            loc: `${ORIGIN}/${e.handle}/blog/${p.slug}`,
+            changefreq: 'monthly',
+            priority: '0.6',
+            // The article's own dateline, so a re-crawl is prompted by an edit
+            // rather than by the day the sitemap happened to be regenerated.
+            lastmod: (p.updatedAt || p.publishedAt || '').slice(0, 10) || undefined,
+          }));
+          posts++;
+        }
+      }
+    }
 
     // Same `active !== false` listing filter PublicProfile applies before it
     // renders a book card — an unlisted book has no reachable page.
@@ -148,7 +184,7 @@ async function main() {
     '',
   ].join('\n');
 
-  console.log(`experts: ${experts}  books: ${books}  categories: ${categories}  urls: ${entries.length}`);
+  console.log(`experts: ${experts}  books: ${books}  posts: ${posts}  categories: ${categories}  urls: ${entries.length}`);
   if (skippedInactive) console.log(`skipped (profileActive false): ${skippedInactive}`);
   if (skippedNoHandle) console.log(`skipped (no handle claimed): ${skippedNoHandle}`);
 

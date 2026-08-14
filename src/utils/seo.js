@@ -245,6 +245,94 @@ export function bookMeta(book, expert, bookSlug) {
 }
 
 /**
+ * An expert's blog index, at /{handle}/blog.
+ *
+ * A collection page rather than an article: it has no single publication date
+ * and no body of its own, so it gets `Blog` rather than `BlogPosting`. It stays
+ * indexable because it is the hub every post links back to.
+ *
+ * KEEP IN SYNC with applyBlog() in functions/index.js.
+ */
+export function blogMeta(expert) {
+  if (!expert) return DEFAULT_META;
+  const handle = normalizeText(expert.handle).toLowerCase();
+  const name = normalizeText(expert.name) || handle || 'Expert';
+  const canonical = siteUrl(handle, 'blog');
+
+  return {
+    ...DEFAULT_META,
+    title: composeTitle(`${name}'s Blog`),
+    description: truncate(
+      normalizeText(expert.headline)
+        ? `Articles by ${name} — ${normalizeText(expert.headline)}. Read and book a 1-on-1 session on mindGigs.`
+        : `Articles and insights from ${name} on mindGigs.`,
+      DESC_MAX,
+    ),
+    image: realImage(expert.image) || DEFAULT_IMAGE,
+    canonical,
+    type: 'website',
+    jsonLd: canonical ? [
+      organizationNode(),
+      {
+        '@type': 'Blog',
+        '@id': canonical,
+        url: canonical,
+        name: `${name}'s Blog`,
+        ...(handle ? { author: { '@type': 'Person', name, url: siteUrl(handle) } } : {}),
+      },
+    ] : null,
+  };
+}
+
+/**
+ * One post, at /{handle}/blog/{slug}.
+ *
+ * `BlogPosting` with a real `datePublished` is what makes a post eligible for
+ * an article rich result and gives the dateline shown beside it — which is why
+ * publishedAt is written once at first publish and never moved by an edit (see
+ * blogService.updatePost). `dateModified` carries the edits instead.
+ *
+ * KEEP IN SYNC with applyBlogPost() in functions/index.js.
+ */
+export function blogPostMeta(post, expert, postSlug) {
+  if (!post) return blogMeta(expert);
+  const handle = normalizeText(expert?.handle).toLowerCase();
+  const name = normalizeText(expert?.name) || handle || 'Expert';
+  const title = normalizeText(post.title);
+  const canonical = siteUrl(handle, 'blog', normalizeText(postSlug || post.slug).toLowerCase());
+  const description = truncate(normalizeText(post.excerpt), DESC_MAX);
+  const image = safeImageUrl(post.image) || realImage(expert?.image) || DEFAULT_IMAGE;
+
+  return {
+    ...DEFAULT_META,
+    title: composeTitle(title || `${name}'s Blog`),
+    description: description || `An article by ${name} on mindGigs.`,
+    image,
+    canonical,
+    // og:type=article is what gives a shared link the byline-and-date treatment
+    // rather than a generic website card.
+    type: 'article',
+    jsonLd: canonical && title ? [
+      organizationNode(),
+      {
+        '@type': 'BlogPosting',
+        '@id': canonical,
+        url: canonical,
+        headline: title,
+        ...(description ? { description } : {}),
+        ...(post.publishedAt ? { datePublished: post.publishedAt } : {}),
+        ...(post.updatedAt || post.publishedAt
+          ? { dateModified: post.updatedAt || post.publishedAt } : {}),
+        ...(image ? { image } : {}),
+        author: { '@type': 'Person', name, ...(handle ? { url: siteUrl(handle) } : {}) },
+        mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
+        ...(handle ? { isPartOf: { '@type': 'Blog', '@id': siteUrl(handle, 'blog') } } : {}),
+      },
+    ] : null,
+  };
+}
+
+/**
  * The experts directory, at /experts and /experts/{category-slug}.
  *
  * These are the only pages on the site built to rank for what people actually

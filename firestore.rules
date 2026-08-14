@@ -16,6 +16,13 @@ service cloud.firestore {
       return !('impersonatedBy' in request.auth.token);
     }
 
+    // The signed-in user's own doc, for rules that have to check something
+    // about the author rather than about the document being written — blog
+    // posts need both their `verified` flag and their live `handle`.
+    function authorDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     // Users — owner can always read/write their own doc; anyone (incl. signed-out
     // visitors) can read an onboarded expert's doc so profiles are publicly visible.
     //
@@ -285,6 +292,45 @@ service cloud.firestore {
       allow update, delete: if request.auth != null &&
         resource.data.expertId == request.auth.uid &&
         request.resource.data.expertId == resource.data.expertId;
+    }
+
+    // Blog posts — the one authored collection with a PUBLIC read.
+    //
+    // Unlike newsletters (private drafts mailed to a list), a post exists to be
+    // read by strangers at /{handle}/blog, most of whom are signed out. So read
+    // is open — but only to PUBLISHED posts: `status == 'published'` is checked
+    // on the document itself, so a draft is unreachable by direct id even if
+    // someone guesses it. The author keeps full read of their own drafts via
+    // the second clause.
+    //
+    // Two reasons the body lives here rather than as an array on the user doc,
+    // where books and offers live: article bodies are unbounded and would push
+    // users/{uid} toward the 1MB ceiling, and every visitor to any profile
+    // already downloads that doc — they should not be paying for the text of
+    // posts they are not reading.
+    //
+    // `expertId` is pinned on create and frozen on update. `handle` is
+    // denormalised so the public blog page can query posts by it without first
+    // resolving handle → uid, and every write must set it to the author's
+    // CURRENT handle — not merely leave it unchanged. Freezing it outright
+    // would have made a handle rename impossible to propagate; tying it to the
+    // live user doc instead means a post can never sit under a URL its author
+    // doesn't own, while a rename can still rewrite its posts.
+    match /blogPosts/{id} {
+      allow read: if resource.data.status == 'published' ||
+        (request.auth != null && resource.data.expertId == request.auth.uid);
+      allow create: if request.auth != null &&
+        request.resource.data.expertId == request.auth.uid &&
+        request.resource.data.handle == authorDoc().handle &&
+        // Verified experts only, matching the dashboard gate. Enforced here too
+        // because a rule is the half of that gate a raw SDK call can't skip.
+        authorDoc().verified == true;
+      allow update: if request.auth != null &&
+        resource.data.expertId == request.auth.uid &&
+        request.resource.data.expertId == resource.data.expertId &&
+        request.resource.data.handle == authorDoc().handle;
+      allow delete: if request.auth != null &&
+        resource.data.expertId == request.auth.uid;
     }
 
     // Platform config — public read, admin write only
