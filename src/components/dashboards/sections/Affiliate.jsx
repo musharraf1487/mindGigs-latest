@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Users, DollarSign, Copy, Mail, Plus, Lightbulb, User, Link as LinkIcon, Clock, CheckCircle, Download, Printer, Trash2 } from 'lucide-react';
+import { Users, DollarSign, Copy, Mail, Plus, Lightbulb, User, Link as LinkIcon, Clock, CheckCircle, Download, Printer, Trash2, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { usePlatformConfig } from '../../../context/PlatformConfigContext';
 import { db } from '../../../config/firebase';
@@ -168,6 +168,56 @@ function InviteModal({ onClose, notify, couponCode }) {
 }
 
 /* ── Main ── */
+
+/**
+ * A table card whose body folds away behind its header. The three history
+ * tables at the bottom of this page (people referred, coupon redemptions,
+ * commission history) are reference material — you look at them occasionally,
+ * not every visit — and open all at once they made a long page longer still.
+ * Collapsed by default, remembered per browser per section.
+ *
+ * `action` renders in the header without toggling the section, so "Invite
+ * Someone" stays a one-click button.
+ */
+function Collapsible({ id, title, count, sub, action, children, defaultOpen = false }) {
+  const key = `mg.affiliate.${id}.open`;
+  const [open, setOpen] = useState(() => {
+    try { const v = localStorage.getItem(key); return v === null ? defaultOpen : v === '1'; } catch { return defaultOpen; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(key, open ? '1' : '0'); } catch { /* private mode */ }
+  }, [key, open]);
+
+  return (
+    <div className="table-wrap" style={{ marginTop: 20 }}>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((v) => !v); } }}
+        style={{
+          padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
+          flexWrap: 'wrap', cursor: 'pointer', userSelect: 'none',
+          borderBottom: open ? '1px solid rgba(0,0,0,0.05)' : 'none',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <ChevronDown size={16} color="var(--mu)" style={{ flexShrink: 0, transition: 'transform 0.18s', transform: open ? 'rotate(180deg)' : 'none' }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>
+              {title}
+              {typeof count === 'number' && <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}> ({count})</span>}
+            </div>
+            {sub && open && <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>{sub}</div>}
+          </div>
+        </div>
+        {action && <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{action}</div>}
+      </div>
+      {open && children}
+    </div>
+  );
+}
 
 export function Affiliate({ user, notify }) {
   const { currentUser, isExpert, refreshUserData } = useAuth();
@@ -1062,21 +1112,18 @@ export function Affiliate({ user, notify }) {
       </div>
 
       {/* People referred — the lifetime source, both directions */}
-      <div className="table-wrap">
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>
-              People You Referred <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}>({referredUsers.length})</span>
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>
-              Joined through your link — you earn 7.5% of everything they buy or sell, for life
-            </div>
-          </div>
+      <Collapsible
+        id="referred"
+        title="People You Referred"
+        count={referredUsers.length}
+        sub="Joined through your link — you earn 7.5% of everything they buy or sell, for life"
+        action={(
           <button onClick={() => setShowInvite(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 18px', background: 'var(--teal)', color: '#fff', borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.82rem', cursor: 'pointer', flexShrink: 0 }}>
+            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--teal)', color: '#fff', borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', flexShrink: 0 }}>
             <Plus size={14} /> Invite Someone
           </button>
-        </div>
+        )}
+      >
         {referredUsers.length > 0 ? (
           <div className="table-scroll">
             <table className="table">
@@ -1118,19 +1165,15 @@ export function Affiliate({ user, notify }) {
             body="Share your referral link — whoever signs up through it earns you 7.5% for life."
           />
         )}
-      </div>
+      </Collapsible>
 
       {/* Buyers who used the coupon at checkout — per-sale commissions */}
-      <div className="table-wrap" style={{ marginTop: 20 }}>
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-          <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>
-            Coupon Redemptions <span style={{ fontWeight: 400, color: 'var(--mu)', fontSize: '0.82rem' }}>({couponBuyers.length})</span>
-          </div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>
-            Buyers who entered your code at checkout. Historical only — a coupon no longer pays a
-            separate commission, since the code is yours and the sale is already yours.
-          </div>
-        </div>
+      <Collapsible
+        id="redemptions"
+        title="Coupon Redemptions"
+        count={couponBuyers.length}
+        sub="Buyers who entered your code at checkout. Historical only — a coupon no longer pays a separate commission, since the code is yours and the sale is already yours."
+      >
         {couponBuyers.length > 0 ? (
           <div className="table-scroll">
             <table className="table">
@@ -1164,13 +1207,10 @@ export function Affiliate({ user, notify }) {
             body="Buyers who use your code at checkout will appear here."
           />
         )}
-      </div>
+      </Collapsible>
 
       {/* Commission history */}
-      <div className="table-wrap" style={{ marginTop: 20 }}>
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-          <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Commission History</div>
-        </div>
+      <Collapsible id="history" title="Commission History" count={history.length}>
         {history.length > 0 ? (
           <div className="table-scroll">
             <table className="table">
@@ -1220,7 +1260,7 @@ export function Affiliate({ user, notify }) {
             body="Share your referral code to start earning."
           />
         )}
-      </div>
+      </Collapsible>
 
       {/* Tip */}
       <div style={{

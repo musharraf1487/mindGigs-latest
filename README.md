@@ -1,247 +1,189 @@
 # mindGigs
 
-**mindGigs** is a marketplace platform connecting clients with domain experts for 1-on-1 sessions, subscriptions, and digital products. It supports four user roles — **Expert**, **Client**, **Affiliate**, and **Admin** — each with a dedicated dashboard and onboarding flow.
+Marketplace where experts sell 1-on-1 video sessions, subscriptions, digital
+products and books, and anyone can book or buy them. Live at
+[www.mindgigs.com](https://www.mindgigs.com).
 
+React + Vite frontend, Firebase (Auth, Firestore, Storage, Cloud Functions on
+Node 24), Stripe for money, Google Calendar/Meet for the actual calls. The
+frontend is hosted on SiteGround, not Firebase Hosting — see *Deploying* below,
+because that trips people up.
 
----
+## One account
 
-## 🏗️ Project Structure
+There is one kind of account. Everyone can browse, book, buy and refer from the
+moment they sign up. Selling is something you switch on from inside the
+dashboard ("Start selling") by filling in an expert profile — same account, no
+second login, no role picker anywhere. The dashboard shows a buying half to
+everyone and adds the selling half once the account has a seller profile.
 
-```
-mindGigs-v2/
-├── index.html                        # HTML entry point
-├── vite.config.js                    # Vite build config
-├── package.json
-└── src/
-    ├── index.jsx                     # React entry point (renders App)
-    ├── App.jsx                       # Central router + shared state
-    │
-    ├── config/
-    │   └── firebase.js               # Firebase app init (Auth, Firestore, Storage)
-    │
-    ├── context/
-    │   ├── AuthContext.jsx           # Auth state, signup/login/logout, Firestore user fetch
-    │   └── ThemeContext.jsx          # Light-mode enforcer (dark mode disabled)
-    │
-    ├── data/
-    │   └── mockData.js               # Mock data for all 4 roles (experts, clients, admin, affiliate)
-    │
-    ├── images/                       # Local expert profile images
-    │   ├── amiranzur.png
-    │   ├── moemohana.png
-    │   └── Chris-Tibbetts.png
-    │
-    ├── styles/
-    │   ├── globals.css               # CSS variables, reset, fonts, scrollbar
-    │   ├── utilities.css             # Buttons, cards, tags, forms, modals, grid helpers
-    │   ├── layout.css                # Dashboard layout (sidebar, topbar, dash-main)
-    │   ├── components.css            # Stat cards, tables, charts, calendar, activity feed
-    │   └── pages.css                 # Hero, landing sections, expert carousel, booking flow
-    │
-    ├── components/
-    │   ├── common/
-    │   │   ├── DashShell.jsx         # Shared dashboard layout wrapper (sidebar + topbar + content)
-    │   │   ├── NavControls.jsx       # Browser back/forward buttons for dashboard navbars
-    │   │   ├── Notifications.jsx     # Toast notification stack (top-right)
-    │   │   └── ProfIcon.jsx          # Teal icon-in-box component (maps string keys → Lucide icons)
-    │   │
-    │   ├── pages/
-    │   │   ├── LandingBoard.jsx      # Main marketing homepage (hero, features, experts carousel)
-    │   │   ├── LandingPage.jsx       # Secondary landing page variant
-    │   │   ├── ExpertsDirectory.jsx  # Browseable expert grid with 3D carousel + category filter
-    │   │   ├── PublicProfile.jsx     # Expert public profile (bio, sessions, subscriptions, reviews)
-    │   │   ├── BookingFlow.jsx       # Session booking calendar + checkout
-    │   │   ├── LoginPage.jsx         # Multi-role login (email/password + demo mode)
-    │   │   ├── SignupPage.jsx        # Multi-role account creation
-    │   │   └── OnboardingPage.jsx    # Expert profile setup wizard (post-signup)
-    │   │
-    │   └── dashboards/
-    │       ├── expert/
-    │       │   ├── ExpertDashboard.jsx    # Expert shell + sidebar navigation
-    │       │   └── sections/
-    │       │       ├── Overview.jsx       # Stats, recent bookings, quick actions
-    │       │       ├── Offers.jsx         # Sessions, subscriptions, digital products
-    │       │       ├── Bookings.jsx       # Upcoming & past booking management
-    │       │       ├── Subscriptions.jsx  # Active subscriber list
-    │       │       ├── Products.jsx       # Digital product library
-    │       │       ├── Affiliate.jsx      # Expert's affiliate link & earnings
-    │       │       ├── Earnings.jsx       # Revenue charts & payout history
-    │       │       └── Settings.jsx       # Profile, billing, account settings
-    │       │
-    │       ├── client/
-    │       │   └── ClientDashboard.jsx    # Client dashboard (bookings, subs, purchases, activity)
-    │       │
-    │       ├── affiliate/
-    │       │   ├── AffiliateDashboard.jsx # Affiliate shell + sidebar
-    │       │   └── sections/
-    │       │       ├── Overview.jsx       # Earnings stats + affiliate link + activity
-    │       │       ├── Referrals.jsx      # Referred expert list + status
-    │       │       ├── Campaigns.jsx      # Campaign tracking (clicks, conversions, ROI)
-    │       │       ├── Earnings.jsx       # Commission breakdown + payout history
-    │       │       └── Settings.jsx       # Affiliate account settings
-    │       │
-    │       └── admin/
-    │           ├── AdminDashboard.jsx     # Admin shell + sidebar
-    │           └── sections/
-    │               ├── Overview.jsx       # Platform-wide KPIs + revenue chart
-    │               ├── Users.jsx          # User management table (all roles)
-    │               ├── Transactions.jsx   # Platform transaction ledger
-    │               ├── Analytics.jsx      # Platform analytics & key metrics
-    │               └── Settings.jsx       # Platform configuration
-```
+Admin is the one exception: a single admin account, provisioned by hand
+(`scripts/createAdmin.js`), with its own dashboard.
 
----
+On the user doc that looks like:
 
-## 🔧 Tech Stack
+| field | meaning |
+|---|---|
+| `role` | `'client'` \| `'expert'` \| `'admin'`. Frozen at signup. Only `'admin'` gates anything now. |
+| `isExpert` | The seller gate — has a profile, is publicly listed, handle works as a coupon. |
+| `onboardingComplete` | The expert wizard finished. Don't gate selling on this — plenty of experts built their profile from the dashboard and never ran the wizard. |
+| `handle` | Public URL slug (`mindgigs.com/{handle}`). Claimed through `handles/{handle}`, never written directly. |
+| `couponCode` | Every account's referral code. An expert's handle is also a valid code. |
+| `verified` | Blue tick. Manual, set by admin. Gates the blog. |
 
-| Layer | Technology |
-|-------|-----------|
-| UI Framework | React 18 |
-| Build Tool | Vite 4 |
-| Backend / Auth | Firebase (Auth, Firestore, Storage) |
-| Icons | Lucide React |
-| Animation | Motion (Framer Motion v12) |
-| Carousel | Swiper.js |
-| Styling | Vanilla CSS (5 organized files) |
-| Fonts | Inter, DM Serif Display (Google Fonts) |
+How we got here is written up in `singleuserchanges.md` (the July merge of the
+old expert/client/affiliate accounts) and `docs-vault/Unified Account.md` (the
+August pass that removed the last role question and the mode toggle).
 
----
-
-## 🔑 Multi-Role System
-
-mindGigs has 4 distinct user roles, each with a separate login portal and dashboard:
-
-| Role | Login Portal | Dashboard Route | Description |
-|------|-------------|-----------------|-------------|
-| **Expert** | Expert Portal | `expert-dashboard` | Profile, bookings, subscriptions, products, earnings |
-| **Client** | Client/Buyer Portal | `client-dashboard` | Book sessions, manage subscriptions, purchases |
-| **Affiliate** | Affiliate Portal | `affiliate-dashboard` | Referral links, campaign tracking, commissions |
-| **Admin** | Admin Portal | `admin-dashboard` | Platform user management, transactions, analytics |
-
-### Role Selection Flow
-1. User clicks **Log In** → `LoginSelectorModal` opens (role picker)
-2. Role is stored in state → `LoginPage` renders the matching portal UI
-3. After Firebase auth, `AuthContext` fetches the Firestore `users/{uid}` doc
-4. App reads `userData.role` and redirects to the correct dashboard
-
----
-
-## 🔥 Firebase Setup
-
-The project uses a Firebase project (`mindgigs-62f27`). Config lives in `src/config/firebase.js`:
-
-```js
-// Three services exported:
-export const auth     // Firebase Authentication
-export const db       // Firestore Database
-export const storage  // Firebase Storage
-```
-
-### Firestore Data Model
-
-**`users/{uid}`** — created on signup:
-```json
-{
-  "uid": "...",
-  "email": "user@example.com",
-  "role": "expert | client | affiliate | admin",
-  "name": "...",
-  "onboardingComplete": true,
-  "createdAt": "ISO timestamp"
-}
-```
-
-Experts also have: `handle`, `bio`, `category`, `tags`, `startingPrice`, `image`, `verified`, `sessionsList`, `subscriptions`.
-
----
-
-## 🎨 CSS Design System
-
-All variables are defined in `src/styles/globals.css` under `:root`:
-
-### Colour Tokens
-| Variable | Value | Usage |
-|----------|-------|-------|
-| `--teal` | `#19b5a6` | Primary brand accent (buttons, icons, active states) |
-| `--gb` | `#547792` | Interactive slate-blue (links, borders, hover) |
-| `--gl` | `#22c55e` | Green — success, active, earnings indicators |
-| `--gold` | `#F59E0B` | Warnings, premium badges |
-| `--rd` | `#EF4444` | Errors, destructive actions |
-| `--purp` | `#8B5CF6` | Pending/special state accents |
-| `--mu` | `#64748B` | Muted text, subtitles |
-| `--sl` | `#334155` | Subtext, labels |
-| `--gmt` | `rgba(15,23,42,0.04)` | Row/item tint backgrounds |
-| `--rd-lt` | `rgba(239,68,68,0.10)` | Light red for error tags |
-
-### Utility Classes
-- **Buttons**: `.btn`, `.btn-gr`, `.btn-gh`, `.btn-pr`, `.btn-sm`, `.btn-lg`
-- **Cards**: `.card`, `.card-dark`
-- **Tags**: `.tag`, `.tag-gr`, `.tag-tl`, `.tag-gd`, `.tag-rd`, `.tag-pu`
-- **Grid**: `.grid-2`, `.grid-3`, `.grid-4`
-- **Forms**: `.field`, `.label`, `.input`, `.select`, `.textarea`
-- **Dashboard**: `.dash-layout`, `.sidebar`, `.dash-main`, `.dash-topbar`, `.stat-card`
-
----
-
-## 🚀 Getting Started
+## Running it
 
 ```bash
-# Install dependencies
 npm install
-
-# Start the development server
-npm run dev
-# → http://localhost:5173
-
-# Production build
-npm run build
-
-# Preview production build
-npm run preview
+npm run dev          # http://localhost:5173
+npm run build        # -> dist/
 ```
 
----
+You need a `.env` with the Firebase web config and the functions base URL:
 
-## 🔐 Demo Login
+```
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=mindgigs-62f27
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+VITE_FIREBASE_MEASUREMENT_ID=
+VITE_FUNCTIONS_URL=https://us-central1-mindgigs-62f27.cloudfunctions.net
+```
 
-A built-in demo mode lets you explore all dashboards without a real account:
+Cloud Functions live in `functions/` with their own `package.json`. Secrets are
+set with `firebase functions:secrets:set` (Stripe keys, the Google service
+account, Gmail sender, Resend key, `CLIENT_URL`) — the list is in
+`docs-vault/Firebase Backend.md`.
 
-| Field | Value |
-|-------|-------|
-| Username | `demo` |
-| Password | `demo` |
+### Tests
 
-Select any role from the login selector modal, then enter `demo` / `demo`. The app calls `mockLogin(role)` in `AuthContext` which seeds a local user session without touching Firebase.
+```bash
+npm run test:richtext     # the offer/bio formatting syntax
+npm run test:newsletter   # block renderer, incl. that functions/ copy is in sync
+npm run test:blog         # blog renderer + SEO metadata + crawler response
+npm run test:referral     # who gets credited at signup
+npm run test:timezone
+npm run test:rules        # needs the Firestore emulator (JDK 21)
+```
 
----
+They're plain Node scripts, no test runner. `test:newsletter` and `test:blog`
+fail if `functions/newsletterRenderer.js` or `functions/blogRenderer.js` are
+stale — those files are generated from `src/utils/` by
+`npm run sync:newsletter`, so what the dashboard previews is byte-for-byte what
+the mailer sends and what a crawler is served.
 
-## 🗺️ Client-Side Routing
+## Layout of the code
 
-The app uses a custom `nav(page, ctx)` function in `App.jsx` with `window.history.pushState` — no React Router dependency. The browser back/forward buttons work correctly for all routes.
+```
+src/
+  App.jsx                    router (custom, pushState-based — no react-router),
+                             vanity-URL resolution, SEO tags, post-login redirect
+  context/AuthContext.jsx    signup/login/Google, the user doc, isExpert, impersonation
+  components/
+    pages/                   public pages: landing, directory, profile, book, blog,
+                             booking flow, login, signup, the expert wizard
+    dashboards/
+      Dashboard.jsx          the one dashboard — nav groups, embedded activation
+      Settings.jsx           tabbed settings (General / Expert Profile / Notifications / Billing)
+      client/                buying-side sections
+      expert/sections/       selling-side sections (offers, bookings, newsletter, blog, …)
+      sections/              shared: Affiliate
+      admin/                 admin dashboard
+    common/                  DashShell, ProfileMenu, modals, small widgets
+  services/                  one file per Firestore/Function concern
+  utils/                     currency, price parsing, rich text, renderers, seo, slug
+  hooks/
+  styles/                    plain CSS, five files, tokens in globals.css
+functions/index.js           every Cloud Function (Stripe, calendar, newsletter,
+                             ogProxy, admin, verification)
+scripts/                     migrations, tests, sitemap generator, renderer sync
+docs-vault/                  Obsidian notes, one per component/service — kept
+                             current as code changes; start at mindGigs.md
+```
 
-### Page Keys
-| Key | Component |
-|-----|-----------|
-| `landingboard` | `LandingBoard` (default) |
-| `home` | `LandingPage` |
-| `experts` | `ExpertsDirectory` |
-| `public-profile` | `PublicProfile` |
-| `booking` | `BookingFlow` |
-| `login` | `LoginPage` |
-| `signup` | `SignupPage` |
-| `onboarding` | `OnboardingPage` |
-| `expert-dashboard` | `ExpertDashboard` |
-| `client-dashboard` | `ClientDashboard` |
-| `affiliate-dashboard` | `AffiliateDashboard` |
-| `admin-dashboard` | `AdminDashboard` |
+`docs-vault/` is gitignored and is the real documentation. If you change how
+something works, update its note in the same change.
 
----
+## URLs
 
-## 📦 Expert Data Flow
+Vanity URLs are resolved client-side in `App.jsx`:
 
-On load, `App.jsx` fetches live experts from Firestore (`users` collection where `role == 'expert'` and `onboardingComplete == true`) and merges them with the mock experts in `mockData.js`. An image override system ensures all experts have a professional photo:
+```
+/{handle}                 expert profile
+/{handle}/{book-slug}     one book
+/{handle}/blog            expert's blog index
+/{handle}/blog/{slug}     one post
+/experts                  directory
+/experts/{category}       directory, filtered
+/privacy
+```
 
-1. **Uploaded image** → always used
-2. **Live user, no upload** → letter-initial avatar
-3. **Named mock experts** → specific overrides (`IMAGE_OVERRIDES` map)
-4. **Other mock experts** → deterministic unique Unsplash portrait (hash of `id`)
+`blog` is a reserved second segment, so a book titled "Blog" can't be reached at
+`/{handle}/blog` — checked, nobody has one. `RESERVED_HANDLES` in
+`services/handleService.js` is the list of first segments an expert can't claim.
+
+Social crawlers get a redirect to the `ogProxy` function for real Open Graph
+tags. Search crawlers hitting a blog URL get server-rendered HTML instead, via
+an internal rewrite to `public/api/blog.php` — a redirect would make Google
+index the article on `cloudfunctions.net`. Both rules are in
+`public/.htaccess`.
+
+## Money
+
+Stripe Checkout for everything. `stripeWebhook` is the only thing that marks a
+booking paid or writes a purchase — the "Book now" click never does. Sellers
+get 70%; the rest is split between platform, referrers and coupon owners by
+`processCommissionSplit` in `functions/index.js`, and that server copy is the
+authoritative one. Payouts are requested from the dashboard and processed by
+hand from the admin Transactions page. Prices are stored in the seller's
+currency; FX rates for the "≈ £148" hints refresh daily and are never used to
+decide a charge.
+
+Referrals: a visitor who lands on an expert's profile or blog, or arrives via
+`?ref=CODE`, is attributed to that expert for 30 days and credited at signup.
+`services/referralService.js` — and `test:referral` — cover the precedence.
+
+## Deploying
+
+Four independent targets, and this is where things go wrong:
+
+```bash
+firebase deploy --only firestore:rules --project mindgigs-62f27
+firebase deploy --only firestore:indexes --project mindgigs-62f27
+firebase deploy --only storage --project mindgigs-62f27
+firebase deploy --only functions --project mindgigs-62f27
+```
+
+**The frontend is not on Firebase Hosting.** `firebase deploy --only hosting`
+does nothing to the live site. `dist/` goes to SiteGround over FTPS — pushing
+to `main` runs `.github/workflows/deploy.yml`, which builds and uploads it, then
+checks the live site is actually serving the build it just made.
+
+Pick one path. Uploading `dist/` by hand *as well* is what makes that pipeline
+report a mismatch: both write the same `index.html` and the last one wins, and
+the FTP action's incremental state file then thinks files are current when
+they aren't. If you must upload by hand, make sure `.htaccess` and `api/` come
+along — file managers hide dotfiles, and without them the crawler routing above
+silently does nothing.
+
+If a change touches checkout, pricing or coupons, ship functions and `dist/`
+close together; the old frontend can show a discount the new server rejects.
+
+Full setup from scratch (Stripe webhooks, Google OAuth, calendar delegation) is
+in `DEPLOY.md`. Post-deploy checks that have actually mattered — IAM for
+impersonation, Cloud Scheduler for FX rates, Stripe Dashboard settings — are in
+`docs-vault/Deployment.md`.
+
+## Admin
+
+`scripts/createAdmin.js` provisions the one admin account. Admin can toggle a
+profile out of public listing, award/remove the blue tick, and "log in as" any
+user (`adminImpersonateUser` mints a custom token; irreversible actions are
+blocked while impersonating). There's a manual verification queue — experts
+request it from the dashboard, admin approves it.

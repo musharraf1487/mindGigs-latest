@@ -10,7 +10,7 @@
  */
 import React, { useState, useEffect } from 'react';
 
-import { User, Star, AlertTriangle, CheckCircle, Copy } from 'lucide-react';
+import { User, Star, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { getClientPurchases } from '../../../services/purchaseService';
 import { getClientSubscriptions } from '../../../services/subscriptionService';
@@ -706,37 +706,10 @@ export function ClientSettings({ notify, user }) {
                 </button>
             </div>
 
-            {/* Referral code — minted at signup, immutable. Surfaced here as
-                well as in the Affiliate section so it's findable from Settings
-                the way the old affiliate portal's account page had it. */}
-            <div className="card" style={{ padding: 28, marginBottom: 20 }}>
-                <div style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)', marginBottom: 20, fontSize: '.9rem' }}>
-                    Your Referral Code
-                </div>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <div style={{
-                        flex: 1, minWidth: 160, fontFamily: 'monospace', fontWeight: 700, fontSize: '0.95rem',
-                        letterSpacing: '0.08em', color: 'var(--gd)', background: 'rgba(0,0,0,0.02)',
-                        padding: '11px 14px', borderRadius: 8, border: '1px solid rgba(0,0,0,0.06)',
-                    }}>
-                        {user?.couponCode || 'Not assigned yet'}
-                    </div>
-                    <button
-                        className="btn btn-gh"
-                        style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}
-                        disabled={!user?.couponCode}
-                        onClick={() => {
-                            navigator.clipboard.writeText(user.couponCode);
-                            notify('Referral code copied!', 'success');
-                        }}
-                    >
-                        <Copy size={14} /> Copy
-                    </button>
-                </div>
-                <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 10 }}>
-                    Share this code with experts to onboard them, or with buyers at checkout.
-                </div>
-            </div>
+            {/* The referral code used to be repeated here. It has one home now —
+                the Referrals & Affiliate section, where the link, the code and
+                what they earned all sit together — so Settings stays about the
+                account itself. */}
 
             <div className="card" style={{ padding: 28 }}>
                 <div style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)', marginBottom: 20, fontSize: '.9rem' }}>
