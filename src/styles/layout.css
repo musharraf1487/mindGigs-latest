@@ -145,6 +145,14 @@
   padding: 12px 8px 6px;
 }
 
+/* The seller half of the unified dashboard. Same items, same shell — the group
+   heading just carries a small briefcase and a warmer tint so an account with
+   both halves can tell them apart at a glance without the two halves looking
+   like different products. */
+.nav-group-label.is-selling {
+  color: rgba(255, 178, 122, 0.75);
+}
+
 .nav-item {
   display: flex;
   align-items: center;

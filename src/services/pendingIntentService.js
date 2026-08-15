@@ -35,6 +35,7 @@ const TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
  *   { type: 'booking',  expertId, expert, session, date, time }
  *   { type: 'purchase', kind: 'product' | 'subscription', expertId, expert, item }
  *   { type: 'book',     expertId, expert, book }
+ *   { type: 'sell' }                                — "start selling" clicked while signed out
  *
  * `expert`, `session`, `item` and `book` are the objects the destination page
  * needs as props — stored whole so the resume doesn't depend on the experts
@@ -110,6 +111,13 @@ export function intentDestination() {
   }
   if (intent.type === 'book') {
     return ['book-detail', { expertId: intent.expertId, expert: intent.expert, book: intent.book }];
+  }
+  // "Start selling" from a marketing page. There is no expert signup any more —
+  // every account starts the same — so the click parks this and the finished
+  // signup drops them straight into expert activation instead of on a generic
+  // overview where they'd have to find the "Start selling" card themselves.
+  if (intent.type === 'sell') {
+    return ['dashboard', { section: 'become-expert' }];
   }
   return null;
 }

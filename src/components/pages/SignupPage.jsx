@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Users, ShoppingCart, ChevronRight, Gift } from 'lucide-react';
+import { Gift } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { normalizeHandle } from '../../services/handleService';
 import { resolveCouponCode } from '../../services/affiliateService';
 import { getStoredReferralCode, clearStoredReferralCode, getVisitedExpertHandle } from '../../services/referralService';
 import { intentDestination } from '../../services/pendingIntentService';
@@ -51,110 +50,43 @@ function AuthShell({ children, nav }) {
   );
 }
 
-// ── Per-role config ────────────────────────────────────────────────────────────
-const ROLE_CONFIG = {
-  expert: {
-    badge: 'Get Started Free',
-    title: 'Create Your Expert Profile',
-    sub: 'Join thousands of experts monetizing their knowledge on mindGigs.',
-    showHandle: true,
-    btnLabel: 'Create Expert Account →',
-    successMsg: "Account created! Let's set up your profile.",
-    redirect: 'onboarding',
-  },
-  // Buyer + affiliate in one. Every account ships with its own referral code,
-  // so there is no separate affiliate signup (or login) any more. Nor is this
-  // a permanent choice: it only decides which side the account STARTS on —
-  // "Become an Expert" in the profile menu adds a seller profile later without
-  // a second account.
-  client: {
-    badge: 'Join as a Buyer',
-    title: 'Create Your Buyer Account',
-    sub: 'Book sessions, buy digital products, and subscribe to top experts — and earn a 7.5% lifetime commission on every expert you bring to mindGigs with your own referral code. You can add an expert profile any time.',
-    showHandle: false,
-    btnLabel: 'Create Buyer Account →',
-    successMsg: 'Welcome! Your buyer account is ready.',
-    redirect: 'dashboard',
-  },
+/**
+ * ── One signup, no role ────────────────────────────────────────────────────────
+ * Every account is created the same way: name, email, password, an optional
+ * referral code. There is no Expert-or-Client question because there are no
+ * longer two kinds of account — everyone can buy from day one, and selling is
+ * something you switch on later from inside the dashboard ("Start selling"),
+ * not something you have to be at the door.
+ *
+ * What that costs: no handle is collected here, so a brand-new account is not
+ * publicly listed at signup the way "sign up as an expert" used to be. The
+ * handle is claimed when they activate expert mode. That trade was made on
+ * purpose — see docs-vault/Unified Account.md.
+ *
+ * `role` on the doc is still written ('client') because firestore.rules and
+ * the commission code read it; it no longer means anything at signup time.
+ */
+const COPY = {
+  badge: 'Create Your Account',
+  title: 'Join mindGigs',
+  sub: 'Book sessions, buy from experts, and earn a 7.5% lifetime commission on everyone you refer. Want to sell too? Turn that on any time from your dashboard.',
+  btnLabel: 'Create Account →',
+  successMsg: 'Welcome to mindGigs!',
+  redirect: 'dashboard',
 };
-// ──────────────────────────────────────────────────────────────────────────────
 
-// Shown when signup is reached without a role — the generic "Sign Up" / "Create
-// one" entry points. Choosing here re-navigates with the role set, so the back
-// button returns to this step instead of leaving the flow entirely.
-//
-// Admin isn't offered: there is exactly one admin account and it's provisioned
-// out-of-band, never through self-service signup.
-function RoleChooser({ nav, expertId }) {
-  const roles = [
-    {
-      role: 'expert',
-      icon: Users,
-      title: 'Expert / Creator',
-      sub: 'Sell sessions, products and subscriptions. Get your own public profile page.',
-    },
-    {
-      role: 'client',
-      icon: ShoppingCart,
-      title: 'Client / Buyer',
-      sub: 'Book sessions and buy from experts — plus a referral code to earn commissions.',
-    },
-  ];
-
-  return (
-    <>
-      <div className="slabel">Create Your Account</div>
-      <h2 className="stitle" style={{ fontSize: '1.8rem' }}>How do you want to join?</h2>
-      <p style={{ fontSize: '.875rem', color: 'var(--sl)', marginBottom: 24 }}>
-        Pick the account that fits you. You only choose this once — signing in later is the same for everyone.
-      </p>
-
-      <div className="login-selector">
-        {roles.map((o) => (
-          <div
-            key={o.role}
-            className="login-option"
-            style={{ padding: '14px 16px', gap: 12 }}
-            onClick={() => nav('signup', expertId ? { role: o.role, expertId } : { role: o.role })}
-          >
-            <div className="lp-icon-box" style={{ width: 44, height: 44, borderRadius: 10 }}>
-              <o.icon size={20} />
-            </div>
-            <div style={{ flex: 1 }}>
-              <div className="login-option-title" style={{ fontSize: '0.9rem' }}>{o.title}</div>
-              <div className="login-option-sub" style={{ fontSize: '0.75rem' }}>{o.sub}</div>
-            </div>
-            <ChevronRight size={18} className="login-option-arrow" />
-          </div>
-        ))}
-      </div>
-
-      <p style={{ textAlign: 'center', marginTop: 24, fontSize: '.82rem', color: 'var(--mu)' }}>
-        Already have an account?{' '}
-        <span
-          style={{ color: 'var(--gb)', cursor: 'pointer', fontWeight: 600 }}
-          onClick={() => nav('login')}
-        >
-          Sign in →
-        </span>
-      </p>
-    </>
-  );
-}
-
-export function SignupPage({ nav, notify, role: requestedRole = null, expertId = null, emailHint = '' }) {
+// `role` is still accepted so the many existing nav('signup', { role }) call
+// sites, saved history entries and old links keep working — but it no longer
+// changes anything on this page. Every account starts the same.
+export function SignupPage({ nav, notify, role: _ignoredRole = null, expertId = null, emailHint = '' }) {
   const { signup, loginWithGoogle } = useAuth();
-  // The affiliate portal was merged into the client one — an old link or stale
-  // history entry asking for an affiliate signup lands on the buyer form,
-  // which now grants the same referral code it used to.
-  const role = requestedRole === 'affiliate' ? 'client' : requestedRole;
+  const cfg = COPY;
   const [name, setName] = useState('');
   // Pre-filled when they arrived from a failed sign-in that offered to create
   // an account instead — no point making them type the address twice.
   const [email, setEmail] = useState(emailHint || '');
   const [phone, setPhone] = useState('');
   const [pass, setPass] = useState('');
-  const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
   // Pre-filled from a referral link (?ref=CODE, captured in App.jsx and held in
   // localStorage for 30 days) so a referred visitor never types a code by hand.
@@ -191,19 +123,6 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
   // submit until it's fixed or cleared, so no orphaned Auth account gets
   // created on a doomed coupon (mirrors the username availability pre-check).
   const [couponStatus, setCouponStatus] = useState(null);
-
-  // Admin has no self-service signup — there is exactly one admin account,
-  // provisioned out-of-band. Bounce away from this route entirely rather than
-  // silently falling back to the expert config, in case it's ever reached
-  // (e.g. via manipulated browser history state).
-  useEffect(() => {
-    if (role === 'admin') {
-      notify('Admin access is invite-only and cannot be created here.', 'warn');
-      nav('landingboard');
-    }
-  }, [role]);
-
-  const cfg = ROLE_CONFIG[role] || ROLE_CONFIG.expert;
 
   useEffect(() => {
     if (!couponCode.trim()) { setCouponStatus(null); return; }
@@ -265,17 +184,17 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
 
   const handleSignup = async () => {
     if (!name || !email || !pass) return notify('Please fill all fields', 'warn');
-    if (cfg.showHandle && !username) return notify('Please enter a username', 'warn');
     if (couponStatus === 'invalid') return notify('That referral code is invalid — fix it or clear it before continuing.', 'warn');
     if (couponStatus === 'checking') return notify('Still checking your referral code — one moment.', 'warn');
 
     setLoading(true);
     try {
-      const { userDoc } = await signup(email, pass, role, {
+      // 'client' is the base account: it can buy, refer, and later activate
+      // selling. Nothing about it is a permanent choice any more.
+      const { userDoc } = await signup(email, pass, 'client', {
         name,
         phone: phone.trim() || null,
-        handle: username || normalizeHandle(name),
-        onboardingComplete: role !== 'expert',
+        onboardingComplete: true,
       }, { expertId, couponCode: signupCoupon() });
       consumeReferral();
       notify(cfg.successMsg);
@@ -288,18 +207,6 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
       setLoading(false);
     }
   };
-
-  if (role === 'admin') return null;
-
-  // No role chosen yet — ask before showing any form. Placed after every hook
-  // above so the hook order stays identical across both branches.
-  if (!role) {
-    return (
-      <AuthShell nav={nav}>
-        <RoleChooser nav={nav} expertId={expertId} />
-      </AuthShell>
-    );
-  }
 
   return (
     <AuthShell nav={nav}>
@@ -347,7 +254,7 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
         onClick={async () => {
           setLoading(true);
           try {
-            const { userDoc, isNewAccount } = await loginWithGoogle(role || 'expert', { expertId, couponCode: signupCoupon() });
+            const { userDoc, isNewAccount } = await loginWithGoogle('client', { expertId, couponCode: signupCoupon() });
             consumeReferral();
             notify(cfg.successMsg);
             // Existing users reaching this button are really just logging in —
@@ -384,33 +291,6 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-
-      {cfg.showHandle && (
-        <div className="field">
-          <label className="label">Username</label>
-          <div style={{ position: 'relative' }}>
-            <span
-              style={{
-                position: 'absolute',
-                left: 12,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                fontSize: '.85rem',
-                color: 'var(--mu)',
-              }}
-            >
-              mindgigs.com/
-            </span>
-            <input
-              className="input w-full"
-              style={{ paddingLeft: 120 }}
-              placeholder="yourname"
-              value={username}
-              onChange={(e) => setUsername(normalizeHandle(e.target.value))}
-            />
-          </div>
-        </div>
-      )}
 
       <div className="field">
         <label className="label">Email Address</label>

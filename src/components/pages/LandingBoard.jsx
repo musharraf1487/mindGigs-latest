@@ -10,6 +10,7 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import { formatOfferPrice } from '../../utils/price';
 import { useAuth } from '../../context/AuthContext';
+import { savePendingIntent } from '../../services/pendingIntentService';
 import { ProfileMenu } from '../common/ProfileMenu';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import {
@@ -519,7 +520,7 @@ const ROLE_TABS = [
     { key: 'academic', label: 'Academics' },
 ];
 
-function OffersByRole({ nav }) {
+function OffersByRole({ nav, onStartSelling }) {
     const [active, setActive] = React.useState('author');
     const [seconds, setSeconds] = React.useState(2538);
     const r = OFFER_ROLES[active];
@@ -588,7 +589,7 @@ function OffersByRole({ nav }) {
                             ))}
                         </div>
                         <div className="mg-ideas-cta">
-                            <button className="mg-btn mg-btn-teal" onClick={() => nav('signup', { role: 'expert' })}>Start selling on mindGigs</button>
+                            <button className="mg-btn mg-btn-teal" onClick={onStartSelling}>Start selling on mindGigs</button>
                             <span className="mg-note">Free to list. You set the price.</span>
                         </div>
                     </div>
@@ -679,10 +680,16 @@ export function LandingBoard({ nav, onLogin, experts }) {
         return () => io.disconnect();
     }, []);
 
-    const handleJoinAsExpert = () => {
+    // There is no "expert signup" any more. Signed in: straight to activation
+    // in the dashboard. Signed out: park the intent so the account they are
+    // about to create opens on activation rather than a generic overview.
+    const startSelling = () => {
         setIsMenuOpen(false);
-        nav('signup', { role: 'expert' });
+        if (currentUser) { nav('dashboard', { section: 'become-expert' }); return; }
+        savePendingIntent({ type: 'sell' });
+        nav('signup');
     };
+    const handleJoinAsExpert = startSelling;
 
     const handleBecomePartner = () => {
         setIsMenuOpen(false);
@@ -940,7 +947,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
             </section>
 
             {/* ── Offers by Role ── */}
-            <OffersByRole nav={nav} />
+            <OffersByRole nav={nav} onStartSelling={startSelling} />
             {/* Subscriptions */}
             {SHOW_SUBSCRIPTIONS && (
             < section id="lb-subscriptions" className="lb-section lb-section-white" >

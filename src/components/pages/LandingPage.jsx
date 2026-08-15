@@ -541,7 +541,7 @@ export function LandingPage({ nav, onLogin }) {
                   </li>
                 ))}
               </ul>
-              <button className="lp-btn-primary" onClick={() => nav('signup', { role: 'client' })}>
+              <button className="lp-btn-primary" onClick={() => nav('signup')}>
                 Start Earning <ArrowRight style={{ width: 20, height: 20 }} />
               </button>
             </div>

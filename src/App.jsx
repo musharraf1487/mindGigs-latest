@@ -162,7 +162,7 @@ function directoryPath(category) {
 //   Dashboard        every expert/client section, and the only user of
 //                    qrcode (22 KB)
 //   AdminDashboard   admin-only, never a search entry point
-//   OnboardingPage   post-signup only
+//   (the expert wizard now ships inside the Dashboard chunk — see Dashboard.jsx)
 //   BookingFlow      reached from a profile, never cold
 //
 // LandingBoard being lazy is the one real trade-off: it IS the homepage, so it
@@ -171,7 +171,6 @@ function directoryPath(category) {
 // and because the entry chunk it leaves behind parses far faster, which claws
 // most of that round trip back.
 const LandingBoard = lazy(() => import('./components/pages/LandingBoard').then(m => ({ default: m.LandingBoard })));
-const OnboardingPage = lazy(() => import('./components/pages/OnboardingPage').then(m => ({ default: m.OnboardingPage })));
 const BookingFlow = lazy(() => import('./components/pages/BookingFlow').then(m => ({ default: m.BookingFlow })));
 const Dashboard = lazy(() => import('./components/dashboards/Dashboard').then(m => ({ default: m.Dashboard })));
 const AdminDashboard = lazy(() => import('./components/dashboards/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
@@ -699,8 +698,16 @@ export default function App() {
   // that. All three are still in bookmarks, in history entries, and in the
   // RESERVED_HANDLES list — so they resolve to the one dashboard rather than
   // rendering nothing at all.
+  //
+  // `onboarding` joined them when expert activation moved INSIDE the dashboard:
+  // the wizard is now a dashboard section, so the old standalone route resolves
+  // to the dashboard opened on it. Anything still calling nav('onboarding') —
+  // an old history entry, a stale deep link — lands in the right place.
   useEffect(() => {
     if (['expert-dashboard', 'client-dashboard', 'affiliate-dashboard'].includes(page)) {
+      setPage('dashboard');
+    } else if (page === 'onboarding') {
+      setDashboardSection('become-expert');
       setPage('dashboard');
     }
   }, [page]);
@@ -944,7 +951,6 @@ export default function App() {
         {page === 'landingboard' && <LandingBoard nav={nav} onLogin={goToLogin} experts={experts} />}
         {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
         {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
-        {page === 'onboarding' && <OnboardingPage nav={nav} notify={notify} becomingExpert={becomingExpert} addExpert={e => setExperts(prev => [...prev, e])} />}
         {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} onCategoryChange={onCategoryChange} />}
         {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} />}
         {page === 'booking' && <BookingFlow nav={nav} notify={notify} expert={resolvedExpert} session={activeSession} />}

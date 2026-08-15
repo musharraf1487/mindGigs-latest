@@ -34,7 +34,18 @@ function countWords(text) {
   return prose ? prose.split(/\s+/).length : 0;
 }
 
-export function Settings({ user, notify, logout, nav }) {
+/**
+ * `section`:
+ *   'all'     — the original standalone page (header, every card, danger zone).
+ *   'profile' — only the seller-profile cards: verification, profile
+ *               information, public URL, booking & calendar. This is what the
+ *               unified Settings page mounts under its "Expert Profile" tab;
+ *               General-account concerns (email, password, delete) live on the
+ *               General tab for everyone, seller or not, so they are skipped
+ *               here rather than shown twice.
+ */
+export function Settings({ user, notify, logout, nav, section = 'all' }) {
+  const profileOnly = section === 'profile';
   const { currentUser, refreshUserData } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || ''); // We will make email read-only for now to simplify
@@ -397,10 +408,12 @@ export function Settings({ user, notify, logout, nav }) {
 
   return (
     <>
-      <div style={{ marginBottom: '30px' }}>
-        <h2 style={{ fontSize: '24px', fontWeight: '600', marginBottom: '4px' }}>Account Settings</h2>
-        <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Manage your profile, security, and notification preferences.</p>
-      </div>
+      {!profileOnly && (
+        <div style={{ marginBottom: '30px' }}>
+          <h2 style={{ fontSize: '24px', fontWeight: '600', marginBottom: '4px' }}>Account Settings</h2>
+          <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Manage your profile, security, and notification preferences.</p>
+        </div>
+      )}
 
       {/* Verification — same panel the Overview banner uses. */}
       <VerificationPanel user={user} notify={notify} variant="card" />
@@ -733,7 +746,8 @@ export function Settings({ user, notify, logout, nav }) {
         </div>
       </div>
 
-      {/* Security Settings */}
+      {/* Security Settings — General-tab material, skipped in profile mode. */}
+      {!profileOnly && (
       <div className="card" style={{ marginBottom: '24px' }}>
         <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', gap: 10 }}>
           <Shield size={20} color="var(--teal)" />
@@ -759,6 +773,7 @@ export function Settings({ user, notify, logout, nav }) {
           </div>
         </div>
       </div>
+      )}
 
       {/* Booking & Calendar */}
       <div className="card" style={{ marginBottom: '24px' }}>
@@ -828,7 +843,8 @@ export function Settings({ user, notify, logout, nav }) {
         </div>
       </div>
 
-      {/* Danger Zone */}
+      {/* Danger Zone — General-tab material, skipped in profile mode. */}
+      {!profileOnly && (
       <div className="card" style={{ borderColor: 'rgba(232, 68, 68, 0.2)', backgroundColor: 'rgba(232, 68, 68, 0.015)' }}>
         <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(232, 68, 68, 0.1)', display: 'flex', alignItems: 'center', gap: 10 }}>
           <AlertCircle size={20} color="#e84444" />
@@ -846,6 +862,7 @@ export function Settings({ user, notify, logout, nav }) {
           </div>
         </div>
       </div>
+      )}
 
       {/* MODALS */}
       {showEmailModal && (

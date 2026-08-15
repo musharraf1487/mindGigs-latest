@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   LogOut, UserPlus, ChevronDown, LayoutDashboard, Settings as SettingsIcon,
-  Rocket, Briefcase, ShoppingBag,
+  Rocket, Briefcase,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { readAccounts, removeAccountFromStorage, getInitials } from './accountStorage';
@@ -81,21 +81,9 @@ function MenuItem({ icon, label, sub, onClick, danger = false, accent = false })
 
 const DIVIDER = <div style={{ height: 1, background: 'rgba(0,0,0,0.05)', margin: '5px 0' }} />;
 
-/**
- * Hides the buying/selling switch from this menu. Turned off on 2026-08-14 at
- * the owner's request — "for right now", so the row is gated rather than
- * deleted: flip this back to `true` to restore it exactly as it was.
- *
- * Scope is this menu only. The same switch still sits at the top of the
- * dashboard sidebar (ModeSwitch in dashboards/Dashboard.jsx), so switching
- * sides remains reachable for anyone on a dashboard — hide that one too if the
- * intent is to close the feature off entirely rather than just declutter the
- * profile dropdown.
- */
-const SHOW_MODE_SWITCH = false;
 
 export function ProfileMenu({ nav, notify, dark = false }) {
-  const { currentUser, userData, activeMode, isExpert, expertProfileComplete, switchMode, logout } = useAuth();
+  const { currentUser, userData, isExpert, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const dropRef = useRef(null);
@@ -117,26 +105,18 @@ export function ProfileMenu({ nav, notify, dark = false }) {
   if (!currentUser || !userData) return null;
 
   const isAdmin = userData.role === 'admin';
-  const mode = isAdmin ? 'admin' : activeMode;
+  // There is no "mode" any more — one account, one dashboard. The badge just
+  // says whether this account sells.
+  const mode = isAdmin ? 'admin' : (isExpert ? 'expert' : 'client');
   const c = MODE_STYLE[mode] || MODE_STYLE.client;
   const go = (page, ctx) => { setOpen(false); nav(page, ctx); };
 
-  // Switching sides never leaves the dashboard — you land on the same screen
-  // wearing the other hat, which is the whole point of the toggle.
-  const handleSwitchMode = async () => {
-    const next = activeMode === 'expert' ? 'client' : 'expert';
+  // Expert activation lives INSIDE the dashboard now (a section, not a route),
+  // so this just opens the dashboard on it. Only offered to accounts that don't
+  // sell yet — there is nothing to switch to and nothing to activate twice.
+  const handleBecomeExpert = () => {
     setOpen(false);
-    if (next === 'expert' && !expertProfileComplete) {
-      // Either becoming an expert for the first time, or resuming a wizard
-      // that was never finished — same flow, different wording. Gating on the
-      // finished profile (not just `isExpert`) is what stops an expert landing
-      // on an empty dashboard with nothing to manage.
-      nav('onboarding', { becomingExpert: !isExpert });
-      return;
-    }
-    await switchMode(next);
-    if (notify) notify(next === 'expert' ? 'Switched to selling.' : 'Switched to buying.');
-    nav('dashboard');
+    nav('dashboard', { section: 'become-expert' });
   };
 
   const handleSwitchAccount = (account) => {
@@ -201,40 +181,17 @@ export function ProfileMenu({ nav, notify, dark = false }) {
           </div>
 
           <div style={{ padding: '6px 10px' }}>
-            {/* Mode switch — the headline action, so it sits first and is the
-                only accented row. Admin has no buying/selling side, and
-                SHOW_MODE_SWITCH currently hides it from everyone else. */}
-            {SHOW_MODE_SWITCH && !isAdmin && (
+            {/* One accented row, and only for an account that doesn't sell yet:
+                the invitation to start. There is no switching — a seller's
+                tools are simply in their dashboard. Admin has no selling side. */}
+            {!isAdmin && !isExpert && (
               <>
-                {activeMode === 'expert' ? (
-                  <MenuItem
-                    icon={<ShoppingBag />} accent
-                    label="Switch to Client"
-                    sub="Book sessions and buy from experts"
-                    onClick={handleSwitchMode}
-                  />
-                ) : expertProfileComplete ? (
-                  <MenuItem
-                    icon={<Briefcase />} accent
-                    label="Switch to Expert"
-                    sub="Manage your offers and bookings"
-                    onClick={handleSwitchMode}
-                  />
-                ) : isExpert ? (
-                  <MenuItem
-                    icon={<Briefcase />} accent
-                    label="Finish Your Expert Profile"
-                    sub="A few steps left before you can sell"
-                    onClick={handleSwitchMode}
-                  />
-                ) : (
-                  <MenuItem
-                    icon={<Briefcase />} accent
-                    label="Become an Expert"
-                    sub="Set up a profile and start selling"
-                    onClick={handleSwitchMode}
-                  />
-                )}
+                <MenuItem
+                  icon={<Briefcase />} accent
+                  label="Become an Expert"
+                  sub="Start selling from this same account"
+                  onClick={handleBecomeExpert}
+                />
                 {DIVIDER}
               </>
             )}

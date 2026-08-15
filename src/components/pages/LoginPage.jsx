@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Users, ShoppingCart, ChevronRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../config/firebase';
@@ -53,8 +53,8 @@ function AuthShell({ children, nav }) {
 
 // One shared login form for every kind of account. There is no portal to pick
 // and no expected role to match — whoever the credentials belong to is who you
-// are, and App.jsx routes to the right dashboard from the role on the account.
-// Picking a role is a SIGNUP-time question only (see SignupPage's chooser).
+// are. There is no role question at signup either any more: every account is
+// the same account, and selling is switched on later from the dashboard.
 export function LoginPage({ nav, notify, emailHint }) {
   const { login, loginWithGoogle } = useAuth();
   const [email, setEmail] = React.useState(emailHint || '');
@@ -119,10 +119,11 @@ export function LoginPage({ nav, notify, emailHint }) {
   };
 
   // Carries the email across so they don't retype what they just typed.
-  const startSignup = (chosenRole) => nav('signup', { role: chosenRole, emailHint: noAccount?.email || email });
+  const startSignup = () => nav('signup', { emailHint: noAccount?.email || email });
 
-  // Sign-in didn't find an account — ask what kind of profile to create rather
-  // than dead-ending on an error toast.
+  // Sign-in didn't find an account — offer to create one rather than
+  // dead-ending on an error toast. One button: there is only one kind of
+  // account to create.
   if (noAccount)
     return (
       <AuthShell nav={nav}>
@@ -132,7 +133,7 @@ export function LoginPage({ nav, notify, emailHint }) {
         </h2>
         <p style={{ fontSize: '.875rem', color: 'var(--sl)', marginBottom: 8 }}>
           {noAccount.certain
-            ? <>There's no mindGigs account for <strong>{noAccount.email}</strong> yet. Pick the kind of profile you'd like to create.</>
+            ? <>There's no mindGigs account for <strong>{noAccount.email}</strong> yet. Create one in a few seconds — you can buy right away, and turn on selling whenever you like.</>
             : <>We couldn't sign you in as <strong>{noAccount.email}</strong>. Either the password is wrong, or there's no account on that email yet.</>}
         </p>
         {!noAccount.certain && (
@@ -141,28 +142,13 @@ export function LoginPage({ nav, notify, emailHint }) {
           </p>
         )}
 
-        <div className="login-selector" style={{ marginTop: noAccount.certain ? 24 : 0 }}>
-          {[
-            { role: 'expert', icon: Users, title: 'Expert / Creator', sub: 'Sell sessions, products and subscriptions. Get your own public profile page.' },
-            { role: 'client', icon: ShoppingCart, title: 'Client / Buyer', sub: 'Book sessions and buy from experts — plus a referral code to earn commissions.' },
-          ].map((o) => (
-            <div
-              key={o.role}
-              className="login-option"
-              style={{ padding: '14px 16px', gap: 12 }}
-              onClick={() => startSignup(o.role)}
-            >
-              <div className="lp-icon-box" style={{ width: 44, height: 44, borderRadius: 10 }}>
-                <o.icon size={20} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div className="login-option-title" style={{ fontSize: '0.9rem' }}>{o.title}</div>
-                <div className="login-option-sub" style={{ fontSize: '0.75rem' }}>{o.sub}</div>
-              </div>
-              <ChevronRight size={18} className="login-option-arrow" />
-            </div>
-          ))}
-        </div>
+        <button
+          className="btn btn-gr w-full"
+          style={{ marginTop: noAccount.certain ? 24 : 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+          onClick={startSignup}
+        >
+          Create an account <ArrowRight size={16} />
+        </button>
 
         <p style={{ textAlign: 'center', marginTop: 24, fontSize: '.82rem', color: 'var(--mu)' }}>
           <span
@@ -365,7 +351,7 @@ export function LoginPage({ nav, notify, emailHint }) {
           {loading ? 'Signing In...' : 'Sign In →'}
         </button>
       </form>
-      {/* No role passed — signup asks which kind of account to create. */}
+      {/* One kind of account — signup asks nothing about roles. */}
       <p style={{ textAlign: 'center', marginTop: 20, fontSize: '.82rem', color: 'var(--mu)' }}>
         Don't have an account?{' '}
         <span

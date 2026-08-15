@@ -69,7 +69,14 @@ function countWords(text) {
  *
  * Both paths write the same fields and both end with completeExpertOnboarding().
  */
-export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false }) {
+/**
+ * `embedded`: render inside the dashboard content area rather than as its own
+ * full-height page — no logo header, no page background, no min-height. This is
+ * how expert activation works now: the wizard is a section OF the dashboard,
+ * not a route you're sent away to. `onDone` is called instead of navigating
+ * when it finishes.
+ */
+export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false, embedded = false, onDone = null }) {
   const [step, setStep] = useState(0);
   const [offerTab, setOfferTab] = useState(0);
 
@@ -404,9 +411,9 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
       if (refreshUserData) await refreshUserData();
 
       notify(becomingExpert
-        ? "You're an expert now — your profile is live."
+        ? "You're an expert now — your profile is live and your selling tools are in the sidebar."
         : 'Profile live! Your page is ready.');
-      nav('dashboard');
+      if (onDone) onDone(); else nav('dashboard');
     } catch (err) {
       console.error('Error saving profile:', err);
       notify('Failed to save profile: ' + (err.message || 'Unknown error'), 'error');
@@ -417,7 +424,9 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
 
   return (
     <div
-      style={{ minHeight: '100vh', background: 'var(--gmt)', padding: '80px 24px 40px' }}
+      style={embedded
+        ? { padding: '8px 0 24px' }
+        : { minHeight: '100vh', background: 'var(--gmt)', padding: '80px 24px 40px' }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           if (e.target.tagName.toLowerCase() === 'textarea') return;
@@ -431,20 +440,24 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false 
         }
       }}
     >
-      <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 60% 40% at 50% 0%,rgba(25, 181, 166, 0.1) 0%,transparent 65%)', pointerEvents: 'none' }} />
+      {!embedded && (
+        <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 60% 40% at 50% 0%,rgba(25, 181, 166, 0.1) 0%,transparent 65%)', pointerEvents: 'none' }} />
+      )}
 
       <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative' }}>
         <div style={{ textAlign: 'center', marginBottom: 40 }}>
-          <span style={{ fontFamily: 'var(--fb)', fontWeight: 700, fontSize: '1.3rem', color: '#0F172A', letterSpacing: '-0.04em' }}>
-            mind<span style={{ color: 'var(--teal)' }}>G</span>igs
-          </span>
+          {!embedded && (
+            <span style={{ fontFamily: 'var(--fb)', fontWeight: 700, fontSize: '1.3rem', color: '#0F172A', letterSpacing: '-0.04em' }}>
+              mind<span style={{ color: 'var(--teal)' }}>G</span>igs
+            </span>
+          )}
           <p style={{ fontSize: '.82rem', color: 'var(--mu)', marginTop: 4 }}>
             {becomingExpert ? 'Become an Expert' : 'Expert Onboarding'} · Step {step + 1} of {steps.length}
           </p>
           {becomingExpert && (
             <p style={{ fontSize: '.8rem', color: 'var(--mu)', marginTop: 10, maxWidth: 460, marginLeft: 'auto', marginRight: 'auto' }}>
-              You'll keep your existing account, bookings and referral code — this just adds
-              a seller profile you can switch to whenever you want.
+              You'll keep your account, bookings and referral code — this adds selling to it.
+              Your selling tools appear in the sidebar the moment you finish.
             </p>
           )}
         </div>
