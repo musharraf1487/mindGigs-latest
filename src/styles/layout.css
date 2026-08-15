@@ -436,6 +436,43 @@
   }
 }
 
+/* ── Selling overview layout ──
+   A main column plus a narrow actions rail. The rail is a fixed width so the
+   stat cards and activity feed size to what's left, and it drops below the
+   main column on narrow screens rather than squeezing it. */
+.ov-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 18px;
+  align-items: start;
+}
+
+.ov-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Tighter than the default .stat-card — three of these have to sit beside a
+   rail without pushing the actions off screen. */
+.stat-card.ov-stat {
+  padding: 14px 16px;
+}
+
+.ov-rail {
+  position: sticky;
+  top: 84px;
+}
+
+@media (max-width: 1100px) {
+  .ov-grid { grid-template-columns: minmax(0, 1fr); }
+  .ov-rail { position: static; }
+}
+
+@media (max-width: 640px) {
+  .ov-stats { grid-template-columns: minmax(0, 1fr); }
+}
+
 .topbar-user {
   display: flex;
   align-items: center;

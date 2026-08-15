@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   LayoutDashboard, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
   Sparkles, Rocket, DollarSign, Settings as SettingsIcon, LogOut, Search,
-  Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp,
+  Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp, ChevronDown,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -133,6 +133,40 @@ function StartSellingCard({ onStart }) {
       <button className="btn btn-gr" onClick={onStart} style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         Become an Expert <ArrowRight size={16} />
       </button>
+    </div>
+  );
+}
+
+/* ── "Your buying activity" disclosure (sellers only) ─────────────────────── */
+
+function BuyingDisclosure({ open, onToggle, count, children }) {
+  return (
+    <div style={{ marginTop: 22 }}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        style={{
+          width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px',
+          borderRadius: 12, cursor: 'pointer', textAlign: 'left',
+          background: 'var(--card-bg)', border: '1px solid var(--card-border)',
+          fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', fontSize: '0.9rem',
+        }}
+      >
+        <ShoppingBag size={15} color="var(--teal)" />
+        <span>Your buying activity</span>
+        {count > 0 && (
+          <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 100, background: 'rgba(26,184,160,0.1)', color: 'var(--teal)' }}>
+            {count} booking{count === 1 ? '' : 's'}
+          </span>
+        )}
+        <ChevronDown
+          size={16}
+          color="var(--mu)"
+          style={{ marginLeft: 'auto', transition: 'transform 0.18s', transform: open ? 'rotate(180deg)' : 'none' }}
+        />
+      </button>
+      {open && <div style={{ marginTop: 16 }}>{children}</div>}
     </div>
   );
 }
@@ -329,6 +363,15 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
 
   const startActivation = () => setActive(ACTIVATION_KEY);
 
+  // Whether a seller has the buying half of Overview expanded. Remembered per
+  // browser: someone who opens it every visit shouldn't have to keep opening it.
+  const [buyingOpen, setBuyingOpen] = useState(() => {
+    try { return localStorage.getItem('mg.overviewBuyingOpen') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('mg.overviewBuyingOpen', buyingOpen ? '1' : '0'); } catch { /* private mode */ }
+  }, [buyingOpen]);
+
   const renderSection = () => {
     // Expert activation, inline. An account that already sells has nothing to
     // activate, so it goes to overview instead of an empty wizard.
@@ -346,21 +389,9 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
     }
 
     switch (active) {
-      case 'overview': return (
-        <>
-          {/* Selling first for a seller — it's what they came to manage — and
-              the invitation to sell first for everyone else. Buying activity
-              follows for both. */}
-          {isExpert
-            ? <ExpertOverview user={user} notify={notify} nav={nav} setActive={setActive} />
-            : <StartSellingCard onStart={startActivation} />}
-
-          <div style={{ marginTop: isExpert ? 36 : 0 }}>
-            {isExpert && (
-              <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 16, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <ShoppingBag size={16} color="var(--teal)" /> Your buying activity
-              </div>
-            )}
+      case 'overview': {
+        const buying = (
+          <>
             <ClientOverview nav={nav} realBookings={realBookings} totalSpent={totalSpent} />
             {/* Anchored so the overview's "waiting for payment" banner can send
                 the buyer straight here. */}
@@ -368,9 +399,30 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
               <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 16, fontSize: '1.05rem' }}>My Bookings</div>
               <ClientBookings nav={nav} notify={notify} realBookings={realBookings} onCancelBooking={handleCancelBooking} currentUser={currentUser} />
             </div>
-          </div>
-        </>
-      );
+          </>
+        );
+
+        // A buyer's overview IS their buying activity, so it's just there. For
+        // a seller it is the secondary half of the page and lives behind a
+        // disclosure, collapsed by default — a seller opens Overview to see
+        // what sold, not to be shown their own purchases every time.
+        if (!isExpert) {
+          return (
+            <>
+              <StartSellingCard onStart={startActivation} />
+              {buying}
+            </>
+          );
+        }
+        return (
+          <>
+            <ExpertOverview user={user} notify={notify} nav={nav} setActive={setActive} />
+            <BuyingDisclosure open={buyingOpen} onToggle={() => setBuyingOpen(v => !v)} count={realBookings.length}>
+              {buying}
+            </BuyingDisclosure>
+          </>
+        );
+      }
       case 'affiliate': return <Affiliate user={user} notify={notify} />;
 
       // Buying

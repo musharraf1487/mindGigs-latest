@@ -6,12 +6,11 @@ import { getSellerCommissions } from '../../../../services/affiliateService';
 import { getExpertPurchases } from '../../../../services/purchaseService';
 import { getExpertSubscriptions } from '../../../../services/subscriptionService';
 import { formatCents } from '../../../../utils/currency';
-import { ProfIcon } from '../../../common/ProfIcon';
 import { VerificationPanel } from '../VerificationPanel';
 import { VerifiedBadge } from '../../../common/VerifiedBadge';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
-import { PenSquare, X, ArrowRight } from 'lucide-react';
+import { PenSquare, X, ArrowRight, Calendar, ShoppingBag, RefreshCw, Package, UserRound, Link2, DollarSign } from 'lucide-react';
 
 /**
  * "Do you want your own blog?" — the one prompt on this page for something the
@@ -188,14 +187,71 @@ export function Overview({ user, notify, nav, setActive }) {
   // re-labels them; it doesn't convert what was already earned.
   const fmt = v => formatMoney(v, user);
 
+  // Three, not four: Monthly Revenue came off. It was a second money figure
+  // sitting beside all-time earnings, and on a page that also has an Earnings
+  // section it read as clutter rather than signal — the Earnings section is
+  // where the month-by-month view belongs.
   const displayStats = [
-    { label: 'Selling Earnings', val: fmt((user?.sellingEarnings || 0) / 100), ch: 'All-time', color: 'gr' },
-    { label: 'Monthly Revenue', val: fmt(stats.monthlyRevenue), ch: 'Your share, this month', color: 'gr' },
-    { label: 'Upcoming Sessions', val: stats.upcoming, ch: 'Paid & confirmed', color: 'tl' },
-    { label: 'Affiliate Earnings', val: fmt((user?.affiliateEarnings || 0) / 100), ch: 'From referrals & coupons', color: 'gd' },
+    { label: 'Selling earnings', val: fmt((user?.sellingEarnings || 0) / 100), ch: 'All-time', color: 'gr' },
+    { label: 'Upcoming sessions', val: stats.upcoming, ch: 'Paid & confirmed', color: 'tl' },
+    { label: 'Affiliate earnings', val: fmt((user?.affiliateEarnings || 0) / 100), ch: 'Referrals & coupons', color: 'gd' },
   ];
 
+  // Bookings and non-booking sales in ONE recent-activity feed rather than two
+  // side-by-side cards. Two cards was most of what made this page feel busy:
+  // each carried its own header, its own "View all", its own empty state, and
+  // between them they pushed the actions below the fold. One list with a small
+  // icon telling the two kinds apart says the same thing in a third of the
+  // space. Newest first, capped, and each row deep-links to its section.
+  const activity = [
+    ...bookings.map((b) => ({
+      id: `b-${b.id || b.date}-${b.clientName}`,
+      kind: 'booking',
+      title: b.clientName || 'Client',
+      meta: [b.sessionTitle, b.date].filter(Boolean).join(' · '),
+      right: b.status,
+      tag: b.status === 'confirmed' ? 'tag-gr' : 'tag-yl',
+      when: b.createdAt || b.date || '',
+      go: 'incoming-bookings',
+    })),
+    ...sales.map((x) => ({
+      id: `s-${x.id}`,
+      kind: x.kind === 'subscription' || x.kind === 'cancelled' ? 'subscription' : 'sale',
+      title: x.title,
+      meta: [x.buyer, x.createdAt ? new Date(x.createdAt).toLocaleDateString() : ''].filter(Boolean).join(' · '),
+      // A free download still gets a row — it is the only kind of sale that
+      // appears in no earnings figure anywhere.
+      right: x.price ? formatCents(x.price, x.currency) : 'Free',
+      tag: x.kind === 'cancelled' ? 'tag-rd' : null,
+      when: x.createdAt || '',
+      go: 'earnings',
+    })),
+  ]
+    .sort((a, b) => String(b.when).localeCompare(String(a.when)))
+    .slice(0, 6);
+
+  const KIND_ICON = {
+    booking: <Calendar size={14} color="var(--teal)" />,
+    sale: <ShoppingBag size={14} color="var(--gb)" />,
+    subscription: <RefreshCw size={14} color="var(--gl)" />,
+  };
+
   if (loading) return <div style={{ padding: 60, textAlign: 'center', color: 'var(--mu)' }}>Loading dashboard...</div>;
+
+  // Quick actions live in a narrow right-hand rail as small, uniform, icon-led
+  // buttons. Vertical because a rail reads as "things you can do from here"
+  // without competing with the numbers; small because none of these is the
+  // page's main event — they are shortcuts.
+  const actions = [
+    { key: 'offers', label: 'New offer', icon: <Package size={15} />, primary: true, run: () => setActive?.('offers') },
+    { key: 'profile', label: 'My profile', icon: <UserRound size={15} />, run: () => nav('public-profile', { expertId: user?.uid, expert: user }) },
+    // Opens the Blog SECTION, not the public page: there is nothing to *do* on
+    // a public page, whereas writing is the point of having a blog.
+    ...(user?.blogEnabled ? [{ key: 'blog', label: 'My blog', icon: <PenSquare size={15} />, run: () => setActive?.('blog') }] : []),
+    { key: 'affiliate', label: 'Affiliate', icon: <Link2 size={15} />, run: () => setActive?.('affiliate') },
+    { key: 'earnings', label: 'Payouts', icon: <DollarSign size={15} />, run: () => setActive?.('earnings') },
+    { key: 'bookings', label: 'Incoming bookings', icon: <Calendar size={15} />, run: () => setActive?.('incoming-bookings') },
+  ];
 
   return (
     <>
@@ -209,124 +265,87 @@ export function Overview({ user, notify, nav, setActive }) {
           before an invitation they can't accept yet. */}
       <CreateBlogBanner user={user} notify={notify} setActive={setActive} />
 
-      <div style={{ marginBottom: 30 }}>
-        <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 8 }}>Dashboard Overview</h2>
-        <p style={{ color: 'var(--sl)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-          Welcome back, {user?.name || 'Expert'}!
-          {user?.verified && <VerifiedBadge size={15} />}
-        </p>
+      <div style={{ marginBottom: 20, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+        <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0, fontFamily: 'var(--fu)' }}>Selling overview</h2>
+        <span style={{ color: 'var(--mu)', fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          Welcome back, {user?.name || 'Expert'}
+          {user?.verified && <VerifiedBadge size={13} />}
+        </span>
       </div>
 
-      <div className="grid-4" style={{ marginBottom: 40, gap: 20 }}>
-        {displayStats.map((s, i) => (
-          <div key={i} className="stat-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-              <div className={`stat-badge bg-${s.color}`} style={{ padding: '4px 8px', borderRadius: 4, fontSize: '0.7rem', fontWeight: 700, color: '#fff' }}>{s.ch}</div>
+      <div className="ov-grid">
+        {/* ── main column ── */}
+        <div style={{ minWidth: 0 }}>
+          <div className="ov-stats">
+            {displayStats.map((st, i) => (
+              <div key={i} className="stat-card ov-stat">
+                {/* `.stat-badge`/`.bg-*` never existed in the stylesheet, so this
+                    used to render white-on-white and vanish. A quiet caption
+                    beats a coloured chip here anyway — the number is the point. */}
+                <div style={{ fontSize: '0.66rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--mu)', marginBottom: 8 }}>{st.ch}</div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--gd)', lineHeight: 1.15, marginBottom: 2 }}>{st.val}</div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--sl)', fontWeight: 500 }}>{st.label}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="card" style={{ marginTop: 16 }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--gd)', margin: 0 }}>Recent activity</h3>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className="btn btn-gh btn-sm" style={{ padding: '4px 10px', fontSize: '0.74rem' }} onClick={() => setActive?.('incoming-bookings')}>Bookings</button>
+                <button className="btn btn-gh btn-sm" style={{ padding: '4px 10px', fontSize: '0.74rem' }} onClick={() => setActive?.('earnings')}>Sales</button>
+              </div>
             </div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--gd)', marginBottom: 4 }}>{s.val}</div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--sl)', fontWeight: 500 }}>{s.label}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid-2" style={{ gap: 30 }}>
-        <div className="card">
-          <div style={{ padding: '20px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)' }}>Recent Bookings</h3>
-            <button className="btn btn-gh btn-sm" onClick={() => setActive?.('bookings')}>View All</button>
-          </div>
-          <div style={{ padding: 20 }}>
-            {bookings.length > 0 ? bookings.map((b, i) => (
-              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: i < bookings.length - 1 ? '1px solid rgba(0,0,0,0.03)' : 'none' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--gd)' }}>{b.clientName || 'Client'}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>{b.sessionTitle} · {b.date}</div>
-                </div>
-                <span className={`tag ${b.status === 'confirmed' ? 'tag-gr' : 'tag-yl'}`} style={{ fontSize: '0.65rem' }}>{b.status}</span>
-              </div>
-            )) : (
-              <div style={{ textAlign: 'center', padding: '30px 0', color: 'var(--mu)', fontSize: '0.85rem' }}>No bookings yet</div>
-            )}
-          </div>
-        </div>
-
-        {/* Sales of everything that isn't a booking: products, books, custom
-            offerings and subscriptions. Nothing on the selling side showed
-            these before, so a book going out — free ones especially — left no
-            trace anywhere the expert could see. */}
-        <div className="card">
-          <div style={{ padding: '20px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)' }}>Recent Sales</h3>
-            <button className="btn btn-gh btn-sm" onClick={() => setActive?.('earnings')}>View All</button>
-          </div>
-          <div style={{ padding: 20 }}>
-            {sales.length > 0 ? sales.slice(0, 4).map((s, i, shown) => (
-              <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: i < shown.length - 1 ? '1px solid rgba(0,0,0,0.03)' : 'none' }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--gd)', overflowWrap: 'anywhere' }}>{s.title}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--mu)', overflowWrap: 'anywhere' }}>
-                    {s.buyer}{s.createdAt ? ` · ${new Date(s.createdAt).toLocaleDateString()}` : ''}
+            <div style={{ padding: '4px 16px' }}>
+              {activity.length ? activity.map((a, i) => (
+                <div
+                  key={a.id}
+                  onClick={() => setActive?.(a.go)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', cursor: 'pointer',
+                    borderBottom: i < activity.length - 1 ? '1px solid rgba(0,0,0,0.04)' : 'none',
+                  }}
+                >
+                  <div style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0, background: 'rgba(0,0,0,0.035)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    {KIND_ICON[a.kind]}
                   </div>
-                </div>
-                <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--gd)' }}>
-                    {/* A free download still gets a row — it is the only kind
-                        of sale that appears in no earnings figure anywhere. */}
-                    {s.price ? formatCents(s.price, s.currency) : 'Free'}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--gd)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.title}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--mu)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.meta}</div>
                   </div>
-                  {s.kind !== 'one-off' && (
-                    <span className={`tag ${s.kind === 'cancelled' ? 'tag-rd' : 'tag-gr'}`} style={{ fontSize: '0.62rem' }}>
-                      {s.kind === 'cancelled' ? 'cancelled' : 'subscription'}
-                    </span>
-                  )}
+                  {a.tag
+                    ? <span className={`tag ${a.tag}`} style={{ fontSize: '0.62rem', flexShrink: 0 }}>{a.right}</span>
+                    : <span style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--gd)', flexShrink: 0 }}>{a.right}</span>}
                 </div>
-              </div>
-            )) : (
-              <div style={{ textAlign: 'center', padding: '30px 0', color: 'var(--mu)', fontSize: '0.85rem' }}>No product or book sales yet</div>
-            )}
+              )) : (
+                <div style={{ textAlign: 'center', padding: '26px 0', color: 'var(--mu)', fontSize: '0.82rem' }}>
+                  No bookings or sales yet — your first ones will show up here.
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Full width now that Recent Sales has taken the other half of the row
-          above — in a grid-2 on its own it would sit as a stranded half-card. */}
-      <div style={{ marginTop: 30 }}>
-        <div className="card" style={{ padding: 24 }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 20 }}>Quick Actions</h3>
-          <div className="grid-4" style={{ gap: 12 }}>
-            <button className="btn btn-gr" style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }} onClick={() => setActive?.('offers')}>
-              <ProfIcon icon="package" size={24} color="#fff" style={{ background: 'transparent', border: 'none' }} />
-              <span style={{ fontSize: '0.8rem' }}>New Offer</span>
-            </button>
-            <button className="btn btn-gh" style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }} onClick={() => nav('public-profile', { expertId: user?.uid, expert: user })}>
-              <ProfIcon icon="users" size={24} />
-              <span style={{ fontSize: '0.8rem' }}>My Profile</span>
-            </button>
-            {/* Opens the Blog SECTION, not the public page. My Profile next to
-                it goes to the public profile, so the asymmetry is deliberate:
-                there is nothing to *do* on a public profile, whereas writing
-                and editing posts is the whole point of having a blog. The
-                section carries its own "View blog" link out to the public page. */}
-            {user?.blogEnabled && (
-              <button
-                className="btn btn-gh"
-                style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }}
-                onClick={() => setActive?.('blog')}
-              >
-                <PenSquare size={24} color="var(--gd)" />
-                <span style={{ fontSize: '0.8rem' }}>My Blog</span>
-              </button>
-            )}
-            <button className="btn btn-gh" style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }} onClick={() => setActive?.('affiliate')}>
-              <ProfIcon icon="link" size={24} />
-              <span style={{ fontSize: '0.8rem' }}>Affiliate</span>
-            </button>
-            <button className="btn btn-gh" style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }} onClick={() => setActive?.('earnings')}>
-              <ProfIcon icon="dollar" size={24} />
-              <span style={{ fontSize: '0.8rem' }}>Payouts</span>
-            </button>
+        {/* ── actions rail ── */}
+        <aside className="ov-rail">
+          <div className="card" style={{ padding: 12 }}>
+            <div style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--mu)', padding: '2px 4px 8px' }}>Quick actions</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {actions.map((a) => (
+                <button
+                  key={a.key}
+                  className={`btn btn-sm ${a.primary ? 'btn-gr' : 'btn-gh'}`}
+                  onClick={a.run}
+                  style={{ justifyContent: 'flex-start', gap: 9, padding: '8px 10px', fontSize: '0.8rem', width: '100%' }}
+                >
+                  {a.icon}
+                  <span>{a.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        </aside>
       </div>
     </>
   );
