@@ -154,13 +154,15 @@ function Advanced({ children }) {
 
 /* ── per-type settings ─────────────────────────────────────────────────────── */
 
-function TextSettings({ block, set, email }) {
+function TextSettings({ block, set, email, variant }) {
   return (
     <>
       <Field label="Font">
         <div className="nlc-row">
           <select className="nlc-select" value={block.fontFamily || ''} onChange={(e) => set({ fontFamily: e.target.value })}>
-            <option value="">{FONT_LABELS[email.fontFamily] || 'System Font'} (email)</option>
+            {/* The inherit option — named after whatever the document is, so a
+                blog post doesn't offer to inherit from "the email". */}
+            <option value="">{FONT_LABELS[email.fontFamily] || 'System Font'} ({variant === 'post' ? 'post' : 'email'})</option>
             {Object.entries(FONT_LABELS).map(([key, label]) => (
               <option key={key} value={key}>{label}</option>
             ))}
@@ -376,6 +378,9 @@ function EmailSettings({ email, set }) {
 
 export function SettingsPanel({
   block, email, onBlockChange, onEmailChange, onSelectEmail, onPickImage, uploadingImage,
+  // 'Email' is the wrong word for the document-level tab when this composer is
+  // editing a blog post — see the `variant` note in BroadcastComposerCore.
+  variant = 'email',
 }) {
   const set = (patch) => onBlockChange({ ...block, ...patch });
   const label = block ? BLOCK_LABELS[block.type] || 'Section' : null;
@@ -389,7 +394,7 @@ export function SettingsPanel({
           onClick={onSelectEmail}
           disabled={!block}
         >
-          Email
+          {variant === 'post' ? 'Post' : 'Email'}
         </button>
         {block && (
           <>
@@ -402,7 +407,7 @@ export function SettingsPanel({
       </nav>
 
       {!block && <EmailSettings email={email} set={onEmailChange} />}
-      {block?.type === 'text' && <TextSettings block={block} set={set} email={email} />}
+      {block?.type === 'text' && <TextSettings block={block} set={set} email={email} variant={variant} />}
       {block?.type === 'image' && <ImageSettings block={block} set={set} onPickFile={onPickImage} uploading={uploadingImage} />}
       {block?.type === 'button' && <ButtonSettings block={block} set={set} />}
       {block?.type === 'divider' && <DividerSettings block={block} set={set} />}

@@ -302,14 +302,16 @@ export function Overview({ user, notify, nav, setActive }) {
               <ProfIcon icon="users" size={24} />
               <span style={{ fontSize: '0.8rem' }}>My Profile</span>
             </button>
-            {/* Sits next to My Profile because it is the same kind of thing —
-                the public face of this account — and only appears once the
-                blog exists, so the tile is never a dead end. */}
+            {/* Opens the Blog SECTION, not the public page. My Profile next to
+                it goes to the public profile, so the asymmetry is deliberate:
+                there is nothing to *do* on a public profile, whereas writing
+                and editing posts is the whole point of having a blog. The
+                section carries its own "View blog" link out to the public page. */}
             {user?.blogEnabled && (
               <button
                 className="btn btn-gh"
                 style={{ padding: 16, height: 'auto', flexDirection: 'column', gap: 10 }}
-                onClick={() => nav('blog', { expertId: user?.uid, expert: user })}
+                onClick={() => setActive?.('blog')}
               >
                 <PenSquare size={24} color="var(--gd)" />
                 <span style={{ fontSize: '0.8rem' }}>My Blog</span>

@@ -7,7 +7,7 @@ import {
 import { useAuth } from '../../../../context/AuthContext';
 import { storage } from '../../../../config/storage';
 import { EMAIL_DEFAULTS } from '../../../../utils/newsletterRenderer';
-import { hasContent, wordCount } from '../../../../utils/newsletterBlocks';
+import { createBlock, hasContent, wordCount } from '../../../../utils/newsletterBlocks';
 import { renderPostBlocks } from '../../../../utils/blogRenderer';
 import {
   getMyPosts, createPost, updatePost, deletePost, makeSlug,
@@ -29,13 +29,49 @@ import { BroadcastComposer } from './newsletter/BroadcastComposer';
  * mis-click on the sidebar.
  */
 
-const EMPTY_STYLE = {};
+/**
+ * The composer edits one object, `{ email, blocks }`, and owns every field on
+ * it — including the document-level colours and font in its settings panel.
+ *
+ * So the editor holds that whole object as state and hands it back unchanged.
+ * An earlier version rebuilt it from `blocks` alone on every render and kept
+ * only `next.blocks` from onChange, which had two consequences: the document
+ * identity changed on every keystroke, and anything the composer wrote outside
+ * `blocks` was silently discarded the moment it was typed.
+ *
+ * A post's stored `style` is derived from these settings on save — the two
+ * models overlap on exactly the four values blogRenderer honours.
+ */
+const docFromPost = (post) => ({
+  email: {
+    ...EMAIL_DEFAULTS,
+    ...(post?.style?.textColor ? { textColor: post.style.textColor } : {}),
+    ...(post?.style?.linkColor ? { linkColor: post.style.linkColor } : {}),
+    ...(post?.style?.accentColor ? { accentColor: post.style.accentColor } : {}),
+    ...(post?.style?.fontFamily ? { fontFamily: post.style.fontFamily } : {}),
+  },
+  blocks: post?.blocks || [],
+});
 
-/* The composer edits `{ email, blocks }`. A post has no email-level settings,
-   but the composer's own defaults panel reads `email`, so it gets a plain copy
-   — the values it exposes (width, colours) are harmless here and the post
-   renderer ignores everything except colours. */
-const composerValue = (blocks) => ({ email: { ...EMAIL_DEFAULTS }, blocks });
+const styleFromDoc = (doc) => ({
+  textColor: doc.email.textColor,
+  // The heading colour is not separately editable in this composer, so it
+  // tracks the body colour rather than being left to blogRenderer's default —
+  // which would leave headings black on a post whose text the expert lightened.
+  headingColor: doc.email.textColor,
+  linkColor: doc.email.linkColor,
+  accentColor: doc.email.accentColor,
+  fontFamily: doc.email.fontFamily,
+});
+
+/* A new post opens with a heading and a paragraph rather than an empty canvas.
+   Deliberately NOT newsletterBlocks' starterBlocks(): that seeds a
+   "{{first_name}}" merge tag and a "More from …" button, and a merge tag on a
+   blog post would publish those literal braces to every reader. */
+const starterPostBlocks = () => [
+  createBlock('heading', { text: '' }),
+  createBlock('text'),
+];
 
 function StatusPill({ status }) {
   const published = status === 'published';
@@ -89,10 +125,12 @@ export function Blog({ user, notify }) {
   const startNew = () => setEditing({
     id: null,
     title: '',
-    blocks: [],
-    style: EMPTY_STYLE,
     status: 'draft',
+    doc: { email: { ...EMAIL_DEFAULTS }, blocks: starterPostBlocks() },
   });
+
+  /** Opens an existing post in the editor, in the shape the composer wants. */
+  const startEdit = (post) => setEditing({ ...post, doc: docFromPost(post) });
 
   /**
    * Saves the open post.
@@ -106,7 +144,7 @@ export function Blog({ user, notify }) {
     if (!editing || !currentUser?.uid) return;
     const title = String(editing.title || '').trim();
     if (!title) return notify?.('Give your post a title first.', 'warn');
-    if (nextStatus === 'published' && !hasContent(editing.blocks)) {
+    if (nextStatus === 'published' && !hasContent(editing.doc.blocks)) {
       return notify?.('Write something before publishing.', 'warn');
     }
     if (!handle) {
@@ -115,10 +153,13 @@ export function Blog({ user, notify }) {
 
     setSaving(true);
     try {
+      const blocks = editing.doc.blocks;
+      const style = styleFromDoc(editing.doc);
+
       if (editing.id) {
         const patch = await updatePost(
           editing.id,
-          { title, blocks: editing.blocks, style: editing.style, status: nextStatus },
+          { title, blocks, style, status: nextStatus },
           editing,
         );
         setEditing((prev) => ({ ...prev, ...patch }));
@@ -130,12 +171,14 @@ export function Blog({ user, notify }) {
           expertId: currentUser.uid,
           handle,
           title,
-          blocks: editing.blocks,
-          style: editing.style,
+          blocks,
+          style,
           status: nextStatus,
           takenSlugs: posts.map((p) => p.slug),
         });
-        setEditing(created);
+        // Keep the composer's live doc rather than rebuilding it from what was
+        // just written — rebuilding would remount every editor and drop the caret.
+        setEditing((prev) => ({ ...created, doc: prev.doc }));
       }
       await load();
       notify?.(nextStatus === 'published' ? 'Post published.' : 'Draft saved.');
@@ -165,7 +208,7 @@ export function Blog({ user, notify }) {
   /* ── editor ─────────────────────────────────────────────────────────────── */
 
   if (editing) {
-    const words = wordCount(editing.blocks);
+    const words = wordCount(editing.doc.blocks);
     const isPublished = editing.status === 'published';
     const slugPreview = editing.slug || makeSlug(editing.title || 'Untitled post', posts.map((p) => p.slug));
 
@@ -212,17 +255,23 @@ export function Blog({ user, notify }) {
             <div style={{ padding: '28px 24px', background: '#fff' }}>
               <article
                 className="mg-post"
-                dangerouslySetInnerHTML={{ __html: renderPostBlocks(editing.blocks, editing.style) }}
+                dangerouslySetInnerHTML={{ __html: renderPostBlocks(editing.doc.blocks, styleFromDoc(editing.doc)) }}
               />
             </div>
           </div>
         ) : (
           <BroadcastComposer
-            value={composerValue(editing.blocks)}
-            onChange={(next) => setEditing({ ...editing, blocks: next.blocks })}
+            // The composer's whole document goes back in unchanged. Keeping only
+            // `next.blocks` here is what made the settings panel and (before
+            // `variant`) the subject field silently swallow every keystroke.
+            value={editing.doc}
+            onChange={(next) => setEditing((prev) => ({ ...prev, doc: next }))}
             onPreview={() => setPreviewing(true)}
             onUploadImage={uploadImage}
             notify={notify}
+            // Drops the newsletter-only chrome: subject line, preview text and
+            // merge tags are inbox concepts a blog post has no use for.
+            variant="post"
           />
         )}
 
@@ -303,7 +352,7 @@ export function Blog({ user, notify }) {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        <button className="btn btn-gh btn-sm" onClick={() => setEditing(p)}>Edit</button>
+                        <button className="btn btn-gh btn-sm" onClick={() => startEdit(p)}>Edit</button>
                         {p.status === 'published' && (
                           <a className="btn btn-gh btn-sm" href={`https://www.mindgigs.com/${p.handle}/blog/${p.slug}`} target="_blank" rel="noopener noreferrer">View</a>
                         )}

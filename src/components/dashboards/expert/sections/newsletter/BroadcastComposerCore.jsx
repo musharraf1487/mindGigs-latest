@@ -176,7 +176,9 @@ function ActiveToolbar({ editor, onOpenLink, onInsertMergeTag }) {
         active={state.link}
         onRun={onOpenLink}
       />
-      <Tool Icon={AtSign} label="Insert a personalisation tag" onRun={onInsertMergeTag} />
+      {/* Omitted entirely on a post: Tool calls onRun() unconditionally, and a
+          blog has no recipient to personalise for. */}
+      {onInsertMergeTag && <Tool Icon={AtSign} label="Insert a personalisation tag" onRun={onInsertMergeTag} />}
     </>
   );
 }
@@ -339,7 +341,22 @@ function InsertRow({ onInsert }) {
 
 /* ── the composer ──────────────────────────────────────────────────────────── */
 
-export default function BroadcastComposerCore({ value, onChange, onPreview, onUploadImage, notify }) {
+/**
+ * `variant` decides which chrome belongs on screen.
+ *
+ * 'email' (default) is the newsletter: a subject line, preview text and merge
+ * tags, all of which are inbox concepts. 'post' is a blog article, which has
+ * none of them — its title is owned by the page around this component, there is
+ * no inbox to preview into, and a merge tag would publish the literal
+ * "{{first_name}}" to every stranger who reads the post.
+ *
+ * Added when blog posts started reusing this composer: those two header fields
+ * were rendering in the blog editor bound to `value.subject`, which a post
+ * never has, so they read as text boxes that silently swallowed everything
+ * typed into them.
+ */
+export default function BroadcastComposerCore({ value, onChange, onPreview, onUploadImage, notify, variant = 'email' }) {
+  const isPost = variant === 'post';
   const email = useMemo(() => normalizeEmail(value.email), [value.email]);
   const blocks = Array.isArray(value.blocks) ? value.blocks : [];
 
@@ -448,6 +465,7 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
       />
 
       <div className="nlc-main">
+        {!isPost && (
         <div className="nlc-head">
           <label className="nlc-label" htmlFor="nl-subject">Subject Line</label>
           <input
@@ -474,10 +492,11 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
           <div className="nlc-hint">Appears after the subject line in the inbox.</div>
           <div style={{ height: 14 }} />
         </div>
+        )}
 
         <div className="nlc-toolbar" role="toolbar" aria-label="Formatting">
           {activeEditor ? (
-            <ActiveToolbar editor={activeEditor} onOpenLink={openLink} onInsertMergeTag={insertMergeTag} />
+            <ActiveToolbar editor={activeEditor} onOpenLink={openLink} onInsertMergeTag={isPost ? null : insertMergeTag} />
           ) : (
             <span style={{ fontSize: '0.78rem', color: '#9CA3AF', padding: '0 6px' }}>
               Click into a text section to format it
@@ -500,7 +519,7 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
           >
             {blocks.length === 0 && (
               <div style={{ padding: '44px 24px', textAlign: 'center', color: '#9CA3AF', fontSize: '0.85rem' }}>
-                Empty email — add your first section below.
+                {isPost ? 'Empty post — add your first section below.' : 'Empty email — add your first section below.'}
               </div>
             )}
 
@@ -554,6 +573,7 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
         onSelectEmail={() => selectSection(null)}
         onPickImage={() => selected && pickImageFor(selected.id)}
         uploadingImage={!!uploadingFor}
+        variant={variant}
       />
     </div>
   );
