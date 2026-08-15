@@ -166,7 +166,22 @@ export function SignupPage({ nav, notify, role: requestedRole = null, expertId =
   // is entered — but it left the field blank, so the promise in the banner had
   // nothing visible backing it. Fill it with the expert's handle, which is their
   // coupon code, so the form shows the attribution it's actually recording.
-  const linkedCode = () => getStoredReferralCode() || (expertId ? getVisitedExpertHandle(expertId) : null);
+  // Third source, and the backstop: a profile or blog page visited in the last
+  // 30 days, with no expert threaded through the nav call.
+  //
+  // The visit alone is what AuthContext credits (it reads `mg_referrer`
+  // directly, whatever this form shows), so gating the pre-fill on `expertId`
+  // meant every entry point that forgot to pass one — the profile's own
+  // "Create Your Profile" button among them — rendered an empty field while
+  // still recording the attribution. The banner promised credit the form
+  // appeared to contradict.
+  //
+  // `getVisitedExpertHandle(expertId)` keeps the uid check when we DO know
+  // which expert we came from, so hopping between profiles still can't pre-fill
+  // the wrong person's code. Unqualified, the stored visit is the only
+  // attribution there is, so showing it is showing the truth.
+  const linkedCode = () => getStoredReferralCode()
+    || getVisitedExpertHandle(expertId || undefined);
   const [couponCode, setCouponCode] = useState(() => linkedCode() || '');
   // True only while the field still holds the value the link supplied. Drives
   // the "referral applied" banner and the don't-block-on-bad-link rule below;

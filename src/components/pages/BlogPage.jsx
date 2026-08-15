@@ -7,6 +7,7 @@ import { VerifiedBadge } from '../common/VerifiedBadge';
 import { renderPostBlocks } from '../../utils/blogRenderer';
 import { wordCount } from '../../utils/newsletterBlocks';
 import { getPublishedPosts, getPublishedPost } from '../../services/blogService';
+import { trackExpertVisit } from '../../services/referralService';
 
 /**
  * The public blog — an index at /{handle}/blog and one post at
@@ -38,6 +39,24 @@ function formatDate(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+/**
+ * A blog page is a public entry point to an expert, so it attributes like one.
+ *
+ * This matters more here than anywhere else on the site: the blog exists to be
+ * found on Google, which means most of its readers arrive having never seen the
+ * profile. Without this the entire audience the SEO work brings in would sign up
+ * crediting nobody, while the same visitor arriving via the profile credits the
+ * expert for 30 days. Same helper as PublicProfile, so the window and the keys
+ * cannot drift apart.
+ */
+function useExpertVisit(expert) {
+  const expertId = expert?.id || expert?.uid;
+  const handle = expert?.handle;
+  useEffect(() => {
+    if (expertId) trackExpertVisit(expertId, handle);
+  }, [expertId, handle]);
 }
 
 /* ── shared chrome ─────────────────────────────────────────────────────────── */
@@ -72,7 +91,14 @@ function BlogTopBar({ expert, nav, notify, shareUrl, shareLabel }) {
         </button>
         {currentUser
           ? <ProfileMenu nav={nav} notify={notify} />
-          : <button className="btn btn-gr btn-sm" onClick={() => nav('signup')}>Create Your Profile</button>}
+          : (
+            <button
+              className="btn btn-gr btn-sm"
+              onClick={() => nav('signup', { expertId: expert?.id || expert?.uid })}
+            >
+              Create Your Profile
+            </button>
+          )}
       </div>
     </div>
   );
@@ -128,6 +154,7 @@ const POST_CSS = `
 /* ── index: /{handle}/blog ─────────────────────────────────────────────────── */
 
 export function BlogPage({ nav, notify, expert }) {
+  useExpertVisit(expert);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const handle = expert?.handle || '';
@@ -210,6 +237,7 @@ export function BlogPage({ nav, notify, expert }) {
 /* ── one post: /{handle}/blog/{slug} ───────────────────────────────────────── */
 
 export function BlogPostPage({ nav, notify, expert, post: postProp, slug }) {
+  useExpertVisit(expert);
   // The post usually arrives as nav context (clicked from the index). On a
   // cold load of a shared link there is only a slug in the URL, so it is
   // fetched here — same shape either way, so nothing below has to care.

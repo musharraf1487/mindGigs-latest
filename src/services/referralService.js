@@ -97,6 +97,34 @@ export function getStoredReferralCode() {
 }
 
 /**
+ * Records that this visitor landed on an expert's public page.
+ *
+ * Attribution from a page view, on the same 30-day window as `?ref=`. Written
+ * to `mg_referrer_*`, which AuthContext reads directly at signup — so this call
+ * is what actually credits the expert, not merely what pre-fills a form.
+ *
+ * Lives here rather than inline in each page because there is now more than one
+ * public page an expert can be found on: the profile, and the blog. A visitor
+ * who arrives from Google on a post and signs up is exactly the case the blog
+ * exists to create, and it credited nobody while this logic sat only in
+ * PublicProfile.
+ *
+ * Showcase experts are skipped — they are seed content with no account to pay.
+ */
+export function trackExpertVisit(expertId, handle) {
+  if (typeof window === 'undefined') return;
+  const id = String(expertId || '');
+  if (!id || id.startsWith('showcase-')) return;
+  try {
+    localStorage.setItem('mg_referrer', id);
+    if (handle) localStorage.setItem('mg_referrer_handle', String(handle));
+    localStorage.setItem('mg_referrer_expiry', String(Date.now() + WINDOW_MS));
+  } catch (_) {
+    // Private mode — the visit just won't be remembered.
+  }
+}
+
+/**
  * The handle of the expert whose profile was last visited, or null.
  *
  * Written by PublicProfile's visit tracker (and mirrored here by App.jsx's

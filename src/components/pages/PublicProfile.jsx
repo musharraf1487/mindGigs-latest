@@ -22,7 +22,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
 import { validateCoupon, couponDiscountCents, couponRejectionMessage } from '../../services/affiliateService';
-import { getStoredReferralCode } from '../../services/referralService';
+import { getStoredReferralCode, trackExpertVisit } from '../../services/referralService';
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { safeExternalUrl } from '../../utils/externalUrl';
@@ -463,23 +463,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
         if (!snap.exists()) return;
         setExpert({ ...snap.data(), id: snap.id });
 
-        // Auto-track referral — visiting an expert's profile
-        // sets them as the referrer for 30 days
-        const expertId = snap.id || expertProp?.id || expertProp?.uid;
-        const expertHandle = snap.data()?.handle;
-
-        if (expertId && !String(expertId).startsWith('showcase-')) {
-          try {
-            localStorage.setItem('mg_referrer', expertId);
-            if (expertHandle) {
-              localStorage.setItem('mg_referrer_handle', expertHandle);
-            }
-            localStorage.setItem('mg_referrer_expiry',
-              String(Date.now() + 30 * 24 * 60 * 60 * 1000));
-          } catch (e) {
-            // localStorage unavailable (private browsing etc)
-          }
-        }
+        // Auto-track referral — visiting an expert's profile sets them as the
+        // referrer for 30 days. Shared with the blog pages via referralService
+        // so the two entry points can't drift on window length or key names.
+        trackExpertVisit(snap.id || expertProp?.id || expertProp?.uid, snap.data()?.handle);
       },
       (err) => console.error('PublicProfile: failed to load live expert data', err)
     );
@@ -840,7 +827,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           {isLoggedIn ? (
             <ProfileMenu nav={nav} notify={notify} />
           ) : (
-            <button className="btn btn-gr btn-sm" onClick={() => nav('signup')}>
+            // Carries the expert through. Without it SignupPage has no uid to
+            // check the stored visit against, so the referral field rendered
+            // blank while the banner beside it promised this expert credit.
+            <button className="btn btn-gr btn-sm" onClick={() => nav('signup', { expertId: expert?.id || expert?.uid })}>
               Create Your Profile
             </button>
           )}
@@ -1148,7 +1138,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                   <button className="btn btn-gr btn-sm" onClick={() => { if (currentUser && blockSelfPurchase()) return; nav('booking', { expertId: expert?.id || expert?.uid, expert, session: s }); }}>
                     Book Now
                   </button>
-                  <a href="#" className="affiliate-link" style={{ display: 'block', fontSize: '0.68rem' }} onClick={(e) => { e.preventDefault(); nav('signup', { role: 'client' }); }}>
+                  <a href="#" className="affiliate-link" style={{ display: 'block', fontSize: '0.68rem' }} onClick={(e) => { e.preventDefault(); nav('signup', { role: 'client', expertId: expert?.id || expert?.uid }); }}>
                     Start earning referral commissions
                   </a>
                 </div>
@@ -1382,7 +1372,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                       ? (<>Subscribe <ExternalLink size={14} /></>)
                       : checkoutLoading === `sub-${sub.title}` ? 'Redirecting...' : 'Subscribe →'}
                   </button>
-                  <a href="#" className="affiliate-link" style={{ display: 'block', fontSize: '0.72rem' }} onClick={(e) => { e.preventDefault(); nav('signup', { role: 'client' }); }}>
+                  <a href="#" className="affiliate-link" style={{ display: 'block', fontSize: '0.72rem' }} onClick={(e) => { e.preventDefault(); nav('signup', { role: 'client', expertId: expert?.id || expert?.uid }); }}>
                     Start earning referral commissions
                   </a>
                 </div>
