@@ -141,7 +141,9 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.35);
+  /* Group headings carry the brand teal; the items beneath stay soft white,
+     so the sidebar reads as teal signposts over a quiet list. */
+  color: var(--teal);
   padding: 12px 8px 6px;
 }
 
@@ -150,7 +152,7 @@
    both halves can tell them apart at a glance without the two halves looking
    like different products. */
 .nav-group-label.is-selling {
-  color: rgba(255, 178, 122, 0.75);
+  /* Same teal as every other heading now; the briefcase alone marks it. */
 }
 
 /* ── Collapsible sidebar groups ──
@@ -172,21 +174,18 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.35);
+  color: var(--teal);
   text-align: left;
-  transition: color 0.15s;
+  transition: color 0.15s, opacity 0.15s;
+  opacity: 0.85;
 }
 
 .nav-group-toggle:hover {
-  color: rgba(255, 255, 255, 0.6);
+  opacity: 1;
 }
 
 .nav-group-toggle.is-selling {
-  color: rgba(255, 178, 122, 0.75);
-}
-
-.nav-group-toggle.is-selling:hover {
-  color: rgba(255, 178, 122, 1);
+  /* Same teal as every other heading; the briefcase alone marks it. */
 }
 
 .nav-group-chevron {
@@ -219,10 +218,7 @@
   transition: all 0.2s;
   font-size: 0.875rem;
   font-weight: 500;
-  /* Brand teal, not white-alpha — the sidebar text is the site's accent, the
-     same teal as every primary button. Slightly softened so a long list
-     doesn't glare; hover brings it to full, active goes white on the wash. */
-  color: rgba(25, 181, 166, 0.82);
+  color: rgba(255, 255, 255, 0.6);
   margin-bottom: 2px;
   border: none;
   background: none;
@@ -232,7 +228,7 @@
 
 .nav-item:hover {
   background: rgba(255, 255, 255, 0.06);
-  color: var(--teal);
+  color: #fff;
 }
 
 /* Teal wash rather than the old `background: #0F172A`, which was the same
