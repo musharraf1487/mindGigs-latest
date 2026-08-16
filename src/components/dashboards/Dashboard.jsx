@@ -93,13 +93,19 @@ const NAV = [
   { key: 'settings', label: 'Settings', icon: <SettingsIcon size={18} color="var(--teal)" />, group: 'ACCOUNT' },
 ];
 
+// `collapsible` groups fold behind their heading. MAIN and ACCOUNT stay flat —
+// Overview, Referrals and Settings are always one click — but once an account
+// sells, the sidebar holds fifteen items, and three fixed lists of them read as
+// noise. Folded, it reads as three sections; the one you're in stays open.
 const GROUPS = [
   { key: 'MAIN' },
-  { key: 'BUYING' },
-  { key: 'SELLING', selling: true },
-  { key: 'OFFERINGS', selling: true, label: 'SELLING · OFFERINGS' },
+  { key: 'BUYING', collapsible: true },
+  { key: 'SELLING', selling: true, collapsible: true },
+  { key: 'OFFERINGS', selling: true, collapsible: true, label: 'SELLING · OFFERINGS' },
   { key: 'ACCOUNT' },
 ];
+
+const OPEN_GROUPS_KEY = 'mg.sidebarOpenGroups';
 
 // Not a nav item — reached from the "Start selling" card, the profile menu, a
 // parked `sell` intent, or the retired /onboarding route. Renders the expert
@@ -177,6 +183,26 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
   const { collapsed } = useSidebar();
   const roleLine = isExpert ? 'Expert' : 'Member';
 
+  // Which collapsible groups are open. Remembered per browser; the group that
+  // holds the active section is always forced open, so navigating into a
+  // folded group (deep link, quick action) never leaves the highlight hidden.
+  const [openGroups, setOpenGroups] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) || '{}') || {}; } catch { return {}; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(openGroups)); } catch { /* private mode */ }
+  }, [openGroups]);
+
+  const activeGroup = navItems.find(i => i.key === active)?.group;
+  useEffect(() => {
+    if (activeGroup && !openGroups[activeGroup]) setOpenGroups(prev => ({ ...prev, [activeGroup]: true }));
+    // Only when the active section moves — not on every openGroups change, or
+    // the user could never fold the group they're standing in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGroup]);
+
+  const toggleGroup = (key) => setOpenGroups(prev => ({ ...prev, [key]: !prev[key] }));
+
   return (
     <div className="sidebar">
       <div className="sidebar-logo">
@@ -192,29 +218,54 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
         {groups.map((group, gi) => {
           const items = navItems.filter(i => i.group === group.key);
           if (!items.length) return null;
+          // The icon rail can't fold — there is no heading to fold under — so
+          // every group is open there and a rule stands in for the heading.
+          const foldable = group.collapsible && !collapsed;
+          const isOpen = !foldable || !!openGroups[group.key];
+          const label = (
+            <>
+              {group.selling && <Briefcase size={10} style={{ marginRight: 5, verticalAlign: '-1px' }} />}
+              {group.label || group.key}
+            </>
+          );
+          const list = items.map(item => (
+            <button
+              key={item.key}
+              className={`nav-item ${active === item.key ? 'active' : ''}`}
+              onClick={() => setActive(item.key)}
+              title={collapsed ? item.label : undefined}
+              // A folded group's items are still in the DOM for the height
+              // animation; keep them out of the tab order while hidden.
+              tabIndex={isOpen ? 0 : -1}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              <span className="nav-label">{item.label}</span>
+            </button>
+          ));
           return (
             <div key={group.key}>
               {collapsed
-                // The group heading is the one thing a 76px rail can't show, so a
-                // rule stands in for it and the sections still read as grouped.
                 ? (gi > 0 && <div className="nav-group-sep" />)
-                : (
-                  <div className={`nav-group-label${group.selling ? ' is-selling' : ''}`}>
-                    {group.selling && <Briefcase size={10} style={{ marginRight: 5, verticalAlign: '-1px' }} />}
-                    {group.label || group.key}
-                  </div>
+                : foldable ? (
+                  <button
+                    type="button"
+                    className={`nav-group-toggle${group.selling ? ' is-selling' : ''}`}
+                    onClick={() => toggleGroup(group.key)}
+                    aria-expanded={isOpen}
+                  >
+                    <span>{label}</span>
+                    <ChevronDown size={13} className="nav-group-chevron" style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
+                  </button>
+                ) : (
+                  <div className={`nav-group-label${group.selling ? ' is-selling' : ''}`}>{label}</div>
                 )}
-              {items.map(item => (
-                <button
-                  key={item.key}
-                  className={`nav-item ${active === item.key ? 'active' : ''}`}
-                  onClick={() => setActive(item.key)}
-                  title={collapsed ? item.label : undefined}
-                >
-                  <span className="nav-icon">{item.icon}</span>
-                  <span className="nav-label">{item.label}</span>
-                </button>
-              ))}
+              {foldable
+                ? (
+                  <div className={`nav-group-body${isOpen ? ' is-open' : ''}`} aria-hidden={!isOpen}>
+                    <div>{list}</div>
+                  </div>
+                )
+                : list}
             </div>
           );
         })}

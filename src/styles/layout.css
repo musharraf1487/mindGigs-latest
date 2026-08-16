@@ -153,6 +153,62 @@
   color: rgba(255, 178, 122, 0.75);
 }
 
+/* ── Collapsible sidebar groups ──
+   The heading is a button; the list beneath it animates open and shut with a
+   grid-row transition (0fr → 1fr), which is the one way to animate to an
+   unknown height without a max-height guess that either clips or lags. */
+.nav-group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 8px 6px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: var(--fu);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+  text-align: left;
+  transition: color 0.15s;
+}
+
+.nav-group-toggle:hover {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.nav-group-toggle.is-selling {
+  color: rgba(255, 178, 122, 0.75);
+}
+
+.nav-group-toggle.is-selling:hover {
+  color: rgba(255, 178, 122, 1);
+}
+
+.nav-group-chevron {
+  flex-shrink: 0;
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nav-group-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nav-group-body > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.nav-group-body.is-open {
+  grid-template-rows: 1fr;
+}
+
 .nav-item {
   display: flex;
   align-items: center;

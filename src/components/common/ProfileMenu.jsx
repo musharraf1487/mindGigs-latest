@@ -51,30 +51,24 @@ function Avatar({ name, image, mode, size = 34, fontSize = '0.8rem' }) {
   );
 }
 
-function MenuItem({ icon, label, sub, onClick, danger = false, accent = false }) {
+function MenuItem({ icon, label, onClick, danger = false, accent = false }) {
   const color = danger ? '#e84444' : accent ? 'var(--teal)' : 'var(--gd)';
-  const iconBg = danger ? 'rgba(232,68,68,0.07)' : accent ? 'rgba(26,184,160,0.08)' : 'rgba(0,0,0,0.04)';
   return (
     <button
       onClick={onClick}
       style={{
         width: '100%', display: 'flex', alignItems: 'center', gap: 10,
-        padding: '9px 8px', borderRadius: 8, border: 'none', background: 'transparent',
+        padding: '8px 10px', borderRadius: 8, border: 'none', background: 'transparent',
         cursor: 'pointer', transition: 'background 0.12s', textAlign: 'left',
+        fontFamily: 'inherit', fontSize: '0.84rem', fontWeight: 500, color,
       }}
       onMouseOver={e => e.currentTarget.style.background = danger ? 'rgba(232,68,68,0.06)' : 'rgba(0,0,0,0.04)'}
       onMouseOut={e => e.currentTarget.style.background = 'transparent'}
     >
-      <div style={{
-        width: 30, height: 30, borderRadius: '50%', background: iconBg, flexShrink: 0,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-      }}>
-        {React.cloneElement(icon, { size: 15, color })}
-      </div>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: '0.85rem', fontWeight: 600, color }}>{label}</div>
-        {sub && <div style={{ fontSize: '0.71rem', color: 'var(--mu)' }}>{sub}</div>}
-      </div>
+      {/* Icon sits inline, muted, no bubble — the bubbles were most of what
+          made the menu read as heavy. */}
+      {React.cloneElement(icon, { size: 15, color: danger || accent ? color : 'var(--mu)', style: { flexShrink: 0 } })}
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
     </button>
   );
 }
@@ -159,28 +153,29 @@ export function ProfileMenu({ nav, notify, dark = false }) {
       {open && (
         <div style={{
           position: 'absolute', top: 'calc(100% + 10px)', right: 0, zIndex: 9000,
-          background: '#fff', borderRadius: 14, minWidth: 292,
+          background: '#fff', borderRadius: 12, minWidth: 264,
+          fontFamily: 'var(--fb)',
           boxShadow: '0 12px 40px rgba(0,0,0,0.14), 0 2px 8px rgba(0,0,0,0.06)',
           border: '1px solid rgba(0,0,0,0.06)', overflow: 'hidden',
           animation: 'profileMenuIn 0.15s ease',
         }}>
           {/* Identity */}
-          <div style={{ padding: '14px 16px 12px', borderBottom: '1px solid rgba(0,0,0,0.05)', background: 'rgba(0,0,0,0.015)', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Avatar name={userData.name} image={userData.image} mode={mode} size={40} />
+          <div style={{ padding: '12px 14px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Avatar name={userData.name} image={userData.image} mode={mode} size={34} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--gd)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--gd)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {userData.name || 'Your account'}
               </div>
               <div style={{ fontSize: '0.72rem', color: 'var(--mu)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {userData.email || currentUser.email || '—'}
               </div>
             </div>
-            <span style={{ padding: '3px 8px', borderRadius: 20, fontSize: '0.64rem', fontWeight: 700, background: c.bg, color: c.text, border: `1px solid ${c.border}`, flexShrink: 0 }}>
+            <span style={{ padding: '2px 7px', borderRadius: 20, fontSize: '0.62rem', fontWeight: 600, background: c.bg, color: c.text, border: `1px solid ${c.border}`, flexShrink: 0 }}>
               {c.label}
             </span>
           </div>
 
-          <div style={{ padding: '6px 10px' }}>
+          <div style={{ padding: '6px 6px' }}>
             {/* One accented row, and only for an account that doesn't sell yet:
                 the invitation to start. There is no switching — a seller's
                 tools are simply in their dashboard. Admin has no selling side. */}
@@ -189,7 +184,6 @@ export function ProfileMenu({ nav, notify, dark = false }) {
                 <MenuItem
                   icon={<Briefcase />} accent
                   label="Become an Expert"
-                  sub="Start selling from this same account"
                   onClick={handleBecomeExpert}
                 />
                 {DIVIDER}
@@ -204,8 +198,7 @@ export function ProfileMenu({ nav, notify, dark = false }) {
             {!isAdmin && (
               <MenuItem
                 icon={<Rocket />}
-                label="Affiliate"
-                sub="Your referral code and commissions"
+                label="Referrals & Affiliate"
                 onClick={() => go('dashboard', { section: 'affiliate' })}
               />
             )}
@@ -219,26 +212,26 @@ export function ProfileMenu({ nav, notify, dark = false }) {
 
             {otherAccounts.length > 0 && (
               <>
-                <div style={{ padding: '4px 8px 2px', fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                <div style={{ padding: '6px 10px 2px', fontSize: '0.64rem', fontWeight: 600, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                   Switch account
                 </div>
                 {otherAccounts.map(account => (
                   <div
                     key={account.uid}
                     onClick={() => handleSwitchAccount(account)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px', borderRadius: 8, cursor: 'pointer', transition: 'background 0.12s' }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px', borderRadius: 8, cursor: 'pointer', transition: 'background 0.12s' }}
                     onMouseOver={e => e.currentTarget.style.background = 'rgba(0,0,0,0.03)'}
                     onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                   >
-                    <Avatar name={account.name} mode={account.role === 'expert' ? 'expert' : 'client'} size={30} fontSize="0.72rem" />
+                    <Avatar name={account.name} mode={account.role === 'expert' ? 'expert' : 'client'} size={26} fontSize="0.66rem" />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--gd)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{account.name}</div>
-                      <div style={{ fontSize: '0.71rem', color: 'var(--mu)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{account.email}</div>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--gd)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{account.name}</div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--mu)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{account.email}</div>
                     </div>
                     <button
                       onClick={e => handleRemoveAccount(e, account.uid)}
                       title="Remove from list"
-                      style={{ width: 20, height: 20, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '0.72rem', color: 'var(--mu)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                      style={{ width: 18, height: 18, borderRadius: '50%', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '0.8rem', lineHeight: 1, color: 'var(--mu)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                     >×</button>
                   </div>
                 ))}
