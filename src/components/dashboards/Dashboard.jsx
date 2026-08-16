@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   LayoutDashboard, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
-  Sparkles, Rocket, DollarSign, Settings as SettingsIcon, LogOut, Search,
-  Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp, ChevronDown,
+  Sparkles, DollarSign, Settings as SettingsIcon, LogOut, Search,
+  Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp, ChevronDown, Link2, History,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -65,13 +65,15 @@ import { groupByCurrency } from '../../utils/currency';
  * expert and buyer variants into one tabbed page.
  */
 
-// `selling: true` marks a group as the seller half. It gates visibility on
-// isExpert and gets a small visual tell in the sidebar so a user with both
-// halves can see at a glance which is which — the same shell, subtly labelled,
-// rather than two visually different dashboards bolted together.
+// See GROUPS below for how the seller half is gated and marked — the same
+// shell, subtly labelled, rather than two visually different dashboards.
 const NAV = [
   { key: 'overview', label: 'Overview', icon: <LayoutDashboard size={18} color="var(--teal)" />, group: 'MAIN' },
-  { key: 'affiliate', label: 'Referrals & Affiliate', icon: <Rocket size={18} color="var(--teal)" />, group: 'MAIN' },
+
+  // One referral identity, three faces of it — see Affiliate.jsx `view`.
+  { key: 'affiliate', label: 'Links & Codes', icon: <Link2 size={18} color="var(--teal)" />, group: 'REFERRALS' },
+  { key: 'affiliate-earnings', label: 'Earnings & Payouts', icon: <DollarSign size={18} color="var(--teal)" />, group: 'REFERRALS' },
+  { key: 'affiliate-history', label: 'History', icon: <History size={18} color="var(--teal)" />, group: 'REFERRALS' },
 
   { key: 'my-bookings', label: 'My Bookings', icon: <Calendar size={18} color="var(--teal)" />, group: 'BUYING' },
   { key: 'purchases', label: 'My Purchases', icon: <ShoppingBag size={18} color="var(--teal)" />, group: 'BUYING' },
@@ -97,11 +99,18 @@ const NAV = [
 // Overview, Referrals and Settings are always one click — but once an account
 // sells, the sidebar holds fifteen items, and three fixed lists of them read as
 // noise. Folded, it reads as three sections; the one you're in stays open.
+// Two flags, on purpose:
+//   sellerOnly — the group exists only once the account sells (visibility)
+//   selling    — the heading gets the briefcase and warm tint (styling)
+// OFFERINGS is seller-only but NOT styled as selling: it sits directly under
+// SELLING, so it doesn't need to say so, and one accented heading is a cue
+// where two in a row is a stripe.
 const GROUPS = [
   { key: 'MAIN' },
+  { key: 'REFERRALS', collapsible: true },
   { key: 'BUYING', collapsible: true },
-  { key: 'SELLING', selling: true, collapsible: true },
-  { key: 'OFFERINGS', selling: true, collapsible: true, label: 'SELLING · OFFERINGS' },
+  { key: 'SELLING', sellerOnly: true, selling: true, collapsible: true },
+  { key: 'OFFERINGS', sellerOnly: true, collapsible: true },
   { key: 'ACCOUNT' },
 ];
 
@@ -322,8 +331,8 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
 
   const navItems = useMemo(
     () => NAV.filter(i => {
-      const sellingGroup = GROUPS.find(g => g.key === i.group)?.selling;
-      if (sellingGroup && !isExpert) return false;
+      const sellerOnly = GROUPS.find(g => g.key === i.group)?.sellerOnly;
+      if (sellerOnly && !isExpert) return false;
       if (i.verifiedOnly && !user?.verified) return false;
       return true;
     }),
@@ -474,7 +483,9 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
           </>
         );
       }
-      case 'affiliate': return <Affiliate user={user} notify={notify} />;
+      case 'affiliate': return <Affiliate user={user} notify={notify} view="links" />;
+      case 'affiliate-earnings': return <Affiliate user={user} notify={notify} view="earnings" />;
+      case 'affiliate-history': return <Affiliate user={user} notify={notify} view="history" />;
 
       // Buying
       case 'my-bookings': return (

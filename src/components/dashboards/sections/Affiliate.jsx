@@ -219,7 +219,20 @@ function Collapsible({ id, title, count, sub, action, children, defaultOpen = fa
   );
 }
 
-export function Affiliate({ user, notify }) {
+/**
+ * `view` picks which slice of the page renders. The sidebar lists these as
+ * three items under one REFERRALS group:
+ *   'links'    — the referral link, the coupon (sellers), the QR code, and the
+ *                which-one-to-share tip
+ *   'earnings' — the six commission cards, the affiliate-only note, and the
+ *                payout request
+ *   'history'  — people referred, coupon redemptions, commission history, and
+ *                the Excel export
+ * All three run off the same data load — it is one component with three
+ * faces, not three components — so a number on 'earnings' can never disagree
+ * with the rows on 'history'.
+ */
+export function Affiliate({ user, notify, view = 'links' }) {
   const { currentUser, isExpert, refreshUserData } = useAuth();
   const { features } = usePlatformConfig();
 
@@ -696,12 +709,19 @@ export function Affiliate({ user, notify }) {
 
       <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <h2 style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>Affiliate & Referrals</h2>
+          <h2 style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>
+            {view === 'earnings' ? 'Affiliate Earnings' : view === 'history' ? 'Referral History' : 'Referral Links'}
+          </h2>
           <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>
-            One referral identity for your whole account — it works the same whether you're buying or selling.
+            {view === 'earnings'
+              ? 'What your referrals and coupon have earned you, and what is ready to withdraw.'
+              : view === 'history'
+                ? 'Everyone you referred, every coupon redemption, every commission.'
+                : 'One referral identity for your whole account — it works the same whether you\'re buying or selling.'}
           </p>
         </div>
-        {/* Every table on this screen, as one .xlsx with a sheet each. */}
+        {/* Every table, as one .xlsx with a sheet each — lives with the tables. */}
+        {view === 'history' && (
         <button
           className="btn btn-gh btn-sm"
           onClick={handleExportExcel}
@@ -711,130 +731,195 @@ export function Affiliate({ user, notify }) {
         >
           <Download size={14} /> Export Excel
         </button>
+        )}
       </div>
 
-      {/* The two instruments, side by side. Keeping them visually separate is
-          the point: people conflate "my link" and "my code" constantly, and
-          they do completely different things. */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 24 }}>
-        {/* ── Referral link — identity, used at signup ── */}
-        <div style={{
-          padding: '20px 22px', borderRadius: 12,
-          background: 'linear-gradient(135deg, rgba(26,184,160,0.07), rgba(84,119,146,0.04))',
-          border: '1.5px solid rgba(26,184,160,0.18)',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <LinkIcon size={16} color="var(--teal)" />
-            <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Referral Link</span>
-          </div>
-          <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
-            Share it to bring people in. Anyone who <strong>signs up</strong> through it is yours for life —
-            you earn <strong>7.5% of everything they buy or sell</strong>, forever.
-          </p>
-          <CopyRow
-            label="Your Link"
-            value={referralLink}
-            placeholder="Not assigned yet"
-            mono={false}
-            buttonLabel="Copy"
-            icon={<LinkIcon size={15} />}
-            hint="Their signup form fills in automatically — nothing to type or remember."
-            onCopy={() => copy(referralLink, 'Referral link')}
-          />
-          {isExpert && profileLink && (
-            <div style={{ marginTop: 14 }}>
-              <CopyRow
-                label="Your Profile Link (does the same thing)"
-                value={profileLink}
-                mono={false}
-                buttonLabel="Copy"
-                icon={<LinkIcon size={15} />}
-                hint="Opens your public profile and still attributes anyone who signs up from it."
-                onCopy={() => copy(profileLink, 'Profile link')}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* ── Coupon code — EXPERTS ONLY.
-            A buyer has no goods to discount, so there is nothing for them to
-            own here. Their generated code still exists as the token in the
-            referral link above; it just isn't a coupon. ── */}
-        {isExpert && (
+      {view === 'links' && (
+        <>
+        {/* The two instruments, side by side. Keeping them visually separate is
+            the point: people conflate "my link" and "my code" constantly, and
+            they do completely different things. */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 24 }}>
+          {/* ── Referral link — identity, used at signup ── */}
           <div style={{
             padding: '20px 22px', borderRadius: 12,
-            background: 'linear-gradient(135deg, rgba(255,155,81,0.07), rgba(255,178,122,0.04))',
-            border: '1.5px solid rgba(255,155,81,0.2)',
+            background: 'linear-gradient(135deg, rgba(26,184,160,0.07), rgba(84,119,146,0.04))',
+            border: '1.5px solid rgba(26,184,160,0.18)',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <Copy size={16} color="var(--gl)" />
-              <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Coupon Codes</span>
+              <LinkIcon size={16} color="var(--teal)" />
+              <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Referral Link</span>
             </div>
             <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
-              Share these for people to use <strong>at checkout</strong> on <strong>your</strong> sessions,
-              products and subscriptions. You choose each discount, and it comes off your own price
-              before your 70% is worked out — so a bigger discount means a smaller cut.
+              Share it to bring people in. Anyone who <strong>signs up</strong> through it is yours for life —
+              you earn <strong>7.5% of everything they buy or sell</strong>, forever.
             </p>
-
-            {couponDraft.length === 0 && !addingCoupon && (
-              <div style={{ padding: '18px 16px', borderRadius: 10, background: 'rgba(255,255,255,0.6)', border: '1px dashed rgba(255,155,81,0.35)', fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 14 }}>
-                No coupons yet. Add one and share the code — nothing is discounted until you do.
+            <CopyRow
+              label="Your Link"
+              value={referralLink}
+              placeholder="Not assigned yet"
+              mono={false}
+              buttonLabel="Copy"
+              icon={<LinkIcon size={15} />}
+              hint="Their signup form fills in automatically — nothing to type or remember."
+              onCopy={() => copy(referralLink, 'Referral link')}
+            />
+            {isExpert && profileLink && (
+              <div style={{ marginTop: 14 }}>
+                <CopyRow
+                  label="Your Profile Link (does the same thing)"
+                  value={profileLink}
+                  mono={false}
+                  buttonLabel="Copy"
+                  icon={<LinkIcon size={15} />}
+                  hint="Opens your public profile and still attributes anyone who signs up from it."
+                  onCopy={() => copy(profileLink, 'Profile link')}
+                />
               </div>
             )}
+          </div>
 
-            {couponDraft.map((row, i) => {
-              // State is computed off the SAVED numbers via the draft's own
-              // values, so a row shows "fully redeemed" the moment the cap is
-              // typed below the count, not only after saving.
-              const state = couponState(toStored(row));
-              return (
-                <div
-                  key={`${row.code}-${i}`}
-                  style={{
-                    padding: '14px 16px', borderRadius: 10, marginBottom: 10,
-                    background: 'rgba(255,255,255,0.72)', border: '1px solid rgba(255,155,81,0.22)',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.98rem', letterSpacing: '0.06em', color: 'var(--gd)' }}>
-                      {row.code}
-                    </span>
-                    <span style={{
-                      fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
-                      padding: '3px 9px', borderRadius: 20,
-                      background: state.active ? 'rgba(25,181,166,0.12)' : 'rgba(0,0,0,0.06)',
-                      color: state.active ? 'var(--teal)' : 'var(--mu)',
-                    }}>
-                      {state.active ? 'Live'
-                        : state.reason === 'expired' ? 'Ended'
-                        : state.reason === 'capped' ? 'Fully redeemed'
-                        : 'Inactive'}
-                    </span>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--mu)' }}>
-                      {state.maxRedemptions > 0
-                        ? `${state.redemptions} of ${state.maxRedemptions} uses`
-                        : `${state.redemptions} use${state.redemptions === 1 ? '' : 's'}`}
-                    </span>
-                    <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                      <button
-                        className="btn btn-gh btn-sm"
-                        style={{ padding: '6px 12px', fontSize: '0.74rem' }}
-                        onClick={() => copy(row.code, 'Coupon code')}
-                      >
-                        <Copy size={13} /> Copy
-                      </button>
-                      <button
-                        className="btn btn-gh btn-sm"
-                        style={{ padding: '6px 12px', fontSize: '0.74rem', color: '#e84444' }}
-                        onClick={() => removeCouponRow(i)}
-                        title="Remove this coupon"
-                      >
-                        <Trash2 size={13} /> Delete
-                      </button>
+          {/* ── Coupon code — EXPERTS ONLY.
+              A buyer has no goods to discount, so there is nothing for them to
+              own here. Their generated code still exists as the token in the
+              referral link above; it just isn't a coupon. ── */}
+          {isExpert && (
+            <div style={{
+              padding: '20px 22px', borderRadius: 12,
+              background: 'linear-gradient(135deg, rgba(255,155,81,0.07), rgba(255,178,122,0.04))',
+              border: '1.5px solid rgba(255,155,81,0.2)',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <Copy size={16} color="var(--gl)" />
+                <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Coupon Codes</span>
+              </div>
+              <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
+                Share these for people to use <strong>at checkout</strong> on <strong>your</strong> sessions,
+                products and subscriptions. You choose each discount, and it comes off your own price
+                before your 70% is worked out — so a bigger discount means a smaller cut.
+              </p>
+
+              {couponDraft.length === 0 && !addingCoupon && (
+                <div style={{ padding: '18px 16px', borderRadius: 10, background: 'rgba(255,255,255,0.6)', border: '1px dashed rgba(255,155,81,0.35)', fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 14 }}>
+                  No coupons yet. Add one and share the code — nothing is discounted until you do.
+                </div>
+              )}
+
+              {couponDraft.map((row, i) => {
+                // State is computed off the SAVED numbers via the draft's own
+                // values, so a row shows "fully redeemed" the moment the cap is
+                // typed below the count, not only after saving.
+                const state = couponState(toStored(row));
+                return (
+                  <div
+                    key={`${row.code}-${i}`}
+                    style={{
+                      padding: '14px 16px', borderRadius: 10, marginBottom: 10,
+                      background: 'rgba(255,255,255,0.72)', border: '1px solid rgba(255,155,81,0.22)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+                      <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.98rem', letterSpacing: '0.06em', color: 'var(--gd)' }}>
+                        {row.code}
+                      </span>
+                      <span style={{
+                        fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
+                        padding: '3px 9px', borderRadius: 20,
+                        background: state.active ? 'rgba(25,181,166,0.12)' : 'rgba(0,0,0,0.06)',
+                        color: state.active ? 'var(--teal)' : 'var(--mu)',
+                      }}>
+                        {state.active ? 'Live'
+                          : state.reason === 'expired' ? 'Ended'
+                          : state.reason === 'capped' ? 'Fully redeemed'
+                          : 'Inactive'}
+                      </span>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--mu)' }}>
+                        {state.maxRedemptions > 0
+                          ? `${state.redemptions} of ${state.maxRedemptions} uses`
+                          : `${state.redemptions} use${state.redemptions === 1 ? '' : 's'}`}
+                      </span>
+                      <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                        <button
+                          className="btn btn-gh btn-sm"
+                          style={{ padding: '6px 12px', fontSize: '0.74rem' }}
+                          onClick={() => copy(row.code, 'Coupon code')}
+                        >
+                          <Copy size={13} /> Copy
+                        </button>
+                        <button
+                          className="btn btn-gh btn-sm"
+                          style={{ padding: '6px 12px', fontSize: '0.74rem', color: '#e84444' }}
+                          onClick={() => removeCouponRow(i)}
+                          title="Remove this coupon"
+                        >
+                          <Trash2 size={13} /> Delete
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                      <div>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                          Discount
+                        </div>
+                        <div style={{ position: 'relative' }}>
+                          <input
+                            className="input"
+                            type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
+                            value={row.percent}
+                            onChange={(e) => updateCouponRow(i, 'percent', e.target.value)}
+                            style={{ width: '100%', paddingRight: 34 }}
+                          />
+                          <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                          Expires on
+                        </div>
+                        <input
+                          className="input"
+                          type="date"
+                          value={row.expiresAt}
+                          onChange={(e) => updateCouponRow(i, 'expiresAt', e.target.value)}
+                          style={{ width: '100%' }}
+                        />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                          Max uses
+                        </div>
+                        <input
+                          className="input"
+                          type="number" min="0" step="1"
+                          value={row.maxRedemptions}
+                          onChange={(e) => updateCouponRow(i, 'maxRedemptions', e.target.value)}
+                          placeholder="Unlimited"
+                          style={{ width: '100%' }}
+                        />
+                      </div>
                     </div>
                   </div>
+                );
+              })}
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+              {/* Add another */}
+              {addingCoupon ? (
+                <div style={{ padding: '14px 16px', borderRadius: 10, marginBottom: 12, background: 'rgba(255,255,255,0.72)', border: '1.5px dashed rgba(255,155,81,0.4)' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 10 }}>New coupon</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 12 }}>
+                    <div>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                        Code
+                      </div>
+                      <input
+                        className="input"
+                        placeholder="SUMMER20"
+                        value={newCoupon.code}
+                        onChange={(e) => setNewCoupon((p) => ({ ...p, code: normalizeDiscountCode(e.target.value) }))}
+                        style={{ width: '100%', fontFamily: 'monospace', letterSpacing: '0.06em' }}
+                      />
+                    </div>
                     <div>
                       <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
                         Discount
@@ -843,8 +928,8 @@ export function Affiliate({ user, notify }) {
                         <input
                           className="input"
                           type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
-                          value={row.percent}
-                          onChange={(e) => updateCouponRow(i, 'percent', e.target.value)}
+                          value={newCoupon.percent}
+                          onChange={(e) => setNewCoupon((p) => ({ ...p, percent: e.target.value }))}
                           style={{ width: '100%', paddingRight: 34 }}
                         />
                         <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
@@ -857,8 +942,8 @@ export function Affiliate({ user, notify }) {
                       <input
                         className="input"
                         type="date"
-                        value={row.expiresAt}
-                        onChange={(e) => updateCouponRow(i, 'expiresAt', e.target.value)}
+                        value={newCoupon.expiresAt}
+                        onChange={(e) => setNewCoupon((p) => ({ ...p, expiresAt: e.target.value }))}
                         style={{ width: '100%' }}
                       />
                     </div>
@@ -869,419 +954,370 @@ export function Affiliate({ user, notify }) {
                       <input
                         className="input"
                         type="number" min="0" step="1"
-                        value={row.maxRedemptions}
-                        onChange={(e) => updateCouponRow(i, 'maxRedemptions', e.target.value)}
+                        value={newCoupon.maxRedemptions}
+                        onChange={(e) => setNewCoupon((p) => ({ ...p, maxRedemptions: e.target.value }))}
                         placeholder="Unlimited"
                         style={{ width: '100%' }}
                       />
                     </div>
                   </div>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button className="btn btn-gr btn-sm" style={{ padding: '8px 16px' }} onClick={addCouponRow}>
+                      Add coupon
+                    </button>
+                    <button
+                      className="btn btn-gh btn-sm"
+                      style={{ padding: '8px 16px' }}
+                      onClick={() => { setAddingCoupon(false); setNewCoupon({ code: '', percent: '10', expiresAt: '', maxRedemptions: '' }); }}
+                    >
+                      Cancel
+                    </button>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--mu)' }}>
+                      Leave the date and max blank for no end date and unlimited uses.
+                    </span>
+                  </div>
                 </div>
-              );
-            })}
+              ) : (
+                <button
+                  className="btn btn-gh btn-sm"
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', marginBottom: 12 }}
+                  onClick={() => setAddingCoupon(true)}
+                  disabled={couponDraft.length >= MAX_COUPONS}
+                >
+                  <Plus size={14} /> {couponDraft.length ? 'Add more coupons' : 'Add a coupon'}
+                </button>
+              )}
 
-            {/* Add another */}
-            {addingCoupon ? (
-              <div style={{ padding: '14px 16px', borderRadius: 10, marginBottom: 12, background: 'rgba(255,255,255,0.72)', border: '1.5px dashed rgba(255,155,81,0.4)' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 10 }}>New coupon</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 12 }}>
-                  <div>
-                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
-                      Code
-                    </div>
-                    <input
-                      className="input"
-                      placeholder="SUMMER20"
-                      value={newCoupon.code}
-                      onChange={(e) => setNewCoupon((p) => ({ ...p, code: normalizeDiscountCode(e.target.value) }))}
-                      style={{ width: '100%', fontFamily: 'monospace', letterSpacing: '0.06em' }}
-                    />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
-                      Discount
-                    </div>
-                    <div style={{ position: 'relative' }}>
-                      <input
-                        className="input"
-                        type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
-                        value={newCoupon.percent}
-                        onChange={(e) => setNewCoupon((p) => ({ ...p, percent: e.target.value }))}
-                        style={{ width: '100%', paddingRight: 34 }}
-                      />
-                      <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
-                      Expires on
-                    </div>
-                    <input
-                      className="input"
-                      type="date"
-                      value={newCoupon.expiresAt}
-                      onChange={(e) => setNewCoupon((p) => ({ ...p, expiresAt: e.target.value }))}
-                      style={{ width: '100%' }}
-                    />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
-                      Max uses
-                    </div>
-                    <input
-                      className="input"
-                      type="number" min="0" step="1"
-                      value={newCoupon.maxRedemptions}
-                      onChange={(e) => setNewCoupon((p) => ({ ...p, maxRedemptions: e.target.value }))}
-                      placeholder="Unlimited"
-                      style={{ width: '100%' }}
-                    />
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button className="btn btn-gr btn-sm" style={{ padding: '8px 16px' }} onClick={addCouponRow}>
-                    Add coupon
-                  </button>
-                  <button
-                    className="btn btn-gh btn-sm"
-                    style={{ padding: '8px 16px' }}
-                    onClick={() => { setAddingCoupon(false); setNewCoupon({ code: '', percent: '10', expiresAt: '', maxRedemptions: '' }); }}
-                  >
-                    Cancel
-                  </button>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--mu)' }}>
-                    Leave the date and max blank for no end date and unlimited uses.
-                  </span>
-                </div>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+                <button
+                  className="btn btn-gr"
+                  style={{ padding: '12px 20px' }}
+                  disabled={savingCoupons || !couponsDirty}
+                  onClick={handleSaveCoupons}
+                >
+                  {savingCoupons ? 'Saving…' : 'Save coupons'}
+                </button>
+                <span style={{ fontSize: '0.75rem', color: couponsDirty ? '#c26a1f' : 'var(--mu)' }}>
+                  {couponsDirty
+                    ? 'Unsaved changes — nothing is live until you save.'
+                    : 'A code works only on your own offers, and never grants referral attribution.'}
+                </span>
               </div>
-            ) : (
-              <button
-                className="btn btn-gh btn-sm"
-                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', marginBottom: 12 }}
-                onClick={() => setAddingCoupon(true)}
-                disabled={couponDraft.length >= MAX_COUPONS}
-              >
-                <Plus size={14} /> {couponDraft.length ? 'Add more coupons' : 'Add a coupon'}
-              </button>
-            )}
 
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
-              <button
-                className="btn btn-gr"
-                style={{ padding: '12px 20px' }}
-                disabled={savingCoupons || !couponsDirty}
-                onClick={handleSaveCoupons}
-              >
-                {savingCoupons ? 'Saving…' : 'Save coupons'}
-              </button>
-              <span style={{ fontSize: '0.75rem', color: couponsDirty ? '#c26a1f' : 'var(--mu)' }}>
-                {couponsDirty
-                  ? 'Unsaved changes — nothing is live until you save.'
-                  : 'A code works only on your own offers, and never grants referral attribution.'}
-              </span>
+              {savedDiscount > 0 && (
+                <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 12 }}>
+                  At your best live rate ({savedDiscount}%), a {formatMoney(100, user)} sale means your
+                  buyer pays <strong>{formatMoney(100 - savedDiscount, user)}</strong> and you keep{' '}
+                  <strong>{formatMoney((100 - savedDiscount) * 0.7, user)}</strong>.
+                </div>
+              )}
             </div>
+          )}
+        </div>
 
-            {savedDiscount > 0 && (
-              <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 12 }}>
-                At your best live rate ({savedDiscount}%), a {formatMoney(100, user)} sale means your
-                buyer pays <strong>{formatMoney(100 - savedDiscount, user)}</strong> and you keep{' '}
-                <strong>{formatMoney((100 - savedDiscount) * 0.7, user)}</strong>.
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* QR code — experts only: it encodes a public profile URL, and only
-          experts have one. A client's referral link has no page behind it. */}
-      {handle && (
-        <div className="card" style={{
-          marginBottom: 28, padding: 24,
-          display: 'flex', gap: 24,
-          alignItems: 'center', flexWrap: 'wrap',
-        }}>
-          {/* QR code image */}
-          <div style={{
-            width: 160, height: 160, flexShrink: 0,
-            borderRadius: 12, overflow: 'hidden',
-            background: '#fff',
-            border: '1px solid rgba(0,0,0,0.06)',
-            display: 'flex', alignItems: 'center',
-            justifyContent: 'center',
+        {/* QR code — experts only: it encodes a public profile URL, and only
+            experts have one. A client's referral link has no page behind it. */}
+        {handle && (
+          <div className="card" style={{
+            marginBottom: 28, padding: 24,
+            display: 'flex', gap: 24,
+            alignItems: 'center', flexWrap: 'wrap',
           }}>
-            {qrLoading ? (
-              <span style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
-                Generating...
-              </span>
-            ) : qrDataUrl ? (
-              <img src={qrDataUrl} alt="Profile QR Code"
-                style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 8 }} />
-            ) : (
-              <span style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
-                QR unavailable
-              </span>
-            )}
-          </div>
-
-          {/* Info + buttons */}
-          <div style={{ flex: 1, minWidth: 200 }}>
+            {/* QR code image */}
             <div style={{
-              fontSize: '0.8rem', fontWeight: 700,
-              color: 'var(--mu)', textTransform: 'uppercase',
-              letterSpacing: '0.06em', marginBottom: 8,
+              width: 160, height: 160, flexShrink: 0,
+              borderRadius: 12, overflow: 'hidden',
+              background: '#fff',
+              border: '1px solid rgba(0,0,0,0.06)',
+              display: 'flex', alignItems: 'center',
+              justifyContent: 'center',
             }}>
-              Your QR Code
+              {qrLoading ? (
+                <span style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
+                  Generating...
+                </span>
+              ) : qrDataUrl ? (
+                <img src={qrDataUrl} alt="Profile QR Code"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 8 }} />
+              ) : (
+                <span style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
+                  QR unavailable
+                </span>
+              )}
             </div>
-            <p style={{ fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.5, marginBottom: 16 }}>
-              Print it on your business card, add it to presentations, or display it at
-              events. Anyone who scans it lands on your profile and is automatically
-              tracked as your referral.
-            </p>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button className="btn btn-gr btn-sm"
-                disabled={!qrDataUrl}
-                onClick={() => downloadQRCode(qrDataUrl, `mindgigs-${handle}.png`)}
-                style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Download size={14} /> Download PNG
-              </button>
-              <button className="btn btn-gh btn-sm"
-                disabled={!qrDataUrl}
-                onClick={printQRCode}
-                style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Printer size={14} /> Print
-              </button>
+
+            {/* Info + buttons */}
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <div style={{
+                fontSize: '0.8rem', fontWeight: 700,
+                color: 'var(--mu)', textTransform: 'uppercase',
+                letterSpacing: '0.06em', marginBottom: 8,
+              }}>
+                Your QR Code
+              </div>
+              <p style={{ fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.5, marginBottom: 16 }}>
+                Print it on your business card, add it to presentations, or display it at
+                events. Anyone who scans it lands on your profile and is automatically
+                tracked as your referral.
+              </p>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button className="btn btn-gr btn-sm"
+                  disabled={!qrDataUrl}
+                  onClick={() => downloadQRCode(qrDataUrl, `mindgigs-${handle}.png`)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Download size={14} /> Download PNG
+                </button>
+                <button className="btn btn-gh btn-sm"
+                  disabled={!qrDataUrl}
+                  onClick={printQRCode}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Printer size={14} /> Print
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Earnings by channel */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 16 }}>
-        <StatCard label="From Their Sales" val={formatGrouped(sellerRefTotal)} sub="People you referred, selling" color="var(--gb)" />
-        <StatCard label="From Their Purchases" val={formatGrouped(buyerRefTotal)} sub="People you referred, buying" color="var(--teal)" />
-        <StatCard label="From Your Coupon" val={formatGrouped(couponTotal)} sub="Your code used at checkout" color="var(--gl)" />
-      </div>
-
-      <div className="grid-3" style={{ gap: 16, marginBottom: 24 }}>
-        <StatCard label="Total Affiliate Earnings" val={formatMoney(total, user)} sub="All commissions earned" color="var(--teal)" icon={<DollarSign size={18} color="var(--teal)" />} />
-        <StatCard label="Pending Payout" val={formatMoney(pending, user)} sub="Ready to withdraw" color="var(--gb)" icon={<Clock size={18} color="var(--gb)" />} />
-        <StatCard label="Total Withdrawn" val={formatMoney(withdrawn, user)} sub="Already paid out" color="var(--gd)" icon={<CheckCircle size={18} color="var(--gd)" />} />
-      </div>
-
-      {isExpert && (
+        {/* Tip */}
         <div style={{
-          marginBottom: 24, padding: '14px 18px', borderRadius: 10,
-          background: 'rgba(26,184,160,0.04)', border: '1.5px solid rgba(26,184,160,0.12)',
-          fontSize: '0.82rem', color: 'var(--sl)',
+          marginTop: 16, padding: '14px 18px', display: 'flex', alignItems: 'flex-start', gap: 12,
+          background: 'rgba(26,184,160,0.04)', borderRadius: 10,
+          border: '1.5px solid rgba(26,184,160,0.12)', fontSize: '0.82rem', color: 'var(--sl)',
         }}>
-          <strong style={{ color: 'var(--teal)' }}>Note:</strong> these are affiliate commissions only.
-          Your 70% as the seller is tracked separately and never mixed in here — see the Earnings section in expert mode.
+          <div style={{ marginTop: 2 }}><Lightbulb size={16} color="var(--teal)" /></div>
+          <div>
+            <strong style={{ color: 'var(--teal)' }}>Which one to share?</strong> Send the <em>link</em> to
+            someone who hasn't joined yet — it ties them to you permanently, and pays you 7.5% of
+            everything they buy or sell from then on.
+            {isExpert && savedDiscount > 0 && (
+              <> Send the <em>code</em> to someone about to buy from <em>you</em> — it takes {savedDiscount}%
+              off your own price, so it wins the sale rather than paying you extra.</>
+            )}
+            {isExpert && savedDiscount === 0 && (
+              <> You have no live coupon right now — add one above to start using it.</>
+            )}
+          </div>
         </div>
+        </>
       )}
 
-      {/* Payout */}
-      <div style={{
-        marginBottom: 24, padding: '16px 20px',
-        background: pending >= MIN_PAYOUT ? 'rgba(26,184,160,0.05)' : 'rgba(0,0,0,0.02)',
-        borderRadius: 12, border: `1.5px solid ${pending >= MIN_PAYOUT ? 'rgba(26,184,160,0.18)' : 'rgba(0,0,0,0.06)'}`,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap',
-      }}>
-        <div>
-          <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)', marginBottom: 4 }}>
-            {pending >= MIN_PAYOUT
-              ? `${formatMoney(pending, user)} ready for withdrawal`
-              : `${formatMoney(pending, user)} pending — ${formatMoney(Math.max(0, MIN_PAYOUT - pending), user)} more needed`}
-          </div>
-          <div style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>
-            {payoutRequested
-              ? 'Payout request submitted. Processing within 2 business days.'
-              : `Payouts process every 2 weeks on Fridays. Min. ${formatMoney(MIN_PAYOUT, user)}.`}
-          </div>
+      {view === 'earnings' && (
+        <>
+        {/* Earnings by channel */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 16 }}>
+          <StatCard label="From Their Sales" val={formatGrouped(sellerRefTotal)} sub="People you referred, selling" color="var(--gb)" />
+          <StatCard label="From Their Purchases" val={formatGrouped(buyerRefTotal)} sub="People you referred, buying" color="var(--teal)" />
+          <StatCard label="From Your Coupon" val={formatGrouped(couponTotal)} sub="Your code used at checkout" color="var(--gl)" />
         </div>
-        <button onClick={handleRequestPayout} disabled={requesting || payoutRequested || pending < MIN_PAYOUT}
-          style={{
-            padding: '10px 20px',
-            background: payoutRequested ? 'rgba(0,0,0,0.05)' : pending >= MIN_PAYOUT ? 'var(--teal)' : 'rgba(0,0,0,0.05)',
-            color: payoutRequested || pending < MIN_PAYOUT ? 'var(--mu)' : '#fff',
-            borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.82rem',
-            cursor: pending >= MIN_PAYOUT && !payoutRequested ? 'pointer' : 'not-allowed',
-            flexShrink: 0,
+
+        <div className="grid-3" style={{ gap: 16, marginBottom: 24 }}>
+          <StatCard label="Total Affiliate Earnings" val={formatMoney(total, user)} sub="All commissions earned" color="var(--teal)" icon={<DollarSign size={18} color="var(--teal)" />} />
+          <StatCard label="Pending Payout" val={formatMoney(pending, user)} sub="Ready to withdraw" color="var(--gb)" icon={<Clock size={18} color="var(--gb)" />} />
+          <StatCard label="Total Withdrawn" val={formatMoney(withdrawn, user)} sub="Already paid out" color="var(--gd)" icon={<CheckCircle size={18} color="var(--gd)" />} />
+        </div>
+
+        {isExpert && (
+          <div style={{
+            marginBottom: 24, padding: '14px 18px', borderRadius: 10,
+            background: 'rgba(26,184,160,0.04)', border: '1.5px solid rgba(26,184,160,0.12)',
+            fontSize: '0.82rem', color: 'var(--sl)',
           }}>
-          {requesting ? 'Submitting...' : payoutRequested ? '✓ Requested' : 'Request Payout'}
-        </button>
-      </div>
+            <strong style={{ color: 'var(--teal)' }}>Note:</strong> these are affiliate commissions only.
+            Your 70% as the seller is tracked separately and never mixed in here — see Earnings under Selling.
+          </div>
+        )}
 
-      {/* People referred — the lifetime source, both directions */}
-      <Collapsible
-        id="referred"
-        title="People You Referred"
-        count={referredUsers.length}
-        sub="Joined through your link — you earn 7.5% of everything they buy or sell, for life"
-        action={(
-          <button onClick={() => setShowInvite(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--teal)', color: '#fff', borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', flexShrink: 0 }}>
-            <Plus size={14} /> Invite Someone
+        {/* Payout */}
+        <div style={{
+          marginBottom: 24, padding: '16px 20px',
+          background: pending >= MIN_PAYOUT ? 'rgba(26,184,160,0.05)' : 'rgba(0,0,0,0.02)',
+          borderRadius: 12, border: `1.5px solid ${pending >= MIN_PAYOUT ? 'rgba(26,184,160,0.18)' : 'rgba(0,0,0,0.06)'}`,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap',
+        }}>
+          <div>
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)', marginBottom: 4 }}>
+              {pending >= MIN_PAYOUT
+                ? `${formatMoney(pending, user)} ready for withdrawal`
+                : `${formatMoney(pending, user)} pending — ${formatMoney(Math.max(0, MIN_PAYOUT - pending), user)} more needed`}
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>
+              {payoutRequested
+                ? 'Payout request submitted. Processing within 2 business days.'
+                : `Payouts process every 2 weeks on Fridays. Min. ${formatMoney(MIN_PAYOUT, user)}.`}
+            </div>
+          </div>
+          <button onClick={handleRequestPayout} disabled={requesting || payoutRequested || pending < MIN_PAYOUT}
+            style={{
+              padding: '10px 20px',
+              background: payoutRequested ? 'rgba(0,0,0,0.05)' : pending >= MIN_PAYOUT ? 'var(--teal)' : 'rgba(0,0,0,0.05)',
+              color: payoutRequested || pending < MIN_PAYOUT ? 'var(--mu)' : '#fff',
+              borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.82rem',
+              cursor: pending >= MIN_PAYOUT && !payoutRequested ? 'pointer' : 'not-allowed',
+              flexShrink: 0,
+            }}>
+            {requesting ? 'Submitting...' : payoutRequested ? '✓ Requested' : 'Request Payout'}
           </button>
-        )}
-      >
-        {referredUsers.length > 0 ? (
-          <div className="table-scroll">
-            <table className="table">
-              <thead>
-                <tr><th>Person</th><th>Joined As</th><th>Joined</th><th>Earned You</th></tr>
-              </thead>
-              <tbody>
-                {referredUsers.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          <User size={14} color="var(--teal)" />
-                        </div>
-                        <span style={{ fontWeight: 600, color: 'var(--ch)' }}>{r.name || r.email || 'Referred user'}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <span style={{
-                        padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600,
-                        background: r.isExpert ? 'rgba(255,155,81,0.1)' : 'rgba(26,184,160,0.1)',
-                        color: r.isExpert ? 'var(--gl)' : 'var(--teal)',
-                      }}>
-                        {r.isExpert ? 'Expert' : 'Client'}
-                      </span>
-                    </td>
-                    <td style={{ color: 'var(--mu)' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</td>
-                    <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatCents(earningsByReferee[r.id]?.amount || 0, earningsByReferee[r.id]?.currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Users size={22} color="var(--teal)" />}
-            tint="rgba(26,184,160,0.08)"
-            title="Nobody referred yet"
-            body="Share your referral link — whoever signs up through it earns you 7.5% for life."
-          />
-        )}
-      </Collapsible>
-
-      {/* Buyers who used the coupon at checkout — per-sale commissions */}
-      <Collapsible
-        id="redemptions"
-        title="Coupon Redemptions"
-        count={couponBuyers.length}
-        sub="Buyers who entered your code at checkout. Historical only — a coupon no longer pays a separate commission, since the code is yours and the sale is already yours."
-      >
-        {couponBuyers.length > 0 ? (
-          <div className="table-scroll">
-            <table className="table">
-              <thead>
-                <tr><th>Buyer</th><th>Purchases</th><th>Last Purchase</th><th>You Earned</th></tr>
-              </thead>
-              <tbody>
-                {couponBuyers.map((b) => (
-                  <tr key={b.key}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div style={{ width: 32, height: 32, borderRadius: '50%', background: b.known ? 'rgba(255,155,81,0.1)' : 'rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          <User size={14} color={b.known ? 'var(--gl)' : 'var(--mu)'} />
-                        </div>
-                        <span style={{ fontWeight: 600, color: b.known ? 'var(--ch)' : 'var(--mu)', fontStyle: b.known ? 'normal' : 'italic' }}>{b.name}</span>
-                      </div>
-                    </td>
-                    <td style={{ color: 'var(--mu)' }}>{b.count}</td>
-                    <td style={{ color: 'var(--mu)' }}>{b.lastAt ? new Date(b.lastAt).toLocaleDateString() : '—'}</td>
-                    <td style={{ fontWeight: 700, color: 'var(--gl)' }}>{formatCents(b.earned, b.currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Copy size={22} color="var(--gl)" />}
-            tint="rgba(255,155,81,0.08)"
-            title="No coupon redemptions yet"
-            body="Buyers who use your code at checkout will appear here."
-          />
-        )}
-      </Collapsible>
-
-      {/* Commission history */}
-      <Collapsible id="history" title="Commission History" count={history.length}>
-        {history.length > 0 ? (
-          <div className="table-scroll">
-            <table className="table">
-              <thead>
-                <tr><th>Date</th><th>Sale</th><th>Why You Earned</th><th>Amount</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                {/* One row per SALE, not per channel — a sale that paid this user
-                    through two channels shows both badges and one combined
-                    amount, rather than appearing twice. */}
-                {history.slice(0, 20).map((c) => (
-                  <tr key={c.id}>
-                    <td style={{ fontWeight: 500 }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
-                    <td style={{ color: 'var(--sl)', textTransform: 'capitalize' }}>
-                      {c.saleType || 'sale'}
-                      {c.listAmount ? <span style={{ color: 'var(--mu)' }}> · {formatCents(c.listAmount, c.currency)}</span> : null}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        {(c.channels || []).map((ch) => (
-                          <span key={ch.key} title={ch.blurb} style={{
-                            padding: '3px 10px', borderRadius: 100, fontSize: '0.7rem', fontWeight: 600,
-                            background: ch.key === 'couponOwner' ? 'rgba(255,155,81,0.1)' : 'rgba(84,119,146,0.1)',
-                            color: ch.key === 'couponOwner' ? 'var(--gl)' : 'var(--gb)',
-                          }}>
-                            {ch.label}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{formatCents(c.amount || 0, c.currency)}</td>
-                    <td>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600, background: c.status === 'paid' ? 'rgba(26,184,160,0.1)' : 'rgba(255,155,81,0.08)', color: c.status === 'paid' ? 'var(--teal)' : 'var(--gb)' }}>
-                        {c.status === 'paid' ? '✓' : '○'} {c.status || 'pending'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState
-            icon={<DollarSign size={22} color="var(--teal)" />}
-            tint="rgba(26,184,160,0.08)"
-            title="No commissions yet"
-            body="Share your referral code to start earning."
-          />
-        )}
-      </Collapsible>
-
-      {/* Tip */}
-      <div style={{
-        marginTop: 16, padding: '14px 18px', display: 'flex', alignItems: 'flex-start', gap: 12,
-        background: 'rgba(26,184,160,0.04)', borderRadius: 10,
-        border: '1.5px solid rgba(26,184,160,0.12)', fontSize: '0.82rem', color: 'var(--sl)',
-      }}>
-        <div style={{ marginTop: 2 }}><Lightbulb size={16} color="var(--teal)" /></div>
-        <div>
-          <strong style={{ color: 'var(--teal)' }}>Which one to share?</strong> Send the <em>link</em> to
-          someone who hasn't joined yet — it ties them to you permanently, and pays you 7.5% of
-          everything they buy or sell from then on.
-          {isExpert && savedDiscount > 0 && (
-            <> Send the <em>code</em> to someone about to buy from <em>you</em> — it takes {savedDiscount}%
-            off your own price, so it wins the sale rather than paying you extra.</>
-          )}
-          {isExpert && savedDiscount === 0 && (
-            <> You have no live coupon right now — add one above to start using it.</>
-          )}
         </div>
-      </div>
+
+        </>
+      )}
+
+      {view === 'history' && (
+        <>
+        {/* People referred — the lifetime source, both directions */}
+        <Collapsible
+          id="referred" defaultOpen
+          title="People You Referred"
+          count={referredUsers.length}
+          sub="Joined through your link — you earn 7.5% of everything they buy or sell, for life"
+          action={(
+            <button onClick={() => setShowInvite(true)}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--teal)', color: '#fff', borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', flexShrink: 0 }}>
+              <Plus size={14} /> Invite Someone
+            </button>
+          )}
+        >
+          {referredUsers.length > 0 ? (
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr><th>Person</th><th>Joined As</th><th>Joined</th><th>Earned You</th></tr>
+                </thead>
+                <tbody>
+                  {referredUsers.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <User size={14} color="var(--teal)" />
+                          </div>
+                          <span style={{ fontWeight: 600, color: 'var(--ch)' }}>{r.name || r.email || 'Referred user'}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <span style={{
+                          padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600,
+                          background: r.isExpert ? 'rgba(255,155,81,0.1)' : 'rgba(26,184,160,0.1)',
+                          color: r.isExpert ? 'var(--gl)' : 'var(--teal)',
+                        }}>
+                          {r.isExpert ? 'Expert' : 'Client'}
+                        </span>
+                      </td>
+                      <td style={{ color: 'var(--mu)' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</td>
+                      <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatCents(earningsByReferee[r.id]?.amount || 0, earningsByReferee[r.id]?.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Users size={22} color="var(--teal)" />}
+              tint="rgba(26,184,160,0.08)"
+              title="Nobody referred yet"
+              body="Share your referral link — whoever signs up through it earns you 7.5% for life."
+            />
+          )}
+        </Collapsible>
+
+        {/* Buyers who used the coupon at checkout — per-sale commissions */}
+        <Collapsible
+          id="redemptions" defaultOpen
+          title="Coupon Redemptions"
+          count={couponBuyers.length}
+          sub="Buyers who entered your code at checkout. Historical only — a coupon no longer pays a separate commission, since the code is yours and the sale is already yours."
+        >
+          {couponBuyers.length > 0 ? (
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr><th>Buyer</th><th>Purchases</th><th>Last Purchase</th><th>You Earned</th></tr>
+                </thead>
+                <tbody>
+                  {couponBuyers.map((b) => (
+                    <tr key={b.key}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{ width: 32, height: 32, borderRadius: '50%', background: b.known ? 'rgba(255,155,81,0.1)' : 'rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <User size={14} color={b.known ? 'var(--gl)' : 'var(--mu)'} />
+                          </div>
+                          <span style={{ fontWeight: 600, color: b.known ? 'var(--ch)' : 'var(--mu)', fontStyle: b.known ? 'normal' : 'italic' }}>{b.name}</span>
+                        </div>
+                      </td>
+                      <td style={{ color: 'var(--mu)' }}>{b.count}</td>
+                      <td style={{ color: 'var(--mu)' }}>{b.lastAt ? new Date(b.lastAt).toLocaleDateString() : '—'}</td>
+                      <td style={{ fontWeight: 700, color: 'var(--gl)' }}>{formatCents(b.earned, b.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Copy size={22} color="var(--gl)" />}
+              tint="rgba(255,155,81,0.08)"
+              title="No coupon redemptions yet"
+              body="Buyers who use your code at checkout will appear here."
+            />
+          )}
+        </Collapsible>
+
+        {/* Commission history */}
+        <Collapsible id="history" defaultOpen title="Commission History" count={history.length}>
+          {history.length > 0 ? (
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr><th>Date</th><th>Sale</th><th>Why You Earned</th><th>Amount</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {/* One row per SALE, not per channel — a sale that paid this user
+                      through two channels shows both badges and one combined
+                      amount, rather than appearing twice. */}
+                  {history.slice(0, 20).map((c) => (
+                    <tr key={c.id}>
+                      <td style={{ fontWeight: 500 }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
+                      <td style={{ color: 'var(--sl)', textTransform: 'capitalize' }}>
+                        {c.saleType || 'sale'}
+                        {c.listAmount ? <span style={{ color: 'var(--mu)' }}> · {formatCents(c.listAmount, c.currency)}</span> : null}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          {(c.channels || []).map((ch) => (
+                            <span key={ch.key} title={ch.blurb} style={{
+                              padding: '3px 10px', borderRadius: 100, fontSize: '0.7rem', fontWeight: 600,
+                              background: ch.key === 'couponOwner' ? 'rgba(255,155,81,0.1)' : 'rgba(84,119,146,0.1)',
+                              color: ch.key === 'couponOwner' ? 'var(--gl)' : 'var(--gb)',
+                            }}>
+                              {ch.label}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td style={{ fontWeight: 700, color: 'var(--teal)' }}>+{formatCents(c.amount || 0, c.currency)}</td>
+                      <td>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600, background: c.status === 'paid' ? 'rgba(26,184,160,0.1)' : 'rgba(255,155,81,0.08)', color: c.status === 'paid' ? 'var(--teal)' : 'var(--gb)' }}>
+                          {c.status === 'paid' ? '✓' : '○'} {c.status || 'pending'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<DollarSign size={22} color="var(--teal)" />}
+              tint="rgba(26,184,160,0.08)"
+              title="No commissions yet"
+              body="Share your referral code to start earning."
+            />
+          )}
+        </Collapsible>
+
+        </>
+      )}
+
     </div>
   );
 }
