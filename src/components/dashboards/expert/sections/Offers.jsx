@@ -4,6 +4,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { formatOfferPrice } from '../../../../utils/price';
+import { renderFormattedText } from '../../../../utils/richText';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
@@ -401,9 +402,15 @@ export function Offers({ user, notify }) {
                     🕒 {offer.duration}
                   </div>
                 )}
-                <p style={{ fontSize: '0.82rem', color: 'var(--mu)', lineHeight: 1.5 }}>
-                  {offer.desc || 'No description provided.'}
-                </p>
+                {/* The description is written in RichTextEditor, so it carries
+                    the app's formatting syntax (**bold**, __underline__, lists).
+                    Rendered through the same parser the public profile uses;
+                    printing the raw string showed buyers-eye asterisks on the
+                    expert's own card. A div, not a p — the parser returns
+                    block elements a <p> can't legally contain. */}
+                <div style={{ fontSize: '0.82rem', color: 'var(--mu)', lineHeight: 1.5 }}>
+                  {offer.desc ? renderFormattedText(offer.desc) : 'No description provided.'}
+                </div>
               </div>
               <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(0,0,0,0.05)', display: 'flex', gap: '10px', background: 'rgba(0,0,0,0.01)' }}>
                 <button
