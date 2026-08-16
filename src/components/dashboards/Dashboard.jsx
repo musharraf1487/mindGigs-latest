@@ -92,7 +92,9 @@ const NAV = [
   { key: 'highlights', label: 'Highlights', icon: <Award size={18} color="var(--teal)" />, group: 'OFFERINGS' },
   { key: 'custom-offerings', label: 'Custom Offerings', icon: <Sparkles size={18} color="var(--teal)" />, group: 'OFFERINGS' },
 
-  { key: 'settings', label: 'Settings', icon: <SettingsIcon size={18} color="var(--teal)" />, group: 'ACCOUNT' },
+  // No icon on Settings — a plain text link at the bottom. The rail (collapsed
+  // sidebar) can't show a label, so it falls back to the gear there only.
+  { key: 'settings', label: 'Settings', icon: null, railIcon: <SettingsIcon size={18} color="var(--teal)" />, group: 'ACCOUNT' },
 ];
 
 // `collapsible` groups fold behind their heading. MAIN and ACCOUNT stay flat —
@@ -247,7 +249,10 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
               // animation; keep them out of the tab order while hidden.
               tabIndex={isOpen ? 0 : -1}
             >
-              <span className="nav-icon">{item.icon}</span>
+              {/* An icon-less item keeps the icon slot so its label lines up
+                  with the rest; the rail swaps in `railIcon` since it has
+                  nothing else to show. */}
+              <span className="nav-icon">{collapsed ? (item.icon || item.railIcon) : item.icon}</span>
               <span className="nav-label">{item.label}</span>
             </button>
           ));

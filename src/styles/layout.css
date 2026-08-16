@@ -219,7 +219,10 @@
   transition: all 0.2s;
   font-size: 0.875rem;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.6);
+  /* Brand teal, not white-alpha — the sidebar text is the site's accent, the
+     same teal as every primary button. Slightly softened so a long list
+     doesn't glare; hover brings it to full, active goes white on the wash. */
+  color: rgba(25, 181, 166, 0.82);
   margin-bottom: 2px;
   border: none;
   background: none;
@@ -229,7 +232,7 @@
 
 .nav-item:hover {
   background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  color: var(--teal);
 }
 
 /* Teal wash rather than the old `background: #0F172A`, which was the same
