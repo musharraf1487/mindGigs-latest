@@ -92,15 +92,14 @@ const NAV = [
   { key: 'highlights', label: 'Highlights', icon: <Award size={18} color="var(--teal)" />, group: 'OFFERINGS' },
   { key: 'custom-offerings', label: 'Custom Offerings', icon: <Sparkles size={18} color="var(--teal)" />, group: 'OFFERINGS' },
 
-  // No icon on Settings — a plain text link at the bottom. The rail (collapsed
-  // sidebar) can't show a label, so it falls back to the gear there only.
-  { key: 'settings', label: 'Settings', icon: null, railIcon: <SettingsIcon size={18} color="var(--teal)" />, group: 'ACCOUNT' },
+  { key: 'settings', label: 'Settings', icon: <SettingsIcon size={18} color="var(--teal)" />, group: 'ACCOUNT' },
 ];
 
-// `collapsible` groups fold behind their heading. MAIN and ACCOUNT stay flat —
-// Overview, Referrals and Settings are always one click — but once an account
-// sells, the sidebar holds fifteen items, and three fixed lists of them read as
-// noise. Folded, it reads as three sections; the one you're in stays open.
+// `collapsible` groups fold behind their heading. Only MAIN stays flat — its
+// single item, Overview, is the one thing that should always be one click.
+// Once an account sells the sidebar holds fifteen items, and fixed lists of
+// them read as noise. Folded, it reads as five sections; the one you're in
+// stays open.
 // Two flags, on purpose:
 //   sellerOnly — the group exists only once the account sells (visibility)
 //   selling    — the heading gets the briefcase and warm tint (styling)
@@ -113,7 +112,7 @@ const GROUPS = [
   { key: 'BUYING', collapsible: true },
   { key: 'SELLING', sellerOnly: true, selling: true, collapsible: true },
   { key: 'OFFERINGS', sellerOnly: true, collapsible: true },
-  { key: 'ACCOUNT' },
+  { key: 'ACCOUNT', collapsible: true },
 ];
 
 const OPEN_GROUPS_KEY = 'mg.sidebarOpenGroups';
@@ -249,10 +248,7 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
               // animation; keep them out of the tab order while hidden.
               tabIndex={isOpen ? 0 : -1}
             >
-              {/* An icon-less item keeps the icon slot so its label lines up
-                  with the rest; the rail swaps in `railIcon` since it has
-                  nothing else to show. */}
-              <span className="nav-icon">{collapsed ? (item.icon || item.railIcon) : item.icon}</span>
+              <span className="nav-icon">{item.icon}</span>
               <span className="nav-label">{item.label}</span>
             </button>
           ));
