@@ -3136,8 +3136,9 @@ const OG_RESERVED_HANDLES = new Set([
   'home', 'landingboard', 'login', 'signup', 'onboarding', 'experts',
   'public-profile', 'booking', 'expert-dashboard', 'admin-dashboard',
   'affiliate-dashboard', 'client-dashboard',
+  'privacy', 'makemoney',
   'admin', 'api', 'dashboard', 'assets', 'www', 'mindgigs', 'settings',
-  'help', 'support', 'terms', 'privacy', 'pricing', 'blog', 'ref',
+  'help', 'support', 'terms', 'pricing', 'blog', 'ref',
 ]);
 
 // KEEP IN SYNC with EXPERT_CATEGORIES in src/data/categories.js.

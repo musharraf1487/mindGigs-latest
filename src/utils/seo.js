@@ -408,6 +408,32 @@ export function privacyMeta() {
 }
 
 /**
+ * /makemoney — the guide to earning on the platform.
+ *
+ * Indexable for the same reasons the privacy policy is, plus one of its own:
+ * "how do I make money on <platform>" is a query people type before they have
+ * any intention of signing up, and this page is the answer. It owns a fixed
+ * address and renders the same content every time.
+ *
+ * No jsonLd. An FAQPage node was tempting — the page ends in four Q&As — but
+ * Google now shows FAQ rich results only for authoritative government and
+ * health sites, so it would be markup that never renders anywhere.
+ */
+export function makeMoneyMeta() {
+  return {
+    ...DEFAULT_META,
+    // Not 'Make Money on mindGigs' — composeTitle appends the brand, and
+    // "Make Money on mindGigs — mindGigs" wastes half a SERP line saying it twice.
+    title: composeTitle('Make Money'),
+    description:
+      'Two ways to earn on mindGigs: sell your own expertise and keep 70%, or refer '
+      + 'others and earn 7.5% of everything they buy and sell — for as long as they stay.',
+    canonical: siteUrl('makemoney'),
+    noindex: false,
+  };
+}
+
+/**
  * A vanity URL that hasn't resolved yet.
  *
  * The app opens on `resolving-handle` and can't name the expert until the

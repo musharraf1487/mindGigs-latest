@@ -1,0 +1,735 @@
+/* ── MAKE MONEY (/makemoney) ───────────────────────────────────────────────────
+   A standalone marketing page: dark hero, light body, one accent. Everything is
+   namespaced `mm-` and imported from MakeMoneyPage.jsx rather than App.jsx, so
+   it ships inside that route's lazy chunk instead of on every page load.
+
+   The palette is the site's: --teal for anything that earns, --text-main for
+   the dark ground, --gd for body copy. No new colours are introduced. */
+
+.mm-root {
+  background: var(--cr);
+  min-height: 100vh;
+  font-family: var(--fb);
+  color: var(--gd);
+}
+
+/* ── Top bar ── */
+.mm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 28px;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mm-brand {
+  font-family: var(--fb);
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #fff;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.mm-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mm-topbar-link {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: color 0.16s, background 0.16s;
+}
+
+.mm-topbar-link:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ── Shared shell ── */
+.mm-wrap {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.mm-section {
+  padding: 64px 0;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  /* Clears the sticky header when an anchor jumps here, so a linked section
+     doesn't open with its heading tucked under the bar. */
+  scroll-margin-top: 76px;
+}
+
+.mm-section:first-of-type {
+  border-top: none;
+}
+
+.mm-eyebrow {
+  display: inline-block;
+  font-family: var(--fu);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--teal);
+  margin-bottom: 14px;
+}
+
+.mm-h2 {
+  font-family: var(--fu);
+  font-size: clamp(1.5rem, 3.4vw, 2.1rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--gd);
+  margin: 0 0 18px;
+}
+
+.mm-p {
+  font-size: 1.02rem;
+  line-height: 1.7;
+  color: var(--sl);
+  margin: 0 0 16px;
+}
+
+.mm-p strong {
+  color: var(--gd);
+  font-weight: 700;
+}
+
+.mm-lead {
+  font-size: 1.12rem;
+  line-height: 1.65;
+  color: var(--gd);
+}
+
+/* ── Hero ── */
+.mm-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--text-main);
+  padding: 84px 0 76px;
+}
+
+/* One soft teal bloom behind the headline — the same trick the landing hero
+   uses, kept to a single layer so the page stays fast on a phone. */
+.mm-hero::before {
+  content: '';
+  position: absolute;
+  top: -180px;
+  left: 50%;
+  width: 720px;
+  height: 520px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(26, 184, 160, 0.22), transparent);
+  pointer-events: none;
+}
+
+.mm-hero .mm-wrap {
+  position: relative;
+}
+
+.mm-hero-title {
+  font-family: var(--fu);
+  font-size: clamp(2.1rem, 6vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  color: #fff;
+  margin: 0 0 20px;
+}
+
+.mm-hero-title span {
+  display: block;
+}
+
+.mm-hero-title em {
+  font-style: normal;
+  color: var(--teal);
+}
+
+.mm-hero-sub {
+  font-size: clamp(1.02rem, 2.2vw, 1.2rem);
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.72);
+  max-width: 620px;
+  margin: 0 0 30px;
+}
+
+.mm-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+/* ── Buttons ── */
+.mm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 22px;
+  border-radius: 40px;
+  font-family: var(--fu);
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.16s, background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+.mm-btn:hover {
+  transform: translateY(-1px);
+}
+
+.mm-btn-primary {
+  background: var(--teal);
+  color: #04231f;
+}
+
+.mm-btn-primary:hover {
+  background: #22cbba;
+}
+
+.mm-btn-ghost {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.mm-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.mm-btn-outline {
+  background: transparent;
+  border-color: rgba(26, 184, 160, 0.5);
+  color: var(--teal);
+}
+
+.mm-btn-outline:hover {
+  background: rgba(26, 184, 160, 0.1);
+  border-color: var(--teal);
+}
+
+/* ── Author note ── */
+.mm-author {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin-top: 34px;
+  padding: 18px 20px;
+  border-radius: var(--rmd);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  max-width: 640px;
+}
+
+.mm-author-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: rgba(26, 184, 160, 0.16);
+  border: 1px solid rgba(26, 184, 160, 0.4);
+  color: var(--teal);
+  font-family: var(--fu);
+  font-weight: 800;
+  font-size: 0.88rem;
+}
+
+.mm-author-text {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.mm-author-name {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--fu);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.mm-author-role {
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: 500;
+}
+
+/* ── Two-ways cards ── */
+.mm-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin: 28px 0 20px;
+}
+
+.mm-way-card {
+  padding: 24px;
+  border-radius: var(--rmd);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--sc);
+}
+
+.mm-way-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(26, 184, 160, 0.12);
+  color: var(--teal);
+  font-family: var(--fu);
+  font-weight: 800;
+  font-size: 0.82rem;
+  margin-bottom: 14px;
+}
+
+.mm-way-title {
+  font-family: var(--fu);
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--gd);
+  margin: 0 0 8px;
+}
+
+.mm-way-body {
+  font-size: 0.94rem;
+  line-height: 1.6;
+  color: var(--sl);
+  margin: 0;
+}
+
+/* ── Split visual (70 / 30) ── */
+.mm-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 26px 0;
+}
+
+.mm-split-part {
+  flex: 1 1 160px;
+  padding: 20px;
+  border-radius: var(--rmd);
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.mm-split-part.is-yours {
+  border-color: rgba(26, 184, 160, 0.4);
+  background: linear-gradient(135deg, rgba(26, 184, 160, 0.12), rgba(26, 184, 160, 0.03));
+}
+
+.mm-split-figure {
+  font-family: var(--fu);
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--gd);
+}
+
+.mm-split-part.is-yours .mm-split-figure {
+  color: var(--teal);
+}
+
+.mm-split-label {
+  font-size: 0.85rem;
+  color: var(--mu);
+  margin-top: 6px;
+}
+
+/* ── Pull quote ── */
+.mm-quote {
+  margin: 30px 0;
+  padding: 22px 26px;
+  border-left: 3px solid var(--teal);
+  background: rgba(26, 184, 160, 0.06);
+  border-radius: 0 var(--rsm) var(--rsm) 0;
+  font-family: var(--fu);
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--gd);
+}
+
+.mm-quote-sub {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--fb);
+  font-size: 0.94rem;
+  font-weight: 400;
+  color: var(--sl);
+}
+
+/* ── Bullets ── */
+.mm-list {
+  list-style: none;
+  margin: 20px 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.mm-list li {
+  position: relative;
+  padding-left: 26px;
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--sl);
+}
+
+.mm-list li::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--teal);
+}
+
+.mm-list li strong {
+  color: var(--gd);
+}
+
+/* ── Money table ── */
+.mm-table-wrap {
+  margin: 24px 0;
+  overflow-x: auto;
+  border-radius: var(--rmd);
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.mm-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 420px;
+}
+
+.mm-table caption {
+  caption-side: top;
+  text-align: left;
+  padding: 18px 20px 0;
+  font-family: var(--fu);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--gd);
+}
+
+.mm-table th,
+.mm-table td {
+  padding: 13px 20px;
+  text-align: left;
+  font-size: 0.94rem;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.mm-table th {
+  font-family: var(--fu);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mu);
+}
+
+.mm-table td:last-child,
+.mm-table th:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mm-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.mm-table .is-highlight td {
+  background: rgba(26, 184, 160, 0.07);
+  font-weight: 700;
+  color: var(--gd);
+}
+
+/* ── Link recipes ── */
+.mm-recipe {
+  display: grid;
+  gap: 12px;
+  margin: 22px 0;
+}
+
+.mm-recipe-row {
+  padding: 16px 18px;
+  border-radius: var(--rmd);
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.mm-recipe-label {
+  font-size: 0.82rem;
+  color: var(--mu);
+  margin-bottom: 6px;
+}
+
+.mm-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92rem;
+  color: var(--gd);
+  word-break: break-all;
+}
+
+.mm-code em {
+  font-style: normal;
+  color: var(--teal);
+  font-weight: 700;
+}
+
+/* ── Promote cards ── */
+.mm-promos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 26px 0;
+}
+
+.mm-promo {
+  padding: 22px;
+  border-radius: var(--rmd);
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.mm-promo-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mm-promo-num {
+  font-family: var(--fu);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: rgba(15, 23, 42, 0.14);
+  line-height: 1;
+}
+
+.mm-promo-title {
+  font-family: var(--fu);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--gd);
+  margin: 0;
+}
+
+.mm-promo-body {
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--sl);
+  margin: 0 0 12px;
+}
+
+.mm-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 40px;
+  font-family: var(--fu);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mm-tag-free {
+  background: rgba(26, 184, 160, 0.12);
+  color: var(--teal);
+}
+
+.mm-tag-paid {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b57708;
+}
+
+/* ── FAQ ── */
+.mm-faq {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.mm-faq-item {
+  padding: 20px 22px;
+  border-radius: var(--rmd);
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.mm-faq-q {
+  font-family: var(--fu);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--gd);
+  margin: 0 0 8px;
+}
+
+.mm-faq-a {
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: var(--sl);
+  margin: 0;
+}
+
+/* ── Closing CTA ── */
+.mm-cta {
+  margin: 0;
+  padding: 60px 0 72px;
+  background: var(--text-main);
+  text-align: center;
+}
+
+.mm-cta-title {
+  font-family: var(--fu);
+  font-size: clamp(1.6rem, 4vw, 2.3rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #fff;
+  margin: 0 0 14px;
+}
+
+.mm-cta-sub {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.7);
+  max-width: 520px;
+  margin: 0 auto 26px;
+}
+
+.mm-cta-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* ── Footer ── */
+.mm-footer {
+  background: #0a1120;
+  padding: 30px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.mm-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.mm-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.mm-footer-links a,
+.mm-footer-links button {
+  font-size: 0.86rem;
+  color: rgba(255, 255, 255, 0.6);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 0.16s;
+}
+
+.mm-footer-links a:hover,
+.mm-footer-links button:hover {
+  color: #fff;
+}
+
+.mm-footer-copy {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* ── Inline link ── */
+.mm-link {
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(26, 184, 160, 0.35);
+}
+
+.mm-link:hover {
+  border-bottom-color: var(--teal);
+}
+
+@media (max-width: 640px) {
+  .mm-topbar {
+    padding: 12px 16px;
+  }
+
+  .mm-section {
+    padding: 46px 0;
+  }
+
+  .mm-hero {
+    padding: 56px 0 52px;
+  }
+
+  /* Scoped to the stacked CTA rows — a blanket `.mm-btn { width: 100% }` also
+     catches the sticky topbar's button and blows the header apart. */
+  .mm-hero-actions .mm-btn,
+  .mm-cta-actions .mm-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .mm-hero-actions,
+  .mm-cta-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* The topbar keeps the brand, one way back, and the CTA. "Find an Expert" is
+     one link too many at 360px and it's in the footer of every section anyway. */
+  .mm-topbar-actions .mm-topbar-link:not(:first-child) {
+    display: none;
+  }
+
+  /* Let the headline reflow instead of holding three fixed lines. */
+  .mm-hero-title span {
+    display: inline;
+  }
+}

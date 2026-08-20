@@ -340,6 +340,7 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCa
                     <div className="lb-nav-links">
                         <button onClick={() => nav('landingboard')} className="lb-nav-link" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 500 }}>Home</button>
                         <span className="lb-nav-link" style={{ opacity: 1, color: '#19b5a6', fontWeight: 700 }}>Experts</span>
+                        <button onClick={() => nav('makemoney')} className="lb-nav-link" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 500 }}>Make Money</button>
                         {!isLoggedIn && (
                             <button onClick={() => nav('home')} className="lb-nav-link" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 500 }}>Join as Expert</button>
                         )}

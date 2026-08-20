@@ -28,6 +28,13 @@ const WINDOW_MS = WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
 export const REFERRAL_WINDOW_DAYS = WINDOW_DAYS;
 
+/**
+ * The short alias for `?ref=`. Exported so App.jsx strips exactly the same
+ * params this module reads — a captured code left in the address bar is one a
+ * visitor can copy and hand to someone else.
+ */
+export const REFERRAL_PARAM_ALIAS = 'a';
+
 function siteOrigin() {
   return typeof window !== 'undefined' && window.location?.origin
     ? window.location.origin
@@ -64,7 +71,13 @@ export function buildProfileReferralLink(handle) {
  */
 export function captureReferralFromUrl() {
   if (typeof window === 'undefined') return null;
-  const raw = new URLSearchParams(window.location.search).get('ref');
+  const params = new URLSearchParams(window.location.search);
+  // `?a=` is an accepted alias for `?ref=`. It is the form the Make Money guide
+  // (/makemoney) hands affiliates — "just add ?a=yourusername to any page" — and
+  // links printed on business cards and slides outlive any wording we change
+  // here, so both spellings have to keep working. `ref` wins if a link somehow
+  // carries both.
+  const raw = params.get('ref') || params.get(REFERRAL_PARAM_ALIAS);
   const code = raw ? raw.trim() : '';
   if (!code) return null;
 

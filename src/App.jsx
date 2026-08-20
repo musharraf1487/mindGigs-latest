@@ -16,11 +16,11 @@ import { db } from './config/firebase';
 import { collection, query, where, onSnapshot, doc, getDoc, getDocs, limit } from 'firebase/firestore';
 import { RESERVED_HANDLES, normalizeHandle } from './services/handleService';
 import { categorySlug, categoryFromSlug } from './data/categories';
-import { captureReferralFromUrl } from './services/referralService';
+import { captureReferralFromUrl, REFERRAL_PARAM_ALIAS } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { intentDestination } from './services/pendingIntentService';
 import { slugify } from './utils/slug';
-import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, resolvingMeta } from './utils/seo';
+import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
 import './styles/utilities.css';
@@ -106,7 +106,7 @@ function getDirectoryRouteFromLocation() {
 // getPendingPathFromLocation() returns null for them and the app quietly
 // treated /privacy as "no route at all" and rendered the homepage. Being
 // reserved is what stops an expert claiming the handle; it is not a route.
-const STATIC_ROUTES = { privacy: 'privacy' };
+const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney' };
 
 function getStaticRouteFromLocation() {
   const parts = pathSegments();
@@ -177,6 +177,7 @@ const AdminDashboard = lazy(() => import('./components/dashboards/admin/AdminDas
 // Lazy for the same reason as the rest: reached only from the signup form's
 // disclaimer, so no visitor should pay for the policy text on first paint.
 const PrivacyPolicy = lazy(() => import('./components/pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
+const MakeMoneyPage = lazy(() => import('./components/pages/MakeMoneyPage').then(m => ({ default: m.MakeMoneyPage })));
 
 // Shown while a lazy chunk is in flight. Deliberately the same mark and
 // background as the 'resolving-handle' state below, so a cold load that passes
@@ -227,6 +228,7 @@ const SEO_PAGE_LABELS = {
   dashboard: 'Dashboard',
   'admin-dashboard': 'Admin',
   privacy: 'Privacy Policy',
+  makemoney: 'Make Money',
 };
 
 export default function App() {
@@ -313,11 +315,13 @@ export default function App() {
       localStorage.setItem('mg_referrer_expiry',
         String(Date.now() + 30 * 24 * 60 * 60 * 1000));
     } catch (e) {}
-    // Strip ?ref= so the address bar (and anything the visitor copies out of
-    // it) stops carrying someone else's referral around. The code lives in
-    // localStorage from here on.
+    // Strip the referral params so the address bar (and anything the visitor
+    // copies out of it) stops carrying someone else's referral around. The code
+    // lives in localStorage from here on. Both spellings, since either can be
+    // the one that arrived — see REFERRAL_PARAM_ALIAS.
     const params = new URLSearchParams(window.location.search);
     params.delete('ref');
+    params.delete(REFERRAL_PARAM_ALIAS);
     const qs = params.toString();
     window.history.replaceState(
       window.history.state,
@@ -924,9 +928,11 @@ export default function App() {
       // the profiles it links to, so it has to see the roster.
       meta = directoryMeta(activeCategory, experts);
     } else if (page === 'privacy') {
-      // The one non-expert route that IS indexable — it has a fixed address and
-      // fixed content. See privacyMeta().
+      // Indexable, like every static route — fixed address, fixed content.
+      // See privacyMeta().
       meta = privacyMeta();
+    } else if (page === 'makemoney') {
+      meta = makeMoneyMeta();
     } else if (page === 'landingboard') {
       // Also the fallback when a vanity URL matches no expert (see the pending
       // path resolver above), so the canonical here deliberately points at the
@@ -971,6 +977,7 @@ export default function App() {
         )}
         {page === 'admin-dashboard' && userData?.role === 'admin' && <AdminDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
         {page === 'privacy' && <PrivacyPolicy nav={nav} />}
+        {page === 'makemoney' && <MakeMoneyPage nav={nav} />}
       </Suspense>
     </>
   );

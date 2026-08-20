@@ -17,9 +17,11 @@ export const RESERVED_HANDLES = new Set([
   'home', 'landingboard', 'login', 'signup', 'onboarding', 'experts',
   'public-profile', 'booking', 'expert-dashboard', 'admin-dashboard',
   'affiliate-dashboard', 'client-dashboard',
+  // Static routes (STATIC_ROUTES in App.jsx) — a handle here would shadow a page
+  'privacy', 'makemoney',
   // General reserved words
   'admin', 'api', 'dashboard', 'assets', 'www', 'mindgigs', 'settings',
-  'help', 'support', 'terms', 'privacy', 'pricing', 'blog', 'ref',
+  'help', 'support', 'terms', 'pricing', 'blog', 'ref',
 ]);
 
 export function normalizeHandle(raw) {
