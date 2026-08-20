@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   LogOut, UserPlus, ChevronDown, LayoutDashboard, Settings as SettingsIcon,
-  Rocket,
+  Rocket, UserRound,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { readAccounts, removeAccountFromStorage, getInitials } from './accountStorage';
@@ -169,11 +169,27 @@ export function ProfileMenu({ nav, notify, dark = false }) {
           </div>
 
           <div style={{ padding: '6px 6px' }}>
-            {/* No "Become an Expert" row here. The invitation now lives where a
-                buyer is already looking at their own account — the Start
-                Selling card in the dashboard rail, the Overview card and the
-                Settings one — and three copies of it plus a fourth behind the
-                avatar was the clutter. This menu is identity and navigation. */}
+            {/* This menu is identity and navigation. There is deliberately no
+                "Become an Expert" row: that invitation lives where a buyer is
+                already looking at their own account (the Start Selling card in
+                the dashboard rail, the one on Overview, the one on Settings),
+                and a fourth copy behind the avatar on every public page was
+                the clutter.
+
+                "Your Profile" is sellers-only — a buyer has no public page, and
+                an admin isn't a seller. It goes first because it's the one
+                destination that belongs to the identity block above it: your
+                page as visitors see it. Same nav contract as every other link
+                to a profile — the canonical experts list resolves the id, and
+                `expert` is the fallback for one not in that list yet. */}
+            {!isAdmin && isExpert && currentUser?.uid && (
+              <MenuItem
+                icon={<UserRound />}
+                label="Your Profile"
+                onClick={() => go('public-profile', { expertId: currentUser.uid, expert: userData })}
+              />
+            )}
+
             <MenuItem
               icon={<LayoutDashboard />}
               label="Dashboard"

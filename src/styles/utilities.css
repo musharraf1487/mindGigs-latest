@@ -715,16 +715,47 @@
 }
 
 .notif-item {
+  position: relative;
   background: var(--card-bg);
   border-radius: var(--rsm);
-  padding: 14px 18px;
+  /* Right padding clears the dismiss button rather than letting a long message
+     run under it. */
+  padding: 14px 34px 14px 18px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
   border: 1px solid var(--card-border);
   border-left: 4px solid var(--gb);
   font-size: 0.875rem;
   color: var(--ch);
   min-width: 260px;
+  max-width: min(360px, calc(100vw - 40px));
   animation: slideIn 0.3s ease;
+}
+
+/* Small, quiet, and in the corner of the toast — it's an escape hatch from
+   something that leaves on its own anyway, not a call to action. */
+.notif-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mu);
+  cursor: pointer;
+  opacity: 0.65;
+  transition: background 0.15s, color 0.15s, opacity 0.15s;
+}
+
+.notif-close:hover {
+  background: var(--gmt);
+  color: var(--ch);
+  opacity: 1;
 }
 
 @keyframes slideIn {

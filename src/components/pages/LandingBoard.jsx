@@ -538,8 +538,8 @@ function OffersByRole({ nav, onStartSelling }) {
         <section className="mg-section mg-offers" id="mg-offers">
             <div className="mg-wrap">
                 <div className="mg-head mg-reveal">
-                    <span className="mg-pill">Built around your expertise</span>
-                    <h2>What would <em>you</em> sell on mindGigs?</h2>
+                    <span className="mg-pill">Built Around Your Expertise</span>
+                    <h2>What Would <em>You</em> Sell On indGigs?</h2>
                     <p>Pick what you do and see exactly how people like you turn experience into income.</p>
                 </div>
 
@@ -821,10 +821,10 @@ export function LandingBoard({ nav, onLogin, experts }) {
 
 
                         <h1 className="lb-hero-title">
-                            Stuck on something?{' '}
+                            Stuck On Something?{' '}
                             <br />
                             Book a {' '}
-                            <span className="lb-hero-accent">brilliant mind.</span>
+                            <span className="lb-hero-accent">Brilliant Mind</span>
                         </h1>
 
                         <p className="lb-hero-sub">
@@ -854,7 +854,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                 <div className="mg-wrap">
                     <div className="mg-head mg-reveal">
                         <span className="mg-pill">Two ways in</span>
-                        <h2>Get expertise. Or <em>get paid for yours.</em></h2>
+                        <h2>Get Expertise Or <em>Get Paid For Yours</em></h2>
                         <p>One platform where people find real answers and experts build real income.</p>
                     </div>
                     <div className="mg-two-grid">
@@ -889,7 +889,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                 <div className="mg-wrap">
                     <div className="mg-head mg-reveal">
                         <span className="mg-pill">Why people choose mindGigs</span>
-                        <h2>Judgment beats search results.</h2>
+                        <h2>Judgment Beats Search Results.</h2>
                         <p>AI gives you information. Experts give you decisions. Connect with people who have lived the problem instead of chasing cold outreach.</p>
                     </div>
                     <div className="mg-why-grid">
@@ -1018,13 +1018,13 @@ export function LandingBoard({ nav, onLogin, experts }) {
                 <div className="mg-wrap mg-aff-grid">
                     <div className="mg-reveal">
                         <span className="mg-pill">Affiliate Program</span>
-                        <h2>We grow through <em>people, not ads.</em></h2>
+                        <h2>We Grow Through <em>People, not ads.</em></h2>
                         <p className="mg-lede">Get your own coupon code, share it anywhere, and earn on every sale it drives. Onboard an expert and keep earning for as long as they sell.</p>
                         <button className="mg-btn mg-btn-amber" onClick={handleBecomePartner}>Become a Partner</button>
                     </div>
                     <div className="mg-aff-nums mg-reveal">
                         <div className="mg-aff-num"><div className="mg-n">7.5%</div><p>On every sale your code drives, at signup or checkout</p></div>
-                        <div className="mg-aff-num"><div className="mg-n">77.5%</div><p>Experts keep up to this much on their own referrals</p></div>
+                        <div className="mg-aff-num"><div className="mg-n">70+7.5%</div><p>Experts keep up to this much on their own referrals</p></div>
                         <div className="mg-aff-num"><div className="mg-n">$0</div><p>To join the program and get your code</p></div>
                         <div className="mg-aff-num"><div className="mg-n">∞</div><p>Lifetime earnings from experts you onboard</p></div>
                     </div>
@@ -1039,7 +1039,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                         <div>
                             <h2 className="lb-section-title">Featured Experts</h2>
                             <p className="lb-section-sub">
-                                We provide the structure. Experts deliver the impact.
+                                We Provide The Structure. Experts Deliver The Impact.
                                 {carouselLive && (
                                     <span style={{ marginLeft: 10, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.7rem', background: 'rgba(26,184,160,0.12)', color: 'var(--teal)', padding: '2px 8px', borderRadius: 99, fontWeight: 700, verticalAlign: 'middle' }}>
                                         <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--teal)', display: 'inline-block', animation: 'pulse 2s infinite' }} />
@@ -1188,7 +1188,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                 <div className="mg-wrap">
                     <div className="mg-head mg-reveal">
                         <span className="mg-pill">How it works</span>
-                        <h2>From stuck to sorted in <em>three steps.</em></h2>
+                        <h2>From Stuck To Sorted In <em>Three Steps.</em></h2>
                     </div>
                     <div className="mg-steps">
                         <div className="mg-step mg-reveal"><div className="mg-n">STEP 01</div><h3>Pick your expert</h3><p>Browse verified experts with real reviews and trusted specialties.</p><div className="mg-rule" /></div>
@@ -1224,7 +1224,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
 
             {/* ── Final CTA ── */}
             <section className="mg-final">
-                <h2>Stop guessing. <span>Start asking.</span></h2>
+                <h2>Stop Guessing, <span>Start Asking</span></h2>
                 <p>The answer you've been circling for weeks is one session away.</p>
                 <div className="mg-final-ctas">
                     <button className="mg-btn mg-btn-teal" onClick={() => nav('experts')}>Book an Expert</button>
@@ -1278,7 +1278,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                         </div>
                     </div>
                     <div className="lb-footer-bottom">
-                        <div className="lb-footer-copy">© 2026 mindGigs. Humans as a Service. All rights reserved.</div>
+                        <div className="lb-footer-copy">© 2026 mindGigs.  All rights reserved.</div>
                         <div className="lb-footer-socials">
                             <div className="lb-social-dot" />
                             <div className="lb-social-dot" />

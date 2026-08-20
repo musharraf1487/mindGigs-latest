@@ -734,10 +734,14 @@ export default function App() {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [page]);
 
+  const dismissNotif = (id) => setNotifs(p => p.filter(n => n.id !== id));
+
   const notify = (msg, type = 'success') => {
     const id = Date.now();
     setNotifs(p => [...p, { id, msg, type }]);
-    setTimeout(() => setNotifs(p => p.filter(n => n.id !== id)), 3500);
+    // Still self-clearing; the toast's × just gets there first when the user
+    // wants the corner of the screen back.
+    setTimeout(() => dismissNotif(id), 3500);
   };
 
   const logout = async () => {
@@ -936,7 +940,7 @@ export default function App() {
 
   return (
     <>
-      <Notifications notifs={notifs} />
+      <Notifications notifs={notifs} onDismiss={dismissNotif} />
       <ImpersonationBanner notify={notify} />
       {bookDownloadRef && (
         <BookDownloadModal
