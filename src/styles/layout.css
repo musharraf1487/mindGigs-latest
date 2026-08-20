@@ -703,6 +703,57 @@
   gap: 12px;
 }
 
+.topbar-date {
+  font-size: 0.82rem;
+  color: var(--mu);
+  white-space: nowrap;
+}
+
+/* "Your Profile" — a seller's shortcut to their own public page, sitting left
+   of the date. Outlined rather than filled: the topbar already has the avatar
+   as its one strong control, and two filled buttons up there compete. */
+.topbar-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 40px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: var(--fu);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--teal);
+  background: rgba(26, 184, 160, 0.08);
+  border: 1px solid rgba(26, 184, 160, 0.32);
+  transition: background 0.16s, border-color 0.16s;
+}
+
+.topbar-profile-btn:hover {
+  background: rgba(26, 184, 160, 0.16);
+  border-color: var(--teal);
+}
+
+.topbar-profile-btn-icon {
+  opacity: 0.7;
+}
+
+/* Phone widths: the label goes, the icons stay — the date and avatar already
+   fill the bar. */
+@media (max-width: 640px) {
+  .topbar-date {
+    display: none;
+  }
+
+  .topbar-profile-btn {
+    padding: 7px 9px;
+  }
+
+  .topbar-profile-btn span {
+    display: none;
+  }
+}
+
 .topbar-avatar {
   width: 36px;
   height: 36px;

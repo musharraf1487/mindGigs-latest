@@ -3,6 +3,7 @@ import {
   LayoutDashboard, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
   Sparkles, DollarSign, LogOut, Search, User as UserIcon, Bell, CreditCard,
   Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp, ChevronDown, Link2, History,
+  UserRound, ExternalLink,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -85,6 +86,11 @@ const NAV = [
   { key: 'affiliate-earnings', label: 'Earnings & Payouts', icon: <DollarSign size={18} />, group: 'AFFILIATE' },
   { key: 'affiliate-history', label: 'History', icon: <History size={18} />, group: 'AFFILIATE' },
 
+  // The storefront itself, first: it's the thing every row under it feeds. It
+  // opens Settings on its `expert` tab — same page as the Account rows, filed
+  // under Sell because editing your seller profile is selling work, not
+  // account admin.
+  { key: 'account-expert', label: 'Expert Profile', icon: <UserIcon size={18} />, group: 'SELL', tab: 'expert' },
   { key: 'offers', label: 'My Offers', icon: <Briefcase size={18} />, group: 'SELL' },
   { key: 'incoming-bookings', label: 'Incoming Bookings', icon: <Calendar size={18} />, group: 'SELL' },
   { key: 'earnings', label: 'Earnings', icon: <DollarSign size={18} />, group: 'SELL' },
@@ -102,10 +108,10 @@ const NAV = [
   // "Settings" row, so the sidebar names where you are instead of hiding it
   // behind a second row of tabs. `tab` is the Settings tab each row opens; the
   // page is rendered controlled so the strip and the sidebar always agree.
-  // Labels and icons deliberately mirror Settings' TABS — two names for the
-  // same pane is exactly the confusion this is meant to remove.
+  // Labels deliberately mirror Settings' TABS — two names for the same pane is
+  // exactly the confusion this is meant to remove. (Its `expert` tab is the
+  // exception: that row lives under Sell, above.)
   { key: 'account-general', label: 'General', icon: <UserIcon size={18} />, group: 'ACCOUNT', tab: 'general' },
-  { key: 'account-expert', label: 'Expert Profile', icon: <Briefcase size={18} />, group: 'ACCOUNT', tab: 'expert', sellerOnly: true },
   { key: 'account-notifications', label: 'Notifications', icon: <Bell size={18} />, group: 'ACCOUNT', tab: 'notifications' },
   { key: 'account-billing', label: 'Billing', icon: <CreditCard size={18} />, group: 'ACCOUNT', tab: 'billing' },
 ];
@@ -120,8 +126,8 @@ const NAV = [
 // selling — so it stays as a single flat row above the groups.
 //
 // Three flags, on purpose:
-//   sellerOnly — exists only once the account sells (also honoured per NAV item,
-//                for Account → Expert Profile)
+//   sellerOnly — exists only once the account sells (honoured on a NAV item too,
+//                for a single row that needs it inside a shared group)
 //   buyerOnly  — disappears once the account sells
 //   selling    — the heading gets the briefcase (styling only)
 const GROUPS = [
@@ -516,18 +522,19 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
       case 'earnings': return <SellingEarnings user={user} notify={notify} />;
 
       default: {
-        // Account — every row in the group is the same Settings page opened on
-        // a different tab, driven from here so the sidebar highlight and the
-        // page's own tab strip can never point at different tabs.
-        const accountItem = navItems.find(i => i.key === active && i.group === 'ACCOUNT');
-        if (accountItem) {
+        // Any row carrying a `tab` is the same Settings page opened on a
+        // different tab — the Account group, plus Sell → Expert Profile. Driven
+        // from here so the sidebar highlight and the page's own tab strip can
+        // never point at different tabs.
+        const settingsItem = navItems.find(i => i.key === active && i.tab);
+        if (settingsItem) {
           return (
             <Settings
               user={user} notify={notify} logout={logout} nav={nav}
               onStartSelling={startActivation}
-              tab={accountItem.tab}
+              tab={settingsItem.tab}
               onTabChange={(next) => {
-                const row = NAV.find(i => i.group === 'ACCOUNT' && i.tab === next);
+                const row = NAV.find(i => i.tab === next);
                 if (row) setActive(row.key);
               }}
             />
@@ -577,7 +584,23 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
       topbarTitle={crumbs}
       topbarRight={
         <div className="topbar-user">
-          <div style={{ fontSize: '0.82rem', color: '#666' }}>
+          {/* Sellers only — a buyer has no public page. This is the seller's
+              own storefront as a visitor sees it, which used to be reachable
+              only from the (now removed) Overview quick actions. Same nav
+              contract every other link to a profile uses. */}
+          {isExpert && currentUser?.uid && (
+            <button
+              type="button"
+              className="topbar-profile-btn"
+              onClick={() => nav('public-profile', { expertId: currentUser.uid, expert: user })}
+              title="See your public profile as visitors do"
+            >
+              <UserRound size={15} />
+              <span>Your Profile</span>
+              <ExternalLink size={13} className="topbar-profile-btn-icon" />
+            </button>
+          )}
+          <div className="topbar-date">
             {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
           </div>
           <ProfileMenu nav={nav} notify={notify} />

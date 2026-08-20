@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   LogOut, UserPlus, ChevronDown, LayoutDashboard, Settings as SettingsIcon,
-  Rocket, Briefcase,
+  Rocket,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { readAccounts, removeAccountFromStorage, getInitials } from './accountStorage';
@@ -10,9 +10,10 @@ import { readAccounts, removeAccountFromStorage, getInitials } from './accountSt
  * The single navbar identity control, shared by every public page.
  *
  * Replaces the four duplicated ROLE_DASHBOARD_ROUTE maps and their bare
- * "Profile" buttons. One account can now sell and buy, so the thing worth
- * putting behind the avatar is the MODE switch, not a route lookup — this is
- * the Fiverr-style "switch to selling / switch to buying" toggle.
+ * "Profile" buttons. One account both sells and buys, so there is no mode to
+ * switch: what sits behind the avatar is identity (who you're signed in as,
+ * which other accounts you have) and a short list of destinations. Selling is
+ * not one of them — see the note on the item list below.
  *
  * Deliberately self-contained inline styles (matching AccountSwitcher) so it
  * can be dropped into both the dark landing navbars and the light directory
@@ -51,8 +52,8 @@ function Avatar({ name, image, mode, size = 34, fontSize = '0.8rem' }) {
   );
 }
 
-function MenuItem({ icon, label, onClick, danger = false, accent = false }) {
-  const color = danger ? '#e84444' : accent ? 'var(--teal)' : 'var(--gd)';
+function MenuItem({ icon, label, onClick, danger = false }) {
+  const color = danger ? '#e84444' : 'var(--gd)';
   return (
     <button
       onClick={onClick}
@@ -67,7 +68,7 @@ function MenuItem({ icon, label, onClick, danger = false, accent = false }) {
     >
       {/* Icon sits inline, muted, no bubble — the bubbles were most of what
           made the menu read as heavy. */}
-      {React.cloneElement(icon, { size: 15, color: danger || accent ? color : 'var(--mu)', style: { flexShrink: 0 } })}
+      {React.cloneElement(icon, { size: 15, color: danger ? color : 'var(--mu)', style: { flexShrink: 0 } })}
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
     </button>
   );
@@ -104,14 +105,6 @@ export function ProfileMenu({ nav, notify, dark = false }) {
   const mode = isAdmin ? 'admin' : (isExpert ? 'expert' : 'client');
   const c = MODE_STYLE[mode] || MODE_STYLE.client;
   const go = (page, ctx) => { setOpen(false); nav(page, ctx); };
-
-  // Expert activation lives INSIDE the dashboard now (a section, not a route),
-  // so this just opens the dashboard on it. Only offered to accounts that don't
-  // sell yet — there is nothing to switch to and nothing to activate twice.
-  const handleBecomeExpert = () => {
-    setOpen(false);
-    nav('dashboard', { section: 'become-expert' });
-  };
 
   const handleSwitchAccount = (account) => {
     setOpen(false);
@@ -176,20 +169,11 @@ export function ProfileMenu({ nav, notify, dark = false }) {
           </div>
 
           <div style={{ padding: '6px 6px' }}>
-            {/* One accented row, and only for an account that doesn't sell yet:
-                the invitation to start. There is no switching — a seller's
-                tools are simply in their dashboard. Admin has no selling side. */}
-            {!isAdmin && !isExpert && (
-              <>
-                <MenuItem
-                  icon={<Briefcase />} accent
-                  label="Become an Expert"
-                  onClick={handleBecomeExpert}
-                />
-                {DIVIDER}
-              </>
-            )}
-
+            {/* No "Become an Expert" row here. The invitation now lives where a
+                buyer is already looking at their own account — the Start
+                Selling card in the dashboard rail, the Overview card and the
+                Settings one — and three copies of it plus a fourth behind the
+                avatar was the clutter. This menu is identity and navigation. */}
             <MenuItem
               icon={<LayoutDashboard />}
               label="Dashboard"
