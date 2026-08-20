@@ -431,10 +431,15 @@ function BillingSettings({ user, notify }) {
 
 /* ── The page ──────────────────────────────────────────────────────────────── */
 
-export function Settings({ user, notify, logout, nav, onStartSelling }) {
+export function Settings({ user, notify, logout, nav, onStartSelling, tab: tabProp, onTabChange }) {
   const { isExpert } = useAuth();
   const tabs = useMemo(() => TABS.filter(t => !t.expertOnly || isExpert), [isExpert]);
-  const [tab, setTab] = useState('general');
+  // Controlled when the dashboard drives the tab (the Account group in the
+  // sidebar lists these same tabs, and the two must never disagree about which
+  // one is open); uncontrolled anywhere else that renders the page bare.
+  const [ownTab, setOwnTab] = useState('general');
+  const tab = tabProp ?? ownTab;
+  const setTab = onTabChange ?? setOwnTab;
 
   // If the expert tab disappears (it can't reappear without a reload — isExpert
   // only ever flips upward — but be safe), fall back rather than showing nothing.

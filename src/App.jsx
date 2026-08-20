@@ -405,7 +405,10 @@ export default function App() {
     // with the toast rather than being bounced to a login form.
     if (!userData || userData.role === 'admin') return;
     setPaidBookingReturn(null);
-    nav('dashboard', { section: 'overview' });
+    // My Bookings, not Overview: it's the one section every account has (a
+    // seller's nav has no Overview) and it opens directly on the row they just
+    // paid for instead of half a page above it.
+    nav('dashboard', { section: 'my-bookings' });
   }, [paidBookingReturn, authLoading, userData]);
 
   // Handle the Google Calendar OAuth return (?calendarConnected / ?calendarError).

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   LayoutDashboard, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
-  Sparkles, DollarSign, Settings as SettingsIcon, LogOut, Search,
+  Sparkles, DollarSign, LogOut, Search, User as UserIcon, Bell, CreditCard,
   Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp, ChevronDown, Link2, History,
 } from 'lucide-react';
 
@@ -14,8 +14,8 @@ import { peekPendingIntent, clearPendingIntent } from '../../services/pendingInt
 // Shared — one referral identity, one screen, for everyone.
 import { Affiliate } from './sections/Affiliate';
 
-// Selling side
-import { Overview as ExpertOverview } from './expert/sections/Overview';
+// Selling side. (The seller Overview screen is deliberately not imported: the
+// seller nav no longer carries an Overview entry — see GROUPS.)
 import { Offers } from './expert/sections/Offers';
 import { Bookings as ExpertBookings } from './expert/sections/Bookings';
 import { Sessions } from './expert/sections/Sessions';
@@ -67,53 +67,79 @@ import { groupByCurrency } from '../../utils/currency';
 
 // See GROUPS below for how the seller half is gated and marked — the same
 // shell, subtly labelled, rather than two visually different dashboards.
+//
+// Icons carry no colour of their own: they inherit the nav item's colour, so
+// the active section's icon lights up teal and the rest stay muted. Painting
+// every icon teal (which is what this used to do) meant fifteen equally loud
+// rows and no way to see which one you were standing in.
 const NAV = [
-  { key: 'overview', label: 'Overview', icon: <LayoutDashboard size={18} color="var(--teal)" />, group: 'MAIN' },
+  // Buyer-only home. A seller's dashboard opens straight into Buy/Sell — see
+  // the MAIN group note below.
+  { key: 'overview', label: 'Overview', icon: <LayoutDashboard size={18} />, group: 'MAIN' },
+
+  { key: 'my-bookings', label: 'My Bookings', icon: <Calendar size={18} />, group: 'BUY' },
+  { key: 'purchases', label: 'My Purchases', icon: <ShoppingBag size={18} />, group: 'BUY' },
 
   // One referral identity, three faces of it — see Affiliate.jsx `view`.
-  { key: 'affiliate', label: 'Links & Codes', icon: <Link2 size={18} color="var(--teal)" />, group: 'REFERRALS' },
-  { key: 'affiliate-earnings', label: 'Earnings & Payouts', icon: <DollarSign size={18} color="var(--teal)" />, group: 'REFERRALS' },
-  { key: 'affiliate-history', label: 'History', icon: <History size={18} color="var(--teal)" />, group: 'REFERRALS' },
+  { key: 'affiliate', label: 'Links & Codes', icon: <Link2 size={18} />, group: 'AFFILIATE' },
+  { key: 'affiliate-earnings', label: 'Earnings & Payouts', icon: <DollarSign size={18} />, group: 'AFFILIATE' },
+  { key: 'affiliate-history', label: 'History', icon: <History size={18} />, group: 'AFFILIATE' },
 
-  { key: 'my-bookings', label: 'My Bookings', icon: <Calendar size={18} color="var(--teal)" />, group: 'BUYING' },
-  { key: 'purchases', label: 'My Purchases', icon: <ShoppingBag size={18} color="var(--teal)" />, group: 'BUYING' },
-
-  { key: 'offers', label: 'My Offers', icon: <Briefcase size={18} color="var(--teal)" />, group: 'SELLING' },
-  { key: 'incoming-bookings', label: 'Incoming Bookings', icon: <Calendar size={18} color="var(--teal)" />, group: 'SELLING' },
-  { key: 'earnings', label: 'Earnings', icon: <DollarSign size={18} color="var(--teal)" />, group: 'SELLING' },
-  { key: 'newsletter', label: 'Newsletter', icon: <Mail size={18} color="var(--teal)" />, group: 'SELLING' },
+  { key: 'offers', label: 'My Offers', icon: <Briefcase size={18} />, group: 'SELL' },
+  { key: 'incoming-bookings', label: 'Incoming Bookings', icon: <Calendar size={18} />, group: 'SELL' },
+  { key: 'earnings', label: 'Earnings', icon: <DollarSign size={18} />, group: 'SELL' },
+  { key: 'sessions', label: '1:1 Sessions', icon: <Calendar size={18} />, group: 'SELL' },
+  { key: 'subscriptions', label: 'Subscriptions', icon: <RefreshCw size={18} />, group: 'SELL' },
+  { key: 'products', label: 'Digital Products', icon: <Package size={18} />, group: 'SELL' },
+  { key: 'books', label: 'Books', icon: <BookOpen size={18} />, group: 'SELL' },
+  { key: 'highlights', label: 'Highlights', icon: <Award size={18} />, group: 'SELL' },
+  { key: 'custom-offerings', label: 'Custom Offerings', icon: <Sparkles size={18} />, group: 'SELL' },
+  { key: 'newsletter', label: 'Newsletter', icon: <Mail size={18} />, group: 'SELL' },
   // Verified experts only — see firestore.rules for the matching gate.
-  { key: 'blog', label: 'Blog', icon: <PenSquare size={18} color="var(--teal)" />, group: 'SELLING', verifiedOnly: true },
+  { key: 'blog', label: 'Blog', icon: <PenSquare size={18} />, group: 'SELL', verifiedOnly: true },
 
-  { key: 'sessions', label: '1:1 Sessions', icon: <Calendar size={18} color="var(--teal)" />, group: 'OFFERINGS' },
-  { key: 'subscriptions', label: 'Subscriptions', icon: <RefreshCw size={18} color="var(--teal)" />, group: 'OFFERINGS' },
-  { key: 'products', label: 'Digital Products', icon: <Package size={18} color="var(--teal)" />, group: 'OFFERINGS' },
-  { key: 'books', label: 'Books', icon: <BookOpen size={18} color="var(--teal)" />, group: 'OFFERINGS' },
-  { key: 'highlights', label: 'Highlights', icon: <Award size={18} color="var(--teal)" />, group: 'OFFERINGS' },
-  { key: 'custom-offerings', label: 'Custom Offerings', icon: <Sparkles size={18} color="var(--teal)" />, group: 'OFFERINGS' },
-
-  { key: 'settings', label: 'Settings', icon: <SettingsIcon size={18} color="var(--teal)" />, group: 'ACCOUNT' },
+  // Account is a dropdown over the Settings page's own tabs rather than one
+  // "Settings" row, so the sidebar names where you are instead of hiding it
+  // behind a second row of tabs. `tab` is the Settings tab each row opens; the
+  // page is rendered controlled so the strip and the sidebar always agree.
+  // Labels and icons deliberately mirror Settings' TABS — two names for the
+  // same pane is exactly the confusion this is meant to remove.
+  { key: 'account-general', label: 'General', icon: <UserIcon size={18} />, group: 'ACCOUNT', tab: 'general' },
+  { key: 'account-expert', label: 'Expert Profile', icon: <Briefcase size={18} />, group: 'ACCOUNT', tab: 'expert', sellerOnly: true },
+  { key: 'account-notifications', label: 'Notifications', icon: <Bell size={18} />, group: 'ACCOUNT', tab: 'notifications' },
+  { key: 'account-billing', label: 'Billing', icon: <CreditCard size={18} />, group: 'ACCOUNT', tab: 'billing' },
 ];
 
-// `collapsible` groups fold behind their heading. Only MAIN stays flat — its
-// single item, Overview, is the one thing that should always be one click.
-// Once an account sells the sidebar holds fifteen items, and fixed lists of
-// them read as noise. Folded, it reads as five sections; the one you're in
-// stays open.
-// Two flags, on purpose:
-//   sellerOnly — the group exists only once the account sells (visibility)
-//   selling    — the heading gets the briefcase and warm tint (styling)
-// OFFERINGS is seller-only but NOT styled as selling: it sits directly under
-// SELLING, so it doesn't need to say so, and one accented heading is a cue
-// where two in a row is a stripe.
+// Four groups for a seller — Buy, Affiliate, Sell, Account — each one a
+// dropdown that folds behind its heading. Every selling tool now lives under
+// Sell (the old SELLING/OFFERINGS split put two headings in a row and read as
+// one long stripe), and Overview is gone from the seller's nav entirely.
+//
+// MAIN survives for accounts that don't sell yet: for a buyer the overview IS
+// the dashboard — spend, upcoming bookings, and the invitation to start
+// selling — so it stays as a single flat row above the groups.
+//
+// Three flags, on purpose:
+//   sellerOnly — exists only once the account sells (also honoured per NAV item,
+//                for Account → Expert Profile)
+//   buyerOnly  — disappears once the account sells
+//   selling    — the heading gets the briefcase (styling only)
 const GROUPS = [
-  { key: 'MAIN' },
-  { key: 'REFERRALS', collapsible: true },
-  { key: 'BUYING', collapsible: true },
-  { key: 'SELLING', sellerOnly: true, selling: true, collapsible: true },
-  { key: 'OFFERINGS', sellerOnly: true, collapsible: true },
-  { key: 'ACCOUNT', collapsible: true },
+  // No heading: its one row already says "Overview", and a caption over a
+  // single item of the same name is exactly the kind of noise this nav had.
+  { key: 'MAIN', buyerOnly: true },
+  { key: 'BUY', label: 'Buy', collapsible: true },
+  { key: 'AFFILIATE', label: 'Affiliate', collapsible: true },
+  { key: 'SELL', label: 'Sell', sellerOnly: true, selling: true, collapsible: true },
+  { key: 'ACCOUNT', label: 'Account', collapsible: true },
 ];
+
+// Where the dashboard opens, and where it lands when the current section isn't
+// available on this account (a stale deep link, or the seller half vanishing).
+const HOME_KEY = { seller: 'offers', buyer: 'overview' };
+
+// The profile menu and older links still say `settings`; keep them working.
+const SECTION_ALIASES = { settings: 'account-general' };
 
 const OPEN_GROUPS_KEY = 'mg.sidebarOpenGroups';
 
@@ -153,43 +179,9 @@ function StartSellingCard({ onStart }) {
   );
 }
 
-/* ── "Your buying activity" disclosure (sellers only) ─────────────────────── */
-
-function BuyingDisclosure({ open, onToggle, count, children }) {
-  return (
-    <div style={{ marginTop: 22 }}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        style={{
-          width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px',
-          borderRadius: 12, cursor: 'pointer', textAlign: 'left',
-          background: 'var(--card-bg)', border: '1px solid var(--card-border)',
-          fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', fontSize: '0.9rem',
-        }}
-      >
-        <ShoppingBag size={15} color="var(--teal)" />
-        <span>Your buying activity</span>
-        {count > 0 && (
-          <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 100, background: 'rgba(26,184,160,0.1)', color: 'var(--teal)' }}>
-            {count} booking{count === 1 ? '' : 's'}
-          </span>
-        )}
-        <ChevronDown
-          size={16}
-          color="var(--mu)"
-          style={{ marginLeft: 'auto', transition: 'transform 0.18s', transform: open ? 'rotate(180deg)' : 'none' }}
-        />
-      </button>
-      {open && <div style={{ marginTop: 16 }}>{children}</div>}
-    </div>
-  );
-}
-
 /* ── Sidebar ── */
 
-function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExpert }) {
+function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExpert, onStartSelling }) {
   const { collapsed } = useSidebar();
   const roleLine = isExpert ? 'Expert' : 'Member';
 
@@ -225,18 +217,24 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
       </div>
 
       <nav className="sidebar-nav">
-        {groups.map((group, gi) => {
+        {/* Index over the groups that actually have items on this account, not
+            over GROUPS — otherwise the collapsed rail draws its separator
+            above the first group whenever an earlier one was filtered out. */}
+        {groups.filter(g => navItems.some(i => i.group === g.key)).map((group, gi) => {
           const items = navItems.filter(i => i.group === group.key);
-          if (!items.length) return null;
           // The icon rail can't fold — there is no heading to fold under — so
           // every group is open there and a rule stands in for the heading.
           const foldable = group.collapsible && !collapsed;
           const isOpen = !foldable || !!openGroups[group.key];
+          // Which group you're standing in stays legible even folded shut —
+          // the heading goes teal and grows a dot. Without it, folding the
+          // group you're in erased the only "you are here" mark on screen.
+          const holdsActive = activeGroup === group.key;
           const label = (
-            <>
-              {group.selling && <Briefcase size={10} style={{ marginRight: 5, verticalAlign: '-1px' }} />}
+            <span className="nav-group-name">
+              {group.selling && <Briefcase size={11} style={{ marginRight: 6, verticalAlign: '-1px' }} />}
               {group.label || group.key}
-            </>
+            </span>
           );
           const list = items.map(item => (
             <button
@@ -244,6 +242,7 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
               className={`nav-item ${active === item.key ? 'active' : ''}`}
               onClick={() => setActive(item.key)}
               title={collapsed ? item.label : undefined}
+              aria-current={active === item.key ? 'page' : undefined}
               // A folded group's items are still in the DOM for the height
               // animation; keep them out of the tab order while hidden.
               tabIndex={isOpen ? 0 : -1}
@@ -253,32 +252,66 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
             </button>
           ));
           return (
-            <div key={group.key}>
+            <div className="nav-group" key={group.key}>
               {collapsed
                 ? (gi > 0 && <div className="nav-group-sep" />)
                 : foldable ? (
                   <button
                     type="button"
-                    className={`nav-group-toggle${group.selling ? ' is-selling' : ''}`}
+                    className={`nav-group-toggle${isOpen ? ' is-open' : ''}${holdsActive ? ' has-active' : ''}`}
                     onClick={() => toggleGroup(group.key)}
                     aria-expanded={isOpen}
                   >
-                    <span>{label}</span>
-                    <ChevronDown size={13} className="nav-group-chevron" style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
+                    {label}
+                    {holdsActive && !isOpen && <span className="nav-group-dot" />}
+                    <ChevronDown size={14} className="nav-group-chevron" style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
                   </button>
-                ) : (
+                ) : group.label ? (
                   <div className={`nav-group-label${group.selling ? ' is-selling' : ''}`}>{label}</div>
-                )}
+                ) : null}
               {foldable
                 ? (
                   <div className={`nav-group-body${isOpen ? ' is-open' : ''}`} aria-hidden={!isOpen}>
-                    <div>{list}</div>
+                    <div className="nav-group-items">{list}</div>
                   </div>
                 )
                 : list}
             </div>
           );
         })}
+
+        {/* The selling invitation, in the nav rather than only on the Overview
+            page: an account that doesn't sell yet has a four-row menu and a
+            gap where the Sell group sits on everyone else's, so this both
+            fills it and says what's missing. Sits under Account, last, so it
+            reads as an offer rather than another section of the dashboard.
+            Same destination as the Overview card's button. */}
+        {!isExpert && onStartSelling && (
+          collapsed ? (
+            <button
+              type="button"
+              onClick={onStartSelling}
+              className={`rail-btn sell-cta-rail${active === ACTIVATION_KEY ? ' is-active' : ''}`}
+              title="Start selling — become an Expert"
+              aria-label="Start selling — become an Expert"
+            >
+              <TrendingUp size={17} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onStartSelling}
+              className={`sell-cta${active === ACTIVATION_KEY ? ' is-active' : ''}`}
+            >
+              <TrendingUp size={16} className="sell-cta-icon" />
+              <span className="sell-cta-text">
+                <span className="sell-cta-title">Start Selling</span>
+                <span className="sell-cta-sub">Become an Expert</span>
+              </span>
+              <ArrowRight size={15} className="sell-cta-arrow" />
+            </button>
+          )
+        )}
       </nav>
 
       <div className="sidebar-footer">
@@ -330,32 +363,35 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
 export function Dashboard({ user, nav, logout, notify, initialSection }) {
   const { currentUser, isExpert } = useAuth();
 
+  const home = isExpert ? HOME_KEY.seller : HOME_KEY.buyer;
+
   const navItems = useMemo(
     () => NAV.filter(i => {
-      const sellerOnly = GROUPS.find(g => g.key === i.group)?.sellerOnly;
-      if (sellerOnly && !isExpert) return false;
+      const group = GROUPS.find(g => g.key === i.group);
+      if ((group?.sellerOnly || i.sellerOnly) && !isExpert) return false;
+      if (group?.buyerOnly && isExpert) return false;
       if (i.verifiedOnly && !user?.verified) return false;
       return true;
     }),
     [isExpert, user?.verified],
   );
 
-  const [active, setActive] = useState(initialSection || 'overview');
+  const [active, setActive] = useState(() => SECTION_ALIASES[initialSection] || initialSection || home);
 
   // A deep link (profile menu, a parked "sell" intent, the old /onboarding
   // route) arrives as a nav ctx rather than a route, so react to it after
   // mount too.
   useEffect(() => {
-    if (initialSection) setActive(initialSection);
+    if (initialSection) setActive(SECTION_ALIASES[initialSection] || initialSection);
   }, [initialSection]);
 
-  // A section that isn't available on this account falls back to overview
-  // rather than rendering nothing — e.g. a stale history entry pointing at a
-  // selling section on an account that hasn't activated.
+  // A section that isn't available on this account falls back home rather than
+  // rendering nothing — e.g. a stale history entry pointing at a selling
+  // section on an account that hasn't activated, or at Overview on one that has.
   useEffect(() => {
     if (active === ACTIVATION_KEY) return;
-    if (!navItems.some(i => i.key === active)) setActive('overview');
-  }, [navItems, active]);
+    if (!navItems.some(i => i.key === active)) setActive(home);
+  }, [navItems, active, home]);
 
   // A parked "start selling" intent has done its job the moment activation is
   // on screen — clear it so it can't re-fire on a later visit. And an account
@@ -364,7 +400,7 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
   useEffect(() => {
     if (active !== ACTIVATION_KEY) return;
     if (peekPendingIntent('sell')) clearPendingIntent();
-    if (isExpert) setActive('overview');
+    if (isExpert) setActive(HOME_KEY.seller);
   }, [active, isExpert]);
 
   /* ── Buying-side data. Loaded here (not in the sections) because Overview
@@ -424,15 +460,6 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
 
   const startActivation = () => setActive(ACTIVATION_KEY);
 
-  // Whether a seller has the buying half of Overview expanded. Remembered per
-  // browser: someone who opens it every visit shouldn't have to keep opening it.
-  const [buyingOpen, setBuyingOpen] = useState(() => {
-    try { return localStorage.getItem('mg.overviewBuyingOpen') === '1'; } catch { return false; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem('mg.overviewBuyingOpen', buyingOpen ? '1' : '0'); } catch { /* private mode */ }
-  }, [buyingOpen]);
-
   const renderSection = () => {
     // Expert activation, inline. An account that already sells has nothing to
     // activate, so it goes to overview instead of an empty wizard.
@@ -444,46 +471,27 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
           becomingExpert
           nav={nav}
           notify={notify}
-          onDone={() => setActive('overview')}
+          onDone={() => setActive(HOME_KEY.seller)}
         />
       );
     }
 
     switch (active) {
-      case 'overview': {
-        const buying = (
-          <>
-            <ClientOverview nav={nav} realBookings={realBookings} totalSpent={totalSpent} />
-            {/* Anchored so the overview's "waiting for payment" banner can send
-                the buyer straight here. */}
-            <div id="client-bookings" style={{ marginTop: 28, scrollMarginTop: 20 }}>
-              <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 16, fontSize: '1.05rem' }}>My Bookings</div>
-              <ClientBookings nav={nav} notify={notify} realBookings={realBookings} onCancelBooking={handleCancelBooking} currentUser={currentUser} />
-            </div>
-          </>
-        );
-
-        // A buyer's overview IS their buying activity, so it's just there. For
-        // a seller it is the secondary half of the page and lives behind a
-        // disclosure, collapsed by default — a seller opens Overview to see
-        // what sold, not to be shown their own purchases every time.
-        if (!isExpert) {
-          return (
-            <>
-              <StartSellingCard onStart={startActivation} />
-              {buying}
-            </>
-          );
-        }
-        return (
-          <>
-            <ExpertOverview user={user} notify={notify} nav={nav} setActive={setActive} />
-            <BuyingDisclosure open={buyingOpen} onToggle={() => setBuyingOpen(v => !v)} count={realBookings.length}>
-              {buying}
-            </BuyingDisclosure>
-          </>
-        );
-      }
+      // Buyer-only now — a seller's nav has no Overview, so this never renders
+      // for one. A buyer's overview IS their buying activity, plus the
+      // invitation to start selling.
+      case 'overview': return (
+        <>
+          <StartSellingCard onStart={startActivation} />
+          <ClientOverview nav={nav} realBookings={realBookings} totalSpent={totalSpent} />
+          {/* Anchored so the overview's "waiting for payment" banner can send
+              the buyer straight here. */}
+          <div id="client-bookings" style={{ marginTop: 28, scrollMarginTop: 20 }}>
+            <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 16, fontSize: '1.05rem' }}>My Bookings</div>
+            <ClientBookings nav={nav} notify={notify} realBookings={realBookings} onCancelBooking={handleCancelBooking} currentUser={currentUser} />
+          </div>
+        </>
+      );
       case 'affiliate': return <Affiliate user={user} notify={notify} view="links" />;
       case 'affiliate-earnings': return <Affiliate user={user} notify={notify} view="earnings" />;
       case 'affiliate-history': return <Affiliate user={user} notify={notify} view="history" />;
@@ -507,16 +515,49 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
       case 'newsletter': return <Newsletter user={user} notify={notify} />;
       case 'earnings': return <SellingEarnings user={user} notify={notify} />;
 
-      // Account
-      case 'settings': return <Settings user={user} notify={notify} logout={logout} nav={nav} onStartSelling={startActivation} />;
-
-      default: return <ClientOverview nav={nav} realBookings={realBookings} totalSpent={totalSpent} />;
+      default: {
+        // Account — every row in the group is the same Settings page opened on
+        // a different tab, driven from here so the sidebar highlight and the
+        // page's own tab strip can never point at different tabs.
+        const accountItem = navItems.find(i => i.key === active && i.group === 'ACCOUNT');
+        if (accountItem) {
+          return (
+            <Settings
+              user={user} notify={notify} logout={logout} nav={nav}
+              onStartSelling={startActivation}
+              tab={accountItem.tab}
+              onTabChange={(next) => {
+                const row = NAV.find(i => i.group === 'ACCOUNT' && i.tab === next);
+                if (row) setActive(row.key);
+              }}
+            />
+          );
+        }
+        return <ClientOverview nav={nav} realBookings={realBookings} totalSpent={totalSpent} />;
+      }
     }
   };
 
+  const activeItem = navItems.find(i => i.key === active);
+  const activeGroupLabel = GROUPS.find(g => g.key === activeItem?.group && g.collapsible)?.label;
   const title = active === ACTIVATION_KEY
     ? 'Become an Expert'
-    : (navItems.find(i => i.key === active)?.label || 'Dashboard');
+    : (activeItem?.label || 'Dashboard');
+
+  // Breadcrumbed, so the group you're in is named at the top of the page as
+  // well as in the rail — folding a sidebar group shouldn't cost you the
+  // answer to "where am I".
+  const crumbs = (
+    <span className="dash-crumbs">
+      {activeGroupLabel && (
+        <>
+          <span className="dash-crumb-group">{activeGroupLabel}</span>
+          <span className="dash-crumb-sep">/</span>
+        </>
+      )}
+      <span>{title}</span>
+    </span>
+  );
 
   return (
     <DashShell
@@ -530,9 +571,10 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
           logout={logout}
           user={user}
           isExpert={isExpert}
+          onStartSelling={startActivation}
         />
       }
-      topbarTitle={title}
+      topbarTitle={crumbs}
       topbarRight={
         <div className="topbar-user">
           <div style={{ fontSize: '0.82rem', color: '#666' }}>

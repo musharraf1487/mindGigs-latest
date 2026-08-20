@@ -90,6 +90,10 @@ export function DashShell({
   // section, the logo or Logout should do on a phone anyway.
   const handleSidebarClick = (e) => {
     if (!menuOpen) return;
+    // …except a group heading, which only folds the group open or shut. Tapping
+    // "Sell" to see what's under it and having the drawer vanish is the one
+    // gesture in here that never means "I'm done".
+    if (e.target.closest('.nav-group-toggle')) return;
     if (e.target.closest('button, a, .nav-item, .sidebar-logo')) setMenuOpen(false);
   };
 

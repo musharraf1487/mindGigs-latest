@@ -156,41 +156,82 @@
 }
 
 /* ── Collapsible sidebar groups ──
-   The heading is a button; the list beneath it animates open and shut with a
-   grid-row transition (0fr → 1fr), which is the one way to animate to an
-   unknown height without a max-height guess that either clips or lags. */
+   The heading is a button — Buy / Affiliate / Sell / Account — and reads as a
+   dropdown row rather than a caption: it has a hit area, a hover state and a
+   chevron. The list beneath it animates open and shut with a grid-row
+   transition (0fr → 1fr), which is the one way to animate to an unknown height
+   without a max-height guess that either clips or lags. */
+.nav-group + .nav-group {
+  margin-top: 4px;
+}
+
 .nav-group-toggle {
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 12px 8px 6px;
-  border: none;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--rsm);
   background: none;
   cursor: pointer;
   font-family: var(--fu);
-  font-size: 0.6rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--teal);
+  color: rgba(255, 255, 255, 0.5);
   text-align: left;
-  transition: color 0.15s, opacity 0.15s;
-  opacity: 0.85;
+  transition: background 0.16s, color 0.16s, border-color 0.16s;
+}
+
+.nav-group-name {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .nav-group-toggle:hover {
-  opacity: 1;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
 }
 
-.nav-group-toggle.is-selling {
-  /* Same teal as every other heading; the briefcase alone marks it. */
+.nav-group-toggle.is-open {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* The group holding the section you're in stays marked even when folded shut —
+   otherwise closing it erases the only "you are here" cue in the rail. */
+.nav-group-toggle.has-active {
+  color: var(--teal);
+}
+
+.nav-group-toggle.has-active:hover {
+  color: var(--teal);
+}
+
+.nav-group-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px rgba(26, 184, 160, 0.18);
 }
 
 .nav-group-chevron {
   flex-shrink: 0;
+  margin-left: auto;
+  opacity: 0.7;
   transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* A hairline down the left of an open group ties its rows to their heading, so
+   a long list (Sell carries eleven) still reads as one block. */
+.nav-group-items {
+  margin: 2px 0 2px 13px;
+  padding-left: 9px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .nav-group-body {
@@ -232,12 +273,28 @@
 }
 
 /* Teal wash rather than the old `background: #0F172A`, which was the same
-   colour as the sidebar itself and so read as no active state at all. */
+   colour as the sidebar itself and so read as no active state at all. The wash
+   fades out to the right so the bar on the left edge reads as the anchor, and
+   the row's icon takes the accent — the icons are otherwise muted, so the
+   active one is the only spot of teal in the list. */
 .nav-item.active {
-  background: rgba(26, 184, 160, 0.16);
+  background: linear-gradient(90deg, rgba(26, 184, 160, 0.22), rgba(26, 184, 160, 0.05));
   color: #fff;
   font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--teal);
+  box-shadow: inset 3px 0 0 var(--teal);
+}
+
+.nav-item .nav-icon {
+  color: rgba(255, 255, 255, 0.42);
+  transition: color 0.18s;
+}
+
+.nav-item:hover .nav-icon {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.nav-item.active .nav-icon {
+  color: var(--teal);
 }
 
 /* Admin keeps its amber accent instead of the teal one. Text is white, not
@@ -260,6 +317,87 @@
 .nav-label {
   white-space: nowrap;
   overflow: hidden;
+}
+
+/* ── "Start Selling" call to action ──
+   Shown in the nav of accounts that don't sell yet, under Account. It is the
+   one thing in the rail that isn't a section, so it doesn't borrow `.nav-item`:
+   it's a filled teal card, not another muted row. */
+.sell-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 14px;
+  padding: 11px 12px;
+  border-radius: var(--rsm);
+  cursor: pointer;
+  text-align: left;
+  background: linear-gradient(135deg, rgba(26, 184, 160, 0.22), rgba(26, 184, 160, 0.08));
+  border: 1px solid rgba(26, 184, 160, 0.35);
+  color: #fff;
+  transition: background 0.18s, border-color 0.18s;
+}
+
+.sell-cta:hover {
+  background: linear-gradient(135deg, rgba(26, 184, 160, 0.32), rgba(26, 184, 160, 0.14));
+  border-color: rgba(26, 184, 160, 0.55);
+}
+
+.sell-cta.is-active {
+  background: rgba(26, 184, 160, 0.3);
+  border-color: var(--teal);
+  box-shadow: inset 3px 0 0 var(--teal);
+}
+
+.sell-cta-icon {
+  color: var(--teal);
+  flex-shrink: 0;
+}
+
+.sell-cta-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sell-cta-title {
+  font-family: var(--fu);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sell-cta-sub {
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+}
+
+.sell-cta-arrow {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--teal);
+  transition: transform 0.18s;
+}
+
+.sell-cta:hover .sell-cta-arrow {
+  transform: translateX(3px);
+}
+
+/* Collapsed rail: the same offer as a single teal square. */
+.sell-cta-rail {
+  margin-top: 14px;
+  background: rgba(26, 184, 160, 0.16);
+  border: 1px solid rgba(26, 184, 160, 0.35);
+  color: var(--teal);
+}
+
+.sell-cta-rail:hover,
+.sell-cta-rail.is-active {
+  background: rgba(26, 184, 160, 0.3);
+  border-color: var(--teal);
 }
 
 .sidebar-footer {
@@ -356,11 +494,35 @@
   box-shadow: 0 1px 8px rgba(15, 23, 42, 0.2);
 }
 
+/* --gd, not --wh: the topbar sits on --card-bg, which is white, so the title
+   was white-on-white — the one line on screen that names the section you're in
+   was invisible. `.dash-topbar-dark` below still overrides it for dark bars. */
 .dash-topbar-title {
   font-family: var(--fu);
   font-size: 1rem;
   font-weight: 700;
-  color: var(--wh);
+  color: var(--gd);
+}
+
+/* "Sell / My Offers" — the group is muted, the section carries the weight. */
+.dash-crumbs {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dash-crumb-group {
+  font-weight: 600;
+  font-size: 0.82rem;
+  color: var(--mu);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.dash-crumb-sep {
+  color: var(--mu);
+  opacity: 0.5;
 }
 
 .dash-topbar-dark {
@@ -474,6 +636,13 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* Phone widths don't have room for both crumbs, and the section name is the
+     half that answers "where am I". */
+  .dash-crumb-group,
+  .dash-crumb-sep {
+    display: none;
   }
 
   .dash-topbar-right {
