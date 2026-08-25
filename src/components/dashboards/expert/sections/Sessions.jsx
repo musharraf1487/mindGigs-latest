@@ -7,7 +7,7 @@ import { ReorderArrows } from '../../../common/ReorderArrows';
 import { PriceInput } from '../../../common/PriceInput';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { formatOfferPrice } from '../../../../utils/price';
-import { renderFormattedText } from '../../../../utils/richText';
+import { toPlainText } from '../../../../utils/richTextSyntax';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const EMPTY_SESSION = {
@@ -210,49 +210,53 @@ export function Sessions({ user, expertData, notify }) {
       </div>
 
       {sessions.length > 0 ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {sessions.map((s, i) => (
-            <div
-              key={s.id}
-              className="card"
-              style={{ padding: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap', transition: 'transform 0.2s, box-shadow 0.2s' }}
-              onMouseOver={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.1)'; }}
-              onMouseOut={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = ''; }}
-            >
-              <div style={{ flex: 1, minWidth: 240 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)' }}>{s.title}</h3>
-                  {!s.active && <span className="tag tag-gh" style={{ fontSize: '0.65rem' }}>Inactive</span>}
-                </div>
-                {s.duration && (
-                  <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Clock size={13} /> {s.duration}
+        <div className="offer-grid">
+          {sessions.map((s, i) => {
+            // Clamped plain text — see the note in Offers.jsx and
+            // .offer-card-desc in components.css for why the preview isn't the
+            // rendered rich text.
+            const desc = toPlainText(s.desc);
+            return (
+              <div key={s.id} className="offer-card">
+                <div className="offer-card-head">
+                  <div style={{ minWidth: 0 }}>
+                    <h3 className="offer-card-title">{s.title}</h3>
+                    <div className="offer-card-meta">
+                      {s.duration && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <Clock size={12} /> {s.duration}
+                        </span>
+                      )}
+                      {!s.active && <span className="tag tag-gh" style={{ fontSize: '0.65rem' }}>Inactive</span>}
+                    </div>
                   </div>
-                )}
-                {s.desc ? (
-                  <div style={{ fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.5 }}>{renderFormattedText(s.desc)}</div>
-                ) : (
-                  <p style={{ fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.5 }}>No description provided.</p>
-                )}
+                  <div className="offer-card-price">{formatOfferPrice(s.price, user)}</div>
+                </div>
+
+                <div className={`offer-card-desc${desc ? '' : ' is-empty'}`}>
+                  {desc || 'No description provided.'}
+                </div>
+
+                <div className="offer-card-foot">
+                  <ReorderArrows
+                    onMoveUp={() => handleMove(i, -1)}
+                    onMoveDown={() => handleMove(i, 1)}
+                    disableUp={i === 0}
+                    disableDown={i === sessions.length - 1}
+                  />
+                  <div className="offer-card-actions">
+                    <button className="btn btn-sm btn-gh" onClick={() => setEditSession(s)}>Edit</button>
+                  </div>
+                </div>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10, minWidth: 120 }}>
-                <ReorderArrows
-                  onMoveUp={() => handleMove(i, -1)}
-                  onMoveDown={() => handleMove(i, 1)}
-                  disableUp={i === 0}
-                  disableDown={i === sessions.length - 1}
-                />
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--gb)' }}>{formatOfferPrice(s.price, user)}</div>
-                <button className="btn btn-sm btn-gh" onClick={() => setEditSession(s)}>✏️ Edit</button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
-        <div className="card" style={{ padding: '100px 20px', textAlign: 'center', color: 'var(--mu)' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}><Calendar size={48} color="var(--teal)" /></div>
-          <h3 style={{ fontSize: '1.2rem', color: 'var(--gd)', marginBottom: 8 }}>No sessions yet</h3>
-          <p style={{ maxWidth: 320, margin: '0 auto 24px' }}>Create your first 1:1 session so clients can book time with you.</p>
+        <div className="offer-empty">
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><Calendar size={40} color="var(--teal)" /></div>
+          <h3 style={{ fontSize: '1.1rem', color: 'var(--gd)', marginBottom: 6 }}>No sessions yet</h3>
+          <p style={{ maxWidth: 320, margin: '0 auto 20px' }}>Create your first 1:1 session so clients can book time with you.</p>
           <button className="btn btn-gr" onClick={() => setShowCreate(true)}>Create My First Session</button>
         </div>
       )}

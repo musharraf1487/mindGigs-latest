@@ -10,7 +10,7 @@ import { getExpertSubscriptions } from '../../../../services/subscriptionService
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
-import { renderFormattedText } from '../../../../utils/richText';
+import { toPlainText } from '../../../../utils/richTextSyntax';
 import { formatOfferPrice } from '../../../../utils/price';
 import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
@@ -535,90 +535,85 @@ export function Subscriptions({ user, expertData, notify }) {
       </div>
 
       {plans.length > 0 ? (
-        <div className="grid-2" style={{ gap: '24px', marginBottom: '40px' }}>
-          {plans.map((sub, i) => (
-            <div key={sub.id} className="card" style={{ display: 'flex', flexDirection: 'column' }}>
-              <div style={{ padding: '24px', borderBottom: '1px solid rgba(0,0,0,0.05)', background: 'rgba(0,0,0,0.01)', display: 'flex', gap: 16 }}>
-                <SubImageThumb imageUrl={sub.imageUrl} size={56} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '12px', gap: 8 }}>
-                    {/* Plan titles run long ("Become a Published Author –
-                        Private WhatsApp Group"); wrap them instead of letting
-                        one push the status tag off the edge of the card. */}
-                    <h3 style={{
-                      fontSize: '1.1rem', fontWeight: '700', color: 'var(--gd)',
-                      margin: 0, lineHeight: 1.35, minWidth: 0,
-                      overflowWrap: 'anywhere',
-                    }}>{sub.title}</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                      <ReorderArrows
-                        onMoveUp={() => handleMove(i, -1)}
-                        onMoveDown={() => handleMove(i, 1)}
-                        disableUp={i === 0}
-                        disableDown={i === plans.length - 1}
-                      />
-                      <span className={`tag tag-${sub.active ? 'gr' : 'gh'}`} style={{ fontSize: '0.7rem' }}>
+        <div className="offer-grid" style={{ marginBottom: 40 }}>
+          {plans.map((sub, i) => {
+            // Clamped plain text — see the note in Offers.jsx.
+            const desc = toPlainText(sub.desc);
+            const benefits = (sub.benefits || []).filter((b) => b.trim() !== '');
+            const external = safeExternalUrl(sub.link);
+            const members = activeMembersFor(sub);
+            return (
+              <div key={sub.id} className="offer-card">
+                <div className="offer-card-head">
+                  <SubImageThumb imageUrl={sub.imageUrl} size={44} />
+                  <div style={{ minWidth: 0 }}>
+                    <h3 className="offer-card-title">{sub.title}</h3>
+                    <div className="offer-card-meta">
+                      <span className={`tag tag-${sub.active ? 'gr' : 'gh'}`} style={{ fontSize: '0.65rem' }}>
                         {sub.active ? 'Active' : 'Inactive'}
                       </span>
+                      {/* Was a bordered box of its own with a 24px icon. It is
+                          one number — a chip says it without costing every card
+                          a row. */}
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <Users size={12} /> {members} member{members === 1 ? '' : 's'}
+                      </span>
+                      {/* Still worth stating plainly: this plan's Subscribe
+                          button leaves mindGigs, so no payment or commission
+                          runs through the platform for it. The URL itself moves
+                          to the tooltip — it was wrapping onto three lines. */}
+                      {external && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title={external}>
+                          <ExternalLink size={12} /> Sold externally
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <div style={{ fontSize: '2rem', fontWeight: '800', color: 'var(--gb)' }}>
-                    {formatOfferPrice(sub.price, user)}
+                  {/* Split the way PublicProfile splits it, so the dashboard and
+                      the buyer read the same period off a price stored as
+                      either "199" or "199/mo". */}
+                  <div className="offer-card-price">
+                    {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], user) : '—'}
+                    <span>/month</span>
                   </div>
-                  {/* Worth stating plainly on the card: this plan's Subscribe
-                      button leaves mindGigs, so no payment or commission runs
-                      through the platform for it. */}
-                  {safeExternalUrl(sub.link) && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: '0.72rem', color: 'var(--mu)', overflowWrap: 'anywhere' }}>
-                      <ExternalLink size={12} style={{ flexShrink: 0 }} />
-                      <span>Sold externally — {safeExternalUrl(sub.link)}</span>
-                    </div>
-                  )}
                 </div>
-              </div>
-              {/* Column layout so the Edit button can be pinned to the bottom
-                  of every card — grid rows already stretch cards to a common
-                  height, so without it the button floated mid-card next to any
-                  taller neighbour. */}
-              <div style={{ padding: '24px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                {sub.desc && (
-                  // Same rich-text pipeline as Sessions, Custom Offerings and
-                  // Books: justified paragraphs, real bullets, **bold**. Raw
-                  // {sub.desc} collapsed every line break the expert typed, so
-                  // a structured pitch rendered as one unbroken wall of text.
-                  <div style={{
-                    fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.6,
-                    marginBottom: '20px', overflowWrap: 'anywhere', hyphens: 'auto',
-                  }}>
-                    {renderFormattedText(sub.desc)}
-                  </div>
+
+                {desc && <div className="offer-card-desc">{desc}</div>}
+
+                {benefits.length > 0 && (
+                  <ul className="offer-card-list">
+                    {benefits.slice(0, 3).map((benefit, j) => (
+                      <li key={j}>
+                        <Check size={13} color="var(--gb)" style={{ flexShrink: 0, marginTop: 2 }} />
+                        <span>{benefit}</span>
+                      </li>
+                    ))}
+                    {/* Capped rather than listed in full: a plan with a dozen
+                        benefits made its card several times the height of the
+                        one beside it, which is most of what made this grid
+                        ragged. The full list is one click away in the editor. */}
+                    {benefits.length > 3 && (
+                      <li style={{ color: 'var(--mu)' }}>
+                        <span>+{benefits.length - 3} more</span>
+                      </li>
+                    )}
+                  </ul>
                 )}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px', padding: '12px', background: 'var(--gmt)', borderRadius: '8px' }}>
-                  <Users size={24} color="var(--gd)" />
-                  <div>
-                    <div style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--gd)' }}>{activeMembersFor(sub)}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--sl)' }}>Active Members</div>
+
+                <div className="offer-card-foot">
+                  <ReorderArrows
+                    onMoveUp={() => handleMove(i, -1)}
+                    onMoveDown={() => handleMove(i, 1)}
+                    disableUp={i === 0}
+                    disableDown={i === plans.length - 1}
+                  />
+                  <div className="offer-card-actions">
+                    <button className="btn btn-sm btn-gh" onClick={() => setEditPlan(sub)}>Edit</button>
                   </div>
                 </div>
-                <h4 style={{ fontSize: '0.85rem', fontWeight: '700', color: 'var(--gd)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Included Benefits:</h4>
-                <ul style={{ fontSize: '0.85rem', color: 'var(--sl)', display: 'flex', flexDirection: 'column', gap: '8px', padding: 0, margin: '0 0 24px', listStyle: 'none' }}>
-                  {(sub.benefits || []).filter(b => b.trim() !== '').map((benefit, j) => (
-                    <li key={j} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-                      {/* Nudged down to sit on the first line's baseline — the
-                          tick used to centre itself against the whole item, so
-                          it drifted to the middle of a two-line benefit. */}
-                      <span style={{ color: 'var(--gb)', flexShrink: 0, display: 'flex', marginTop: 3 }}><Check size={14} /></span>
-                      <span style={{ flex: 1, minWidth: 0, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{benefit}</span>
-                    </li>
-                  ))}
-                  {(!sub.benefits || sub.benefits.filter(b => b.trim() !== '').length === 0) && (
-                    <li style={{ color: 'var(--mu)', fontStyle: 'italic' }}>No benefits listed</li>
-                  )}
-                </ul>
-                <button className="btn btn-gh w-full" style={{ marginTop: 'auto' }} onClick={() => setEditPlan(sub)}>Edit Plan Details</button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="card" style={{ padding: '100px 20px', textAlign: 'center', color: 'var(--mu)', marginBottom: '40px' }}>

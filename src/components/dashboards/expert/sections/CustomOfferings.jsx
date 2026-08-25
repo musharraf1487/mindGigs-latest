@@ -7,7 +7,7 @@ import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
-import { renderFormattedText } from '../../../../utils/richText';
+import { toPlainText } from '../../../../utils/richTextSyntax';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const EMPTY_OFFERING = {
@@ -218,46 +218,54 @@ export function CustomOfferings({ user, expertData, notify }) {
       </div>
 
       {offerings.length > 0 ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {offerings.map((o, i) => (
-            <div
-              key={o.id}
-              className="card"
-              style={{ padding: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap', transition: 'transform 0.2s, box-shadow 0.2s' }}
-              onMouseOver={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.1)'; }}
-              onMouseOut={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = ''; }}
-            >
-              <div style={{ flex: 1, minWidth: 240 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)' }}>{o.title}</h3>
-                  {o.type && <span className="tag tag-tl" style={{ fontSize: '0.65rem' }}>{o.type}</span>}
-                  {!o.active && <span className="tag tag-gh" style={{ fontSize: '0.65rem' }}>Inactive</span>}
+        <div className="offer-grid">
+          {offerings.map((o, i) => {
+            // Clamped plain text — see the note in Offers.jsx.
+            const desc = toPlainText(o.desc);
+            return (
+              <div key={o.id} className="offer-card">
+                <div className="offer-card-head">
+                  <div style={{ minWidth: 0 }}>
+                    <h3 className="offer-card-title">{o.title}</h3>
+                    <div className="offer-card-meta">
+                      {o.type && <span className="tag tag-tl" style={{ fontSize: '0.65rem' }}>{o.type}</span>}
+                      {!o.active && <span className="tag tag-gh" style={{ fontSize: '0.65rem' }}>Inactive</span>}
+                      {/* Every custom offering shows both buttons on the public
+                          profile. It was a line of its own under the
+                          description; as a meta chip it says the same thing
+                          without adding a row to every card. */}
+                      <span>Book a Call · Buy Now</span>
+                    </div>
+                  </div>
+                  <div className="offer-card-price">
+                    {o.price ? formatOfferPrice(o.price, user) : 'Custom'}
+                  </div>
                 </div>
-                {o.desc ? (
-                  <div style={{ fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.5 }}>{renderFormattedText(o.desc)}</div>
-                ) : (
-                  <p style={{ fontSize: '0.85rem', color: 'var(--sl)', lineHeight: 1.5 }}>No description provided.</p>
-                )}
-                <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 8 }}>Buttons: <strong style={{ color: 'var(--teal)' }}>Book a Call · Buy Now</strong></div>
+
+                <div className={`offer-card-desc${desc ? '' : ' is-empty'}`}>
+                  {desc || 'No description provided.'}
+                </div>
+
+                <div className="offer-card-foot">
+                  <ReorderArrows
+                    onMoveUp={() => handleMove(i, -1)}
+                    onMoveDown={() => handleMove(i, 1)}
+                    disableUp={i === 0}
+                    disableDown={i === offerings.length - 1}
+                  />
+                  <div className="offer-card-actions">
+                    <button className="btn btn-sm btn-gh" onClick={() => setEditOffering(o)}>Edit</button>
+                  </div>
+                </div>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10, minWidth: 120 }}>
-                <ReorderArrows
-                  onMoveUp={() => handleMove(i, -1)}
-                  onMoveDown={() => handleMove(i, 1)}
-                  disableUp={i === 0}
-                  disableDown={i === offerings.length - 1}
-                />
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--gb)' }}>{o.price ? formatOfferPrice(o.price, user) : 'Custom'}</div>
-                <button className="btn btn-sm btn-gh" onClick={() => setEditOffering(o)}>✏️ Edit</button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
-        <div className="card" style={{ padding: '100px 20px', textAlign: 'center', color: 'var(--mu)' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}><Sparkles size={48} color="var(--teal)" /></div>
-          <h3 style={{ fontSize: '1.2rem', color: 'var(--gd)', marginBottom: 8 }}>No custom offerings yet</h3>
-          <p style={{ maxWidth: 360, margin: '0 auto 24px' }}>Have an idea that doesn't fit a session, subscription, or product? List it here with your own title, price, and call to action.</p>
+        <div className="offer-empty">
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><Sparkles size={40} color="var(--teal)" /></div>
+          <h3 style={{ fontSize: '1.1rem', color: 'var(--gd)', marginBottom: 6 }}>No custom offerings yet</h3>
+          <p style={{ maxWidth: 360, margin: '0 auto 20px' }}>Have an idea that doesn't fit a session, subscription, or product? List it here with your own title, price, and call to action.</p>
           <button className="btn btn-gr" onClick={() => setShowCreate(true)}>+ List an Idea</button>
         </div>
       )}

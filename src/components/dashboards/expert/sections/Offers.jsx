@@ -4,7 +4,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { formatOfferPrice } from '../../../../utils/price';
-import { renderFormattedText } from '../../../../utils/richText';
+import { toPlainText } from '../../../../utils/richTextSyntax';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
@@ -371,72 +371,69 @@ export function Offers({ user, notify }) {
       )}
 
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: '24px' }}>
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: '600', marginBottom: '4px' }}>My Offers</h2>
           <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Manage your sessions, subscriptions, and digital products.</p>
         </div>
+        {/* Was missing entirely: once there was at least one offer, the only
+            create button on the page was the one inside the empty state, so
+            adding a second offer from here was impossible. Every sibling
+            section carries one in the header. */}
+        <button className="btn btn-gr" onClick={() => setShowCreate(true)}>+ Create Offer</button>
       </div>
 
-      {/* Offers Grid */}
-      <div className="grid-3" style={{ gap: '20px' }}>
-        {offers.length > 0 ? (
-          offers.map((offer) => (
-            <div key={offer.id} className="card" style={{ display: 'flex', flexDirection: 'column', transition: 'transform 0.2s, box-shadow 0.2s' }}
-              onMouseOver={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.1)'; }}
-              onMouseOut={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = ''; }}
-            >
-              <div style={{ padding: '24px', flex: 1 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                  <span className="tag" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--sl)', fontSize: '0.65rem' }}>{offer.category}</span>
-                  {!offer.active && <span className="tag tag-gh" style={{ fontSize: '0.65rem' }}>Inactive</span>}
-                </div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: 'var(--gd)', marginBottom: '8px', lineHeight: 1.4 }}>
-                  {offer.title}
-                </h3>
-                <div style={{ fontSize: '1.75rem', fontWeight: '800', color: 'var(--gb)', marginBottom: '12px' }}>
-                  {formatOfferPrice(offer.price, user)}
-                </div>
-                {offer.duration && (
-                  <div style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    🕒 {offer.duration}
+      {/* Offers */}
+      {offers.length > 0 ? (
+        <div className="offer-grid">
+          {offers.map((offer) => {
+            // toPlainText, not renderFormattedText: the stored description
+            // carries the app's formatting syntax, and rendering it in full is
+            // what made these cards every possible height — one offer with a
+            // headed, bulleted pitch stretched the whole row it sat in. This
+            // keeps the expert's words without the markers (which is why the
+            // raw string was never printed either), and .offer-card-desc clamps
+            // it to three lines. The formatting itself is still live in the
+            // editor and on the public profile.
+            const desc = toPlainText(offer.desc);
+            return (
+              <div key={offer.id} className="offer-card">
+                <div className="offer-card-head">
+                  <div style={{ minWidth: 0 }}>
+                    <h3 className="offer-card-title">{offer.title}</h3>
+                    <div className="offer-card-meta">
+                      <span className="tag" style={{ background: 'rgba(0,0,0,0.05)', color: 'var(--sl)', fontSize: '0.65rem' }}>
+                        {offer.category}
+                      </span>
+                      {offer.duration && <span>{offer.duration}</span>}
+                      {!offer.active && <span className="tag tag-gh" style={{ fontSize: '0.65rem' }}>Inactive</span>}
+                    </div>
                   </div>
-                )}
-                {/* The description is written in RichTextEditor, so it carries
-                    the app's formatting syntax (**bold**, __underline__, lists).
-                    Rendered through the same parser the public profile uses;
-                    printing the raw string showed buyers-eye asterisks on the
-                    expert's own card. A div, not a p — the parser returns
-                    block elements a <p> can't legally contain. */}
-                <div style={{ fontSize: '0.82rem', color: 'var(--mu)', lineHeight: 1.5 }}>
-                  {offer.desc ? renderFormattedText(offer.desc) : 'No description provided.'}
+                  <div className="offer-card-price">{formatOfferPrice(offer.price, user)}</div>
+                </div>
+
+                <div className={`offer-card-desc${desc ? '' : ' is-empty'}`}>
+                  {desc || 'No description provided.'}
+                </div>
+
+                <div className="offer-card-foot">
+                  <div className="offer-card-actions">
+                    <button className="btn btn-sm btn-gh" onClick={() => setEditOffer({ offer })}>Edit</button>
+                    <button className="btn btn-sm offer-card-danger" onClick={() => setDeleteOffer({ offer })}>Delete</button>
+                  </div>
                 </div>
               </div>
-              <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(0,0,0,0.05)', display: 'flex', gap: '10px', background: 'rgba(0,0,0,0.01)' }}>
-                <button
-                  className="btn btn-sm btn-gh"
-                  style={{ flex: 1 }}
-                  onClick={() => setEditOffer({ offer })}
-                >✏️ Edit</button>
-                <button
-                  className="btn btn-sm"
-                  style={{ flex: 1, background: 'rgba(232,68,68,0.08)', color: '#e84444', border: '1px solid rgba(232,68,68,0.15)', borderRadius: 8, fontWeight: 600, cursor: 'pointer', transition: 'background 0.2s', fontSize: '0.8rem' }}
-                  onMouseOver={e => e.currentTarget.style.background = 'rgba(232,68,68,0.18)'}
-                  onMouseOut={e => e.currentTarget.style.background = 'rgba(232,68,68,0.08)'}
-                  onClick={() => setDeleteOffer({ offer })}
-                >🗑️ Delete</button>
-              </div>
-            </div>
-          ))
-        ) : (
-          <div style={{ gridColumn: '1 / -1', padding: '100px 20px', textAlign: 'center', color: 'var(--mu)', background: '#fff', borderRadius: '12px', border: '2px dashed rgba(0,0,0,0.07)' }}>
-            <div style={{ fontSize: '4rem', marginBottom: '20px' }}>💼</div>
-            <h3 style={{ fontSize: '1.2rem', color: 'var(--gd)', marginBottom: '8px' }}>No offers yet</h3>
-            <p style={{ maxWidth: '300px', margin: '0 auto 24px' }}>Create your first session or product to start earning.</p>
-            <button className="btn btn-gr" onClick={() => setShowCreate(true)}>Create My First Offer</button>
-          </div>
-        )}
-      </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="offer-empty">
+          <div style={{ fontSize: '2.6rem', marginBottom: 14 }}>💼</div>
+          <h3 style={{ fontSize: '1.1rem', color: 'var(--gd)', marginBottom: 6 }}>No offers yet</h3>
+          <p style={{ maxWidth: 320, margin: '0 auto 20px' }}>Create your first session or product to start earning.</p>
+          <button className="btn btn-gr" onClick={() => setShowCreate(true)}>Create My First Offer</button>
+        </div>
+      )}
     </>
   );
 }
