@@ -4,7 +4,9 @@ import { useAuth } from '../../../../context/AuthContext';
 import { db } from '../../../../config/firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { getSellerCommissions } from '../../../../services/affiliateService';
+import { getExpertInstallmentPlans, nextInstallment, PLAN_STATUS_LABEL } from '../../../../services/installmentService';
 import { formatMoney, formatCents, currencyOf } from '../../../../utils/currency';
+import { formatDueDate } from '../../../../utils/installments';
 
 const MIN_PAYOUT = 50;
 
@@ -14,13 +16,20 @@ const MIN_PAYOUT = 50;
 export function Earnings({ user, notify }) {
   const { currentUser } = useAuth();
   const [commissions, setCommissions] = useState([]);
+  // Custom offerings being paid off over months. Worth its own panel rather
+  // than leaving the expert to infer it from a run of small commission rows:
+  // a plan is money still owed to them, and a failed one is something to chase.
+  const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [payoutRequested, setPayoutRequested] = useState(false);
 
   useEffect(() => {
     if (!currentUser) { setLoading(false); return; }
-    getSellerCommissions(currentUser.uid)
-      .then(setCommissions)
+    Promise.all([
+      getSellerCommissions(currentUser.uid),
+      getExpertInstallmentPlans(currentUser.uid),
+    ])
+      .then(([rows, planRows]) => { setCommissions(rows); setPlans(planRows); })
       .catch(console.error)
       .finally(() => setLoading(false));
   }, [currentUser]);
@@ -115,6 +124,61 @@ export function Earnings({ user, notify }) {
           </div>
         ))}
       </div>
+
+      {plans.length > 0 && (
+        <div className="card" style={{ marginBottom: '30px', overflow: 'hidden' }}>
+          <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+            <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--gd)' }}>Payment Plans</h3>
+            <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 3 }}>
+              Custom offerings being paid in installments. Your 70% is credited as each payment clears.
+            </div>
+          </div>
+          <div className="table-scroll">
+            <table className="table" style={{ width: '100%' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+                  <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Buyer</th>
+                  <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Offering</th>
+                  <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Collected</th>
+                  <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Next Due</th>
+                  <th style={{ padding: '16px 24px', fontSize: '0.75rem', color: 'var(--mu)', textTransform: 'uppercase' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plans.map((plan) => {
+                  const due = nextInstallment(plan);
+                  const behind = plan.status === 'late' || plan.status === 'defaulted';
+                  return (
+                    <tr key={plan.id} style={{ borderBottom: '1px solid rgba(0,0,0,0.02)' }}>
+                      <td style={{ padding: '16px 24px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem' }}>{plan.buyerName || plan.buyerEmail || 'Buyer'}</td>
+                      <td style={{ padding: '16px 24px', fontSize: '0.85rem', color: 'var(--sl)' }}>{plan.offeringTitle}</td>
+                      <td style={{ padding: '16px 24px', fontSize: '0.85rem', color: 'var(--sl)' }}>
+                        {formatCents(plan.paidCents || 0, plan.currency)} of {formatCents(plan.totalCents || 0, plan.currency)}
+                        <span style={{ color: 'var(--mu)' }}> · {plan.paidCount || 0}/{plan.count}</span>
+                      </td>
+                      <td style={{ padding: '16px 24px', fontSize: '0.85rem', color: behind ? '#e84444' : 'var(--sl)' }}>
+                        {due ? `${formatCents(due.amountCents, plan.currency)} · ${formatDueDate(due.dueAt)}` : '—'}
+                      </td>
+                      <td style={{ padding: '16px 24px' }}>
+                        <span className={`tag tag-${plan.status === 'completed' ? 'gr' : behind ? 'rd' : 'yl'}`} style={{ fontSize: '0.7rem' }}>
+                          {PLAN_STATUS_LABEL[plan.status] || plan.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {plans.some((p) => p.status === 'defaulted') && (
+            <div style={{ padding: '14px 24px', borderTop: '1px solid rgba(0,0,0,0.05)', fontSize: '0.78rem', color: 'var(--sl)', background: 'rgba(232,68,68,0.04)' }}>
+              A plan in default means a payment has gone unpaid past the grace period in the
+              agreement. Under clause 6 you may suspend access, and the whole remaining balance
+              becomes payable. Contact the buyer, or ask support@mindgigs.com to.
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: '30px', overflow: 'hidden' }}>
         <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

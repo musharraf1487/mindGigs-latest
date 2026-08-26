@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Trash2, Sparkles } from 'lucide-react';
+import { Trash2, Sparkles, CalendarClock } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
@@ -8,6 +8,13 @@ import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { toPlainText } from '../../../../utils/richTextSyntax';
+import { formatCents, currencyOf } from '../../../../utils/currency';
+import { parsePriceCents } from '../../../../utils/price';
+import {
+  INSTALLMENT_PLAN_OPTIONS, MIN_INSTALLMENT_TOTAL, DEFAULT_INSTALLMENTS,
+  normalizeInstallments, buildSchedule, validateInstallments, minDepositPercent,
+  installmentsOffered, planLabel,
+} from '../../../../utils/installments';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const EMPTY_OFFERING = {
@@ -16,7 +23,159 @@ const EMPTY_OFFERING = {
   price: '',
   desc: '',
   active: true,
+  // The shape of the payment plans this offering allows, pre-approved by the
+  // expert here so the buyer never proposes terms and nobody has to approve a
+  // sale after the money has moved. See utils/installments.js.
+  installments: { ...DEFAULT_INSTALLMENTS },
 };
+
+/**
+ * The installments block of the offering editor.
+ *
+ * Everything the buyer can later choose is decided here, which is the whole
+ * point of the design: because the expert approved these terms up front, the
+ * checkout needs no approval step and no waiting. Nothing the buyer does can
+ * produce a plan outside what is set on this screen.
+ *
+ * The preview is not decoration — it runs the real buildSchedule(), the same
+ * function the server charges against, so an expert can see the exact figures
+ * their buyer will be shown before they save.
+ */
+function InstallmentFields({ config, priceCents, currency, onChange }) {
+  const c = normalizeInstallments(config);
+  const check = validateInstallments(c, priceCents);
+  const tooCheap = priceCents > 0 && priceCents < MIN_INSTALLMENT_TOTAL;
+
+  const setField = (key, value) => onChange({ ...c, [key]: value });
+
+  const togglePlan = (n) => {
+    const next = c.plans.includes(n) ? c.plans.filter((p) => p !== n) : [...c.plans, n];
+    setField('plans', next.sort((a, b) => a - b));
+  };
+
+  // The deposit floor is set by the SHORTEST plan on offer — a deposit that
+  // works for 12 payments can be impossible for 2.
+  const floor = c.plans.length ? Math.max(...c.plans.map(minDepositPercent)) : 0;
+
+  return (
+    <div style={{ marginBottom: 24, padding: '16px 18px', borderRadius: 10, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.06)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <CalendarClock size={15} color="var(--teal)" /> Pay in installments
+          </div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>
+            Let buyers spread this price over monthly payments.
+          </div>
+        </div>
+        <div
+          onClick={() => setField('enabled', !c.enabled)}
+          role="switch"
+          aria-checked={c.enabled}
+          style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: c.enabled ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}
+        >
+          <div style={{ position: 'absolute', top: 3, left: c.enabled ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
+        </div>
+      </div>
+
+      {c.enabled && (
+        <div style={{ marginTop: 16 }}>
+          {tooCheap ? (
+            <div style={{ fontSize: '0.78rem', color: '#b45309', background: 'rgba(255,155,81,0.1)', border: '1px solid rgba(255,155,81,0.28)', borderRadius: 8, padding: '10px 12px' }}>
+              Installments need a price of at least {formatCents(MIN_INSTALLMENT_TOTAL, currency)}. Raise the price, or leave this off.
+            </div>
+          ) : (
+            <>
+              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
+                Plans buyers can choose from
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                {INSTALLMENT_PLAN_OPTIONS.map((n) => {
+                  const on = c.plans.includes(n);
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => togglePlan(n)}
+                      aria-pressed={on}
+                      style={{
+                        padding: '7px 16px', borderRadius: 20, border: '1.5px solid',
+                        borderColor: on ? 'var(--teal)' : 'rgba(0,0,0,0.1)',
+                        background: on ? 'rgba(26,184,160,0.08)' : '#fff',
+                        color: on ? 'var(--teal)' : 'var(--sl)',
+                        fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer', transition: 'all 0.15s',
+                      }}
+                    >
+                      {planLabel(n)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
+                Paid today
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ position: 'relative', width: 110 }}>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    max="90"
+                    step="1"
+                    value={c.depositPercent || ''}
+                    placeholder="Even"
+                    onChange={(e) => setField('depositPercent', Math.round(Number(e.target.value) || 0))}
+                    style={{ width: '100%', paddingRight: 30 }}
+                  />
+                  <span style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                </div>
+                <span style={{ fontSize: '0.75rem', color: 'var(--mu)', flex: 1, minWidth: 180 }}>
+                  {c.depositPercent > 0
+                    ? `A bigger first payment${floor ? ` — at least ${floor}% for the shortest plan you offer` : ''}.`
+                    : 'Leave blank to split the price evenly across every payment.'}
+                </span>
+              </div>
+
+              {/* The real schedule, from the same function the server bills
+                  against — not an illustration. */}
+              {check.valid && c.plans.length > 0 && priceCents > 0 && (
+                <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--mu)' }}>
+                    What your buyer will see
+                  </div>
+                  {c.plans.map((n) => {
+                    const s = buildSchedule(priceCents, n, c.depositPercent, new Date());
+                    if (!s) return null;
+                    return (
+                      <div key={n} style={{ fontSize: '0.8rem', color: 'var(--sl)', background: '#fff', border: '1px solid rgba(0,0,0,0.06)', borderRadius: 8, padding: '8px 12px' }}>
+                        <strong style={{ color: 'var(--gd)' }}>{planLabel(n)}</strong>
+                        {' — '}
+                        {formatCents(s.depositCents, currency)} today, then {n - 1} × {formatCents(s.perPaymentCents, currency)} monthly
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {!check.valid && (
+                <div style={{ marginTop: 14, fontSize: '0.78rem', color: '#e84444', background: 'rgba(232,68,68,0.06)', border: '1px solid rgba(232,68,68,0.18)', borderRadius: 8, padding: '10px 12px' }}>
+                  {check.reason}
+                </div>
+              )}
+
+              <div style={{ marginTop: 14, fontSize: '0.72rem', color: 'var(--mu)', lineHeight: 1.55 }}>
+                The buyer accepts a written agreement before their first payment, and the
+                rest are charged to the same card automatically. You get your 70% of each
+                payment as it clears — not all at the start.
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function OfferingModal({ offering, onSave, onClose, onDelete }) {
   const { currency } = useAuth();
@@ -33,15 +192,30 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
     ...(offering || {}),
     title: String(offering?.title ?? ''),
     price: String(offering?.price ?? ''),
+    // normalizeInstallments rather than a spread: an offering saved before this
+    // existed has no `installments` key at all, and a half-written one would
+    // otherwise reach Firestore with undefined inside it.
+    installments: normalizeInstallments(offering?.installments),
   });
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+
+  const priceCents = parsePriceCents(form.price);
+  const installmentCheck = validateInstallments(form.installments, priceCents);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     const title = String(form.title ?? '').trim();
     if (!title) return;
-    onSave({ ...form, title, price: String(form.price ?? '').trim() });
+    // Blocked rather than silently saved: an incoherent plan would take the
+    // button off the public profile with nothing on this screen saying why.
+    if (!installmentCheck.valid) return;
+    onSave({
+      ...form,
+      title,
+      price: String(form.price ?? '').trim(),
+      installments: normalizeInstallments(form.installments),
+    });
   };
 
   return (
@@ -95,6 +269,13 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
             Every offering shows both a "Book a Call" and a "Buy Now" button on your public profile — clients can either schedule a free call with you or pay for this offering directly.
           </p>
 
+          <InstallmentFields
+            config={form.installments}
+            priceCents={priceCents}
+            currency={currency}
+            onChange={(next) => set('installments', next)}
+          />
+
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28, padding: '14px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
             <div>
               <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Listing</div>
@@ -107,7 +288,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
 
           <div style={{ display: 'flex', gap: 12 }}>
             <button type="button" onClick={onClose} className="btn btn-gh" style={{ flex: 1 }}>Cancel</button>
-            <button type="submit" className="btn btn-gr" style={{ flex: 2 }}>{isNew ? 'List Offering' : 'Save Changes'}</button>
+            <button type="submit" className="btn btn-gr" style={{ flex: 2 }} disabled={!installmentCheck.valid}>{isNew ? 'List Offering' : 'Save Changes'}</button>
           </div>
 
           {!isNew && onDelete && (
@@ -222,6 +403,8 @@ export function CustomOfferings({ user, expertData, notify }) {
           {offerings.map((o, i) => {
             // Clamped plain text — see the note in Offers.jsx.
             const desc = toPlainText(o.desc);
+            const plan = normalizeInstallments(o.installments);
+            const splits = installmentsOffered(plan, parsePriceCents(o.price));
             return (
               <div key={o.id} className="offer-card">
                 <div className="offer-card-head">
@@ -235,6 +418,15 @@ export function CustomOfferings({ user, expertData, notify }) {
                           description; as a meta chip it says the same thing
                           without adding a row to every card. */}
                       <span>Book a Call · Buy Now</span>
+                      {/* Only when the plan would actually work — an expert can
+                          leave the toggle on and drop the price below the floor,
+                          and the chip must not promise what the profile won't
+                          show. */}
+                      {splits && (
+                        <span className="tag tag-tl" style={{ fontSize: '0.65rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <CalendarClock size={11} /> {plan.plans.join('/')} payments
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="offer-card-price">

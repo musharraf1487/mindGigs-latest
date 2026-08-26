@@ -1070,6 +1070,35 @@ const SUPPORTED_STRIPE_CURRENCIES = new Set(['usd', 'gbp', 'eur', 'sar', 'aed', 
 const DEFAULT_STRIPE_CURRENCY = 'usd';
 
 /**
+ * How to render each of those, for text this function generates and sends —
+ * the installment agreement and its emails. Same reason as the list above:
+ * functions/ has its own package.json and cannot import src/utils/currency.js.
+ * KEEP IN SYNC with CURRENCIES there.
+ *
+ * Deliberately NOT used for anything that decides a charge. Stripe is told a
+ * lowercase code and an integer; this only decides whether a buyer reads "£700"
+ * or "SR 700" in their agreement.
+ */
+const STRIPE_CURRENCY_DISPLAY = {
+  usd: { symbol: '$', space: false, minorUnits: 100 },
+  gbp: { symbol: '£', space: false, minorUnits: 100 },
+  eur: { symbol: '€', space: false, minorUnits: 100 },
+  sar: { symbol: 'SR', space: true, minorUnits: 100 },
+  aed: { symbol: 'AED', space: true, minorUnits: 100 },
+  pkr: { symbol: 'Rs', space: true, minorUnits: 100 },
+};
+
+/** 68000, 'gbp' -> "£680.00". Mirrors formatCents() in src/utils/currency.js. */
+function formatMinorUnits(minor, currency) {
+  const def = STRIPE_CURRENCY_DISPLAY[String(currency || '').toLowerCase()]
+    || STRIPE_CURRENCY_DISPLAY[DEFAULT_STRIPE_CURRENCY];
+  const value = (Number(minor) || 0) / def.minorUnits;
+  const [int, dec] = Math.abs(value).toFixed(2).split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${value < 0 ? '-' : ''}${def.symbol}${def.space ? ' ' : ''}${grouped}.${dec}`;
+}
+
+/**
  * Which currency an expert sells in, resolved server-side from their user doc.
  *
  * Never taken from the request body: the currency decides what the buyer's card
@@ -1522,6 +1551,513 @@ async function processCommissionSplit(bookingId, sellerId, listAmount, chargedAm
   };
 }
 
+// ─── Installments ─────────────────────────────────────────────────────────────
+/**
+ * "Pay in installments" on a custom offering.
+ *
+ * ── The shape of the deal ────────────────────────────────────────────────────
+ * The EXPERT pre-approves the plans when they create the offering; the buyer
+ * picks one and accepts a written agreement. Because the terms were approved in
+ * advance there is no approval step here and nothing waits on a human — which
+ * is the whole reason the money can be taken at checkout rather than before
+ * anyone has agreed to anything.
+ *
+ * ── How it is actually charged ───────────────────────────────────────────────
+ * As a Stripe SUBSCRIPTION, not a series of hand-rolled off-session charges.
+ * The recurring amount is the monthly figure; the difference between it and a
+ * larger deposit rides on the first invoice as a one-off line. Stripe then owns
+ * the card, the retries, the dunning emails, the card-expiry notices and the
+ * SCA prompts — all of which would otherwise have to be built and none of which
+ * would be built as well.
+ *
+ * It is stopped two ways, deliberately:
+ *   • the webhook cancels it the moment payment N succeeds — the primary path,
+ *     because it counts what was actually collected rather than trusting a date;
+ *   • `cancel_at` is set generously past the last due date as a backstop, so a
+ *     plan that somehow stops being tracked can never bill forever.
+ *
+ * ── What the server refuses to take on trust ─────────────────────────────────
+ * The price and the allowed plans are read from the expert's own doc. The
+ * schedule is recomputed here with the same shared module the browser used, and
+ * the deposit the client quoted must match it to the cent. So a tampered
+ * request cannot buy a 2,000 programme on a 5 deposit, and cannot invent a plan
+ * length the expert never offered.
+ *
+ * The agreement TEXT is the one thing taken from the client, because it is the
+ * only record of what the buyer actually read — the offering could be edited
+ * between them reading it and this running. It is stored, never executed.
+ */
+
+/** Cap on stored agreement text. Comfortably above the real one (~4KB). */
+const MAX_AGREEMENT_CHARS = 20000;
+
+/** Days past a due date before a plan is called defaulted. Mirrors the agreement. */
+const INSTALLMENT_GRACE_DAYS = 14;
+
+/** One custom offering off the expert's doc, matched the way everything else is. */
+async function findCustomOffering(expertId, title) {
+  const snap = await db.collection('users').doc(expertId).get();
+  if (!snap.exists) return { expert: null, offering: null };
+  const expert = snap.data();
+  const wanted = String(title || '').trim().toLowerCase();
+  const offering = (expert.customOfferingsList || [])
+    .find((o) => String(o && o.title || '').trim().toLowerCase() === wanted) || null;
+  return { expert, offering };
+}
+
+/** The offering's price in minor units. Mirrors parsePriceCents in src/utils/price.js. */
+function offeringPriceMinor(price) {
+  const num = parseFloat(String(price == null ? '' : price).replace(/[^0-9.]/g, ''));
+  return Number.isNaN(num) ? 0 : Math.round(num * 100);
+}
+
+/**
+ * Validates a requested plan against the expert's own doc and rebuilds the
+ * schedule. Returns { ok: false, error } for anything that doesn't line up —
+ * the caller turns that into a 4xx rather than opening a checkout.
+ */
+async function resolveInstallmentPlan({ expertId, title, count, depositCents, startedAt }) {
+  const { expert, offering } = await findCustomOffering(expertId, title);
+  if (!expert || !offering) return { ok: false, error: 'That offering is no longer available.' };
+  if (offering.active === false) return { ok: false, error: 'That offering is no longer listed.' };
+
+  const totalMinor = offeringPriceMinor(offering.price);
+  const config = normalizeInstallments(offering.installments);
+  if (!installmentsOffered(config, totalMinor)) {
+    return { ok: false, error: 'This offering is not available in installments.' };
+  }
+
+  const n = Math.round(Number(count) || 0);
+  if (!config.plans.includes(n)) {
+    return { ok: false, error: 'That payment plan is not offered on this item.' };
+  }
+
+  // The buyer's clock decides the due dates they were shown, but only within
+  // reason — a start far from now would move every charge date.
+  const asked = Date.parse(startedAt || '');
+  const now = Date.now();
+  const start = Number.isFinite(asked) && Math.abs(asked - now) < 6 * 60 * 60 * 1000
+    ? new Date(asked)
+    : new Date(now);
+
+  const schedule = buildInstallmentSchedule(totalMinor, n, config.depositPercent, start);
+  if (!schedule) return { ok: false, error: 'That payment plan cannot be set up for this price.' };
+
+  // The figure the buyer was shown and agreed to must be the figure this
+  // computes. A mismatch means the offering changed under them, or the request
+  // was edited — either way, do not charge.
+  if (Number(depositCents) !== schedule.depositCents) {
+    return { ok: false, error: 'The price of this offering changed. Please reopen the plan and check the new figures.' };
+  }
+
+  return { ok: true, expert, offering, schedule, totalMinor, start };
+}
+
+/**
+ * Emails the accepted agreement to both parties.
+ *
+ * Sent once, when the plan starts. Best-effort like every other mail here: the
+ * plan is already recorded and the card already charged by the time this runs,
+ * so a mail failure must not fail the webhook and trigger a Stripe retry.
+ */
+async function sendInstallmentAgreementEmail(plan, agreementHtml) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.warn('[installments] RESEND_API_KEY not set — skipping agreement email');
+    return;
+  }
+  const resend = new Resend(apiKey);
+  const money = (v) => formatMinorUnits(v, plan.currency);
+
+  const scheduleRows = plan.payments.map((p) => ({
+    label: `Payment ${p.number} of ${plan.count}`,
+    value: `${money(p.amountCents)} — ${p.number === 1 ? 'paid today' : new Date(p.dueAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+  }));
+
+  const shell = (heading, intro) => `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:600px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">Payment plan</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">${heading}</h1>
+      <p style="font-size:14px;color:#6b7280;margin:0 0 28px;">${intro}</p>
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin-bottom:28px;">
+        ${emailDetailRows([
+          { label: 'Item', value: plan.offeringTitle },
+          { label: 'Total', value: money(plan.totalCents) },
+          { label: 'Plan', value: `${plan.count} payments` },
+          ...scheduleRows,
+        ])}
+      </div>
+      <div style="border-top:1px solid #e5e7eb;padding-top:22px;">
+        ${agreementHtml}
+      </div>
+      <div style="border-top:1px solid #e5e7eb;padding-top:20px;margin-top:24px;">
+        <p style="font-size:12px;color:#9ca3af;margin:0;line-height:1.6;">
+          Keep this email — it is your copy of the agreement. Questions:
+          <a href="mailto:support@mindgigs.com" style="color:#1ab8a0;">support@mindgigs.com</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const jobs = [];
+  if (plan.buyerEmail) {
+    jobs.push(resend.emails.send({
+      from: 'bookings@mindgigs.com',
+      to: plan.buyerEmail,
+      subject: `Your payment plan for ${plan.offeringTitle}`,
+      html: shell(
+        'Your payment plan is set up',
+        `${money(plan.depositCents)} has been paid. The remaining ${plan.count - 1} payment${plan.count - 1 === 1 ? '' : 's'} will be charged to the same card on the dates below.`,
+      ),
+    }));
+  }
+  if (plan.expertEmail) {
+    jobs.push(resend.emails.send({
+      from: 'bookings@mindgigs.com',
+      to: plan.expertEmail,
+      subject: `${plan.buyerName || 'A buyer'} started a payment plan for ${plan.offeringTitle}`,
+      html: shell(
+        'A buyer started a payment plan',
+        `${plan.buyerName || 'A buyer'} accepted the installment agreement and paid ${money(plan.depositCents)} today. Your share of each payment is credited as it clears.`,
+      ),
+    }));
+  }
+
+  const results = await Promise.allSettled(jobs);
+  results.forEach((r) => {
+    if (r.status === 'rejected') console.error('[installments] agreement email failed:', r.reason);
+  });
+}
+
+/** Tells the buyer a scheduled payment went through, or didn't. */
+async function sendInstallmentPaymentEmail(plan, payment, ok) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !plan.buyerEmail) return;
+  const money = (v) => formatMinorUnits(v, plan.currency);
+  const remaining = plan.count - plan.paidCount;
+
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:${ok ? '#1ab8a0' : '#e84444'};padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">Payment plan</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">
+        ${ok ? `Payment ${payment.number} of ${plan.count} received` : `Payment ${payment.number} of ${plan.count} didn't go through`}
+      </h1>
+      <p style="font-size:14px;color:#6b7280;margin:0 0 28px;">
+        ${ok
+          ? (remaining > 0
+            ? `Thanks — ${money(payment.amountCents)} for ${plan.offeringTitle}. ${remaining} payment${remaining === 1 ? '' : 's'} left.`
+            : `That was the last one — ${plan.offeringTitle} is paid in full. Thank you.`)
+          : `We couldn't take ${money(payment.amountCents)} for ${plan.offeringTitle}. We'll try again over the next few days — updating your card with your bank is usually all it takes. If it stays unpaid ${INSTALLMENT_GRACE_DAYS} days after the due date the plan goes into default and the full balance becomes payable.`}
+      </p>
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;">
+        ${emailDetailRows([
+          { label: 'Item', value: plan.offeringTitle },
+          { label: 'Amount', value: money(payment.amountCents) },
+          { label: 'Paid so far', value: `${money(plan.paidCents)} of ${money(plan.totalCents)}` },
+        ])}
+      </div>
+      <div style="border-top:1px solid #e5e7eb;padding-top:22px;margin-top:26px;">
+        <p style="font-size:12px;color:#9ca3af;margin:0;line-height:1.6;">
+          Questions: <a href="mailto:support@mindgigs.com" style="color:#1ab8a0;">support@mindgigs.com</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  try {
+    await resendSend(apiKey, {
+      from: 'bookings@mindgigs.com',
+      to: plan.buyerEmail,
+      subject: ok
+        ? `Payment ${payment.number} of ${plan.count} received — ${plan.offeringTitle}`
+        : `Payment ${payment.number} of ${plan.count} failed — ${plan.offeringTitle}`,
+      html,
+    });
+  } catch (err) {
+    console.error('[installments] payment email failed:', err);
+  }
+}
+
+/** Thin wrapper so the two mailers above don't each construct a Resend client. */
+async function resendSend(apiKey, message) {
+  const resend = new Resend(apiKey);
+  return resend.emails.send(message);
+}
+
+/**
+ * Rebuilds the payment rows from the figures the checkout was created with.
+ *
+ * Deliberately NOT re-derived from the offering: the offering can be edited the
+ * moment after a buyer accepts, and the plan must keep the dates and amounts
+ * that were actually agreed. Those figures came from buildSchedule() at
+ * checkout time and are carried on the session's metadata.
+ */
+function expandInstallmentPayments(start, count, depositCents, perPaymentCents) {
+  const rows = [];
+  for (let i = 0; i < count; i += 1) {
+    rows.push({
+      number: i + 1,
+      amountCents: i === 0 ? depositCents : perPaymentCents,
+      dueAt: (i === 0 ? start : addMonths(start, i)).toISOString(),
+      status: i === 0 ? 'paid' : 'due',
+      paidAt: i === 0 ? new Date().toISOString() : null,
+      invoiceId: null,
+    });
+  }
+  return rows;
+}
+
+/**
+ * First payment has landed — open the plan.
+ *
+ * Everything about the deal is written here, once: the agreed schedule, the
+ * exact agreement text the buyer read, and the Stripe ids needed to keep
+ * charging and to stop. Payments 2..N are then handled by
+ * handleInstallmentInvoice as their invoices arrive.
+ */
+async function openInstallmentPlan(stripe, session) {
+  const m = session.metadata || {};
+  const count = Number(m.installmentCount) || 0;
+  const depositCents = Number(m.depositCents) || 0;
+  const perPaymentCents = Number(m.perPaymentCents) || 0;
+  const totalCents = Number(m.totalCents) || 0;
+  const currency = (m.currency || DEFAULT_STRIPE_CURRENCY).toLowerCase();
+  const subscriptionId = typeof session.subscription === 'string' ? session.subscription : null;
+
+  if (!count || !depositCents || !totalCents) {
+    console.error('[installments] session %s has no usable plan metadata', session.id);
+    return;
+  }
+
+  // The exact words the buyer accepted, staged at checkout because Stripe caps
+  // a metadata value at 500 characters.
+  let agreementText = '';
+  if (m.agreementRef) {
+    try {
+      const staged = await db.collection('installmentAgreements').doc(m.agreementRef).get();
+      if (staged.exists) {
+        agreementText = staged.data().text || '';
+        await staged.ref.update({ consumedAt: new Date().toISOString(), sessionId: session.id });
+      }
+    } catch (err) {
+      console.error('[installments] could not read staged agreement:', err);
+    }
+  }
+
+  const start = new Date(m.scheduleStartedAt || Date.now());
+  const payments = expandInstallmentPayments(start, count, depositCents, perPaymentCents);
+
+  let expertEmail = null;
+  try {
+    const expertSnap = await db.collection('users').doc(m.expertId).get();
+    if (expertSnap.exists) expertEmail = expertSnap.data().email || null;
+  } catch (err) {
+    console.error('[installments] could not read expert email:', err);
+  }
+
+  const plan = {
+    buyerId: m.buyerId || null,
+    buyerName: m.buyerName || null,
+    buyerEmail: session.customer_details?.email || session.customer_email || null,
+    expertId: m.expertId || null,
+    expertName: m.expertName || null,
+    expertEmail,
+    offeringTitle: m.itemTitle || 'Custom offering',
+    offeringType: m.offeringType || null,
+    currency,
+    totalCents,
+    depositCents,
+    perPaymentCents,
+    count,
+    payments,
+    paidCount: 1,
+    paidCents: depositCents,
+    status: count === 1 ? 'completed' : 'active',
+    stripeSessionId: session.id,
+    stripeSubscriptionId: subscriptionId,
+    stripeCustomerId: typeof session.customer === 'string' ? session.customer : null,
+    agreement: {
+      version: m.agreementVersion || null,
+      acceptedAt: m.acceptedAt || null,
+      text: agreementText,
+    },
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const ref = await db.collection('installmentPlans').add(plan);
+  console.log(`[installments] plan ${ref.id} opened for ${plan.offeringTitle} (${count} payments)`);
+
+  // A backstop only — the webhook cancels the subscription the moment the last
+  // payment lands (see handleInstallmentInvoice). This exists so a plan that
+  // somehow stops being tracked cannot keep billing forever, and is set well
+  // past the final due date so it can never cut a retry short.
+  if (subscriptionId) {
+    try {
+      await stripe.subscriptions.update(subscriptionId, {
+        cancel_at: Math.floor(addMonths(start, count + 2).getTime() / 1000),
+        metadata: { ...(session.metadata || {}), planId: ref.id },
+      });
+    } catch (err) {
+      console.error('[installments] could not set the cancel backstop:', err);
+    }
+  }
+
+  // Commission on what was actually collected today, not on the whole price.
+  // Every later payment splits the same way as it clears — an expert is paid
+  // their 70% of each installment, not 70% of the total up front.
+  try {
+    await processCommissionSplit(
+      null, plan.expertId, depositCents, depositCents, plan.buyerId, 'installment', null, currency,
+    );
+  } catch (err) {
+    console.error('[installments] commission split failed for the first payment:', err);
+  }
+
+  try {
+    const agreementHtml = agreementText
+      ? `<pre style="white-space:pre-wrap;font-family:inherit;font-size:12px;line-height:1.6;color:#334155;margin:0;">${agreementText.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`
+      : '';
+    await sendInstallmentAgreementEmail({ ...plan, id: ref.id }, agreementHtml);
+  } catch (err) {
+    console.error('[installments] agreement email failed:', err);
+  }
+}
+
+/**
+ * Payments 2..N, arriving as subscription invoices.
+ *
+ * Only ever acts on subscriptions this feature created — everything else on the
+ * platform that uses Stripe subscriptions (the expert Subscriptions section)
+ * now produces invoice events too, and must be left alone. The check is the
+ * subscription's own metadata, read from Stripe rather than trusted from the
+ * invoice, plus `billing_reason`: the FIRST invoice of a plan is
+ * `subscription_create` and is already handled by openInstallmentPlan, so
+ * counting it here would record payment 1 twice and pay commission on it twice.
+ */
+async function handleInstallmentInvoice(stripe, event) {
+  const invoice = event.data.object;
+  const subscriptionId = typeof invoice.subscription === 'string' ? invoice.subscription : null;
+  if (!subscriptionId) return;
+  if (invoice.billing_reason === 'subscription_create') return;
+
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  if ((subscription.metadata || {}).saleType !== 'installment') return;
+
+  const snap = await db.collection('installmentPlans')
+    .where('stripeSubscriptionId', '==', subscriptionId)
+    .limit(1)
+    .get();
+  if (snap.empty) {
+    console.error('[installments] no plan found for subscription %s', subscriptionId);
+    return;
+  }
+
+  const ref = snap.docs[0].ref;
+  const plan = snap.docs[0].data();
+  const succeeded = event.type === 'invoice.payment_succeeded';
+
+  // The next row that hasn't been collected. Keyed on position rather than on
+  // the invoice, because Stripe retries reuse the same invoice and a retry must
+  // settle the payment it was for rather than opening a new one.
+  const payments = Array.isArray(plan.payments) ? [...plan.payments] : [];
+  const index = payments.findIndex((p) => p.status !== 'paid');
+  if (index < 0) {
+    console.warn('[installments] plan %s already fully paid; ignoring %s', ref.id, event.type);
+    return;
+  }
+
+  const payment = { ...payments[index] };
+  const now = new Date();
+
+  if (succeeded) {
+    // What Stripe actually collected. Adaptive pricing is off for these, so it
+    // is already in the seller's currency.
+    const amount = Number(invoice.amount_paid) || payment.amountCents;
+    payment.status = 'paid';
+    payment.paidAt = now.toISOString();
+    payment.invoiceId = invoice.id;
+    payment.amountCents = amount;
+    payments[index] = payment;
+
+    const paidCount = payments.filter((p) => p.status === 'paid').length;
+    const paidCents = payments.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (p.amountCents || 0), 0);
+    const done = paidCount >= (plan.count || payments.length);
+
+    await ref.update({
+      payments,
+      paidCount,
+      paidCents,
+      status: done ? 'completed' : 'active',
+      updatedAt: now.toISOString(),
+    });
+
+    try {
+      await processCommissionSplit(
+        null, plan.expertId, amount, amount, plan.buyerId, 'installment', null, plan.currency,
+      );
+    } catch (err) {
+      console.error('[installments] commission split failed for payment %d:', payment.number, err);
+    }
+
+    // The primary stop. Counting collected payments is more trustworthy than a
+    // date — a retried payment shifts the calendar but not the count.
+    if (done) {
+      try {
+        await stripe.subscriptions.cancel(subscriptionId);
+        console.log(`[installments] plan ${ref.id} paid in full; subscription cancelled`);
+      } catch (err) {
+        console.error('[installments] could not cancel a completed plan:', err);
+      }
+    }
+
+    await sendInstallmentPaymentEmail({ ...plan, id: ref.id, paidCount, paidCents }, payment, true);
+    return;
+  }
+
+  // Failed. Stripe keeps retrying on its own schedule; the plan is only called
+  // defaulted once the grace period in the agreement has actually run out.
+  const dueAt = Date.parse(payment.dueAt || '');
+  const overdueDays = Number.isFinite(dueAt) ? (now.getTime() - dueAt) / 86400000 : 0;
+  const defaulted = overdueDays > INSTALLMENT_GRACE_DAYS;
+
+  payment.status = 'failed';
+  payment.invoiceId = invoice.id;
+  payment.lastFailedAt = now.toISOString();
+  payments[index] = payment;
+
+  await ref.update({
+    payments,
+    status: defaulted ? 'defaulted' : 'late',
+    updatedAt: now.toISOString(),
+  });
+
+  console.warn(
+    '[installments] payment %d of plan %s failed (%s)',
+    payment.number, ref.id, defaulted ? 'now in default' : 'within grace period',
+  );
+
+  await sendInstallmentPaymentEmail({ ...plan, id: ref.id }, payment, false);
+}
+
 // ─── 1. createCheckoutSession ─────────────────────────────────────────────────
 /**
  * Called by the frontend when a client clicks "Pay", "Subscribe", or "Buy Now".
@@ -1780,6 +2316,109 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
         cancel_url:  `${clientUrl}?payment=cancelled`,
       };
 
+    } else if (saleType === 'installment') {
+      if (!expertId || !title) return res.status(400).json({ error: 'expertId and title are required for a payment plan' });
+      if (!buyerId) return res.status(400).json({ error: 'You must be signed in to set up a payment plan.' });
+
+      const { installmentCount, acceptedAt, scheduleStartedAt, agreementVersion, agreementText, depositCents } = req.body;
+
+      // Nothing about the plan is taken on trust except the agreement text —
+      // see the block comment above findCustomOffering.
+      const resolved = await resolveInstallmentPlan({
+        expertId,
+        title,
+        count: installmentCount,
+        depositCents,
+        startedAt: scheduleStartedAt,
+      });
+      if (!resolved.ok) return res.status(409).json({ error: resolved.error });
+
+      const { schedule, offering, expert, start } = resolved;
+      const text = String(agreementText || '');
+      if (!text.trim()) {
+        return res.status(400).json({ error: 'The agreement was not accepted.' });
+      }
+
+      // A subscription whose recurring amount is the monthly figure, with the
+      // deposit's excess added to the FIRST invoice as a one-off line. That is
+      // why the deposit can never be smaller than a monthly payment — there is
+      // no negative line item to make up the difference. buildSchedule()
+      // guarantees it; this is the reason it does.
+      const topUp = schedule.depositCents - schedule.perPaymentCents;
+      const lineItems = [{
+        price_data: {
+          currency: stripeCurrency,
+          product_data: { name: `${title} — ${schedule.count}-payment plan` },
+          unit_amount: schedule.perPaymentCents,
+          recurring: { interval: 'month' },
+        },
+        quantity: 1,
+      }];
+      if (topUp > 0) {
+        lineItems.push({
+          price_data: {
+            currency: stripeCurrency,
+            product_data: { name: `${title} — deposit` },
+            unit_amount: topUp,
+          },
+          quantity: 1,
+        });
+      }
+
+      // Adaptive pricing is deliberately OFF here, unlike the other paths. The
+      // buyer has just accepted an agreement quoting exact figures in the
+      // seller's currency; letting Stripe re-quote them in another currency
+      // would put a different number on the card statement than on the signed
+      // schedule.
+      const planMetadata = {
+        saleType: 'installment',
+        expertId,
+        itemTitle: title,
+        buyerId,
+        buyerName: String(req.body.buyerName || '').slice(0, 120),
+        currency: stripeCurrency,
+        installmentCount: String(schedule.count),
+        depositCents: String(schedule.depositCents),
+        perPaymentCents: String(schedule.perPaymentCents),
+        totalCents: String(schedule.totalCents),
+        scheduleStartedAt: start.toISOString(),
+        acceptedAt: String(acceptedAt || new Date().toISOString()),
+        agreementVersion: String(agreementVersion || ''),
+        offeringType: String(offering.type || '').slice(0, 80),
+        expertName: String(expert.name || '').slice(0, 120),
+      };
+
+      sessionConfig = {
+        payment_method_types: ['card'],
+        adaptive_pricing: { enabled: false },
+        mode: 'subscription',
+        customer_email: email,
+        line_items: lineItems,
+        // Stripe caps a metadata VALUE at 500 characters, and the agreement is
+        // several thousand — it rides in the session's own metadata nowhere and
+        // is instead written to the plan doc by the webhook from a staged copy.
+        subscription_data: { metadata: planMetadata },
+        metadata: planMetadata,
+        success_url: `${clientUrl}?payment=success&plan=1`,
+        cancel_url: `${clientUrl}?payment=cancelled`,
+      };
+
+      // Staged here rather than sent through Stripe: metadata values are capped
+      // at 500 characters and the agreement is far longer. The webhook picks it
+      // up by session id once Stripe confirms the money, and it is the only
+      // record of the exact words the buyer read.
+      const stagedRef = await db.collection('installmentAgreements').add({
+        expertId,
+        buyerId,
+        offeringTitle: title,
+        version: String(agreementVersion || ''),
+        acceptedAt: String(acceptedAt || new Date().toISOString()),
+        text: text.slice(0, MAX_AGREEMENT_CHARS),
+        createdAt: new Date().toISOString(),
+      });
+      sessionConfig.metadata.agreementRef = stagedRef.id;
+      sessionConfig.subscription_data.metadata.agreementRef = stagedRef.id;
+
     } else {
       return res.status(400).json({ error: `Unknown saleType: ${saleType}` });
     }
@@ -1833,8 +2472,24 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
     'checkout.session.completed',
     'checkout.session.async_payment_succeeded',
     'checkout.session.async_payment_failed',
+    // Installment plans only — payments 2..N of a plan arrive as subscription
+    // invoices rather than checkout sessions. Routed out below before any of
+    // the session handling, because an invoice is a different shape entirely.
+    'invoice.payment_succeeded',
+    'invoice.payment_failed',
   ];
   if (!relevantEvents.includes(event.type)) {
+    return res.status(200).json({ received: true });
+  }
+
+  if (event.type === 'invoice.payment_succeeded' || event.type === 'invoice.payment_failed') {
+    try {
+      await handleInstallmentInvoice(stripe, event);
+    } catch (err) {
+      // 200 regardless: a retry would re-run a payment that has already been
+      // recorded, and double-credit the commission for it.
+      console.error('[stripeWebhook] installment invoice failed:', err);
+    }
     return res.status(200).json({ received: true });
   }
 
@@ -2053,6 +2708,18 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
       } catch (err) {
         console.error('[Resend] Failed to send purchase confirmation email:', err);
       }
+    }
+
+    // ── 1e-bis. Open an installment plan (installment type only) ──────────
+    // The whole plan record is written here, on the first payment, so there is
+    // one place that knows what was agreed and what has been collected.
+    if (saleType === 'installment') {
+      await openInstallmentPlan(stripe, session);
+      // openInstallmentPlan runs its own commission split for payment 1 — the
+      // shared one below works off `listAmount`, which for a plan is the whole
+      // price rather than what was actually collected today.
+      console.log(`[stripeWebhook] installment plan opened (session ${session.id}).`);
+      return res.status(200).json({ received: true });
     }
 
     // ── 1f. Record subscription sign-up (subscription type only) ──
@@ -3230,6 +3897,21 @@ function ogRealImage(url) {
 // — see the sync note in scripts/syncNewsletterRenderer.mjs. Requiring it here
 // rather than inside the handler keeps the cold-start cost on the module load.
 const { renderPostBlocks, firstPostImage } = require('./blogRenderer');
+
+/**
+ * The installment schedule and agreement, GENERATED from src/utils by
+ * `npm run sync:newsletter`. The browser quotes the buyer a schedule and shows
+ * them an agreement; this is what actually charges and mails them. Two
+ * implementations would mean quoting one figure and billing another, so there
+ * is one — see the sync note in those files.
+ */
+const {
+  buildSchedule: buildInstallmentSchedule,
+  normalizeInstallments,
+  installmentsOffered,
+  addMonths,
+} = require('./installments');
+const { buildInstallmentAgreement } = require('./installmentAgreement');
 
 /**
  * A published post by its URL, for the crawler renderer below.

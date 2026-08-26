@@ -333,6 +333,33 @@ service cloud.firestore {
         resource.data.expertId == request.auth.uid;
     }
 
+    // Installment plans — a custom offering being paid off over months.
+    //
+    // Readable by the two people it binds: the buyer who signed the agreement
+    // and the expert being paid. Both need it — the buyer to see what is due
+    // and when, the expert to see money still coming and to spot a default.
+    //
+    // There is deliberately NO client write of any kind. Every figure on the
+    // doc is a fact about money that has moved: the schedule was fixed when the
+    // agreement was accepted, and `payments`, `paidCount`, `paidCents` and
+    // `status` are written only by stripeWebhook through the Admin SDK, after
+    // Stripe confirms each charge. This is the same rule the bookings
+    // collection learned the hard way — anything that lets a participant write
+    // its own payment state will eventually be used to.
+    match /installmentPlans/{id} {
+      allow read: if request.auth != null &&
+        (resource.data.buyerId == request.auth.uid ||
+         resource.data.expertId == request.auth.uid);
+    }
+
+    // The accepted agreement text, staged at checkout because Stripe caps a
+    // metadata value at 500 characters and the agreement is far longer.
+    //
+    // No client access at all, read or write: it is written by
+    // createCheckoutSession and consumed by stripeWebhook, both with the Admin
+    // SDK, and the buyer's own copy of the agreement is emailed to them and
+    // frozen onto the plan doc above. Only the admin catch-all can see these.
+
     // Platform config — public read, admin write only
     match /config/{id} {
       allow read: if true;

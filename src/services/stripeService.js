@@ -146,3 +146,61 @@ export async function initiateProductPayment(expertId, title, amount, email, del
 
   throw new Error('No checkout URL returned from payment service.');
 }
+
+/**
+ * Starts a custom offering's installment plan.
+ *
+ * Unlike every other call in this file the buyer has already accepted a written
+ * agreement by this point, so the accepted TEXT travels with the request: the
+ * offering can be edited between the buyer reading it and the webhook landing,
+ * and what gets stored against the plan has to be what they actually agreed to.
+ *
+ * What does NOT travel is the schedule. The server recomputes it from the
+ * offering with the same shared module the browser used, and refuses the
+ * checkout if the deposit it derives doesn't match the one quoted here — so a
+ * tampered request cannot buy a £2,000 programme on a £5 deposit.
+ *
+ * Redirects to Stripe on success, exactly like the others.
+ */
+export async function initiateInstallmentPlan({
+  expertId, title, amount, email, buyerId, buyerName,
+  installmentCount, acceptedAt, scheduleStartedAt,
+  agreementVersion, agreementText, depositCents,
+}) {
+  if (!FUNCTIONS_URL) {
+    throw new Error('Payment system is not configured. Please contact support.');
+  }
+
+  const response = await fetch(`${FUNCTIONS_URL}/createCheckoutSession`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      saleType: 'installment',
+      expertId,
+      title,
+      amount,
+      email,
+      buyerId: buyerId || null,
+      buyerName: buyerName || null,
+      installmentCount,
+      acceptedAt,
+      scheduleStartedAt,
+      agreementVersion,
+      agreementText,
+      depositCents,
+    }),
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Payment request failed (${response.status})`);
+  }
+
+  const data = await response.json();
+  if (data.url) {
+    window.location.href = data.url;
+    return { redirecting: true };
+  }
+
+  throw new Error('No checkout URL returned from payment service.');
+}

@@ -14,12 +14,14 @@ import { User, Star, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { getClientPurchases } from '../../../services/purchaseService';
 import { getClientSubscriptions } from '../../../services/subscriptionService';
+import { getBuyerInstallmentPlans, nextInstallment, PLAN_STATUS_LABEL } from '../../../services/installmentService';
 import { isSessionJoinable } from '../../../services/availabilityService';
 import { initiatePayment } from '../../../services/stripeService';
 import { describeBookingTime, getUserTimezone } from '../../../utils/timezone';
 import { submitReview } from '../../../services/reviewService';
 import { formatOfferPrice } from '../../../utils/price';
 import { formatCents, formatGrouped } from '../../../utils/currency';
+import { formatDueDate } from '../../../utils/installments';
 import { ChangeEmailModal } from '../../common/ChangeEmailModal';
 import { BookDownloadModal } from '../../common/BookDownloadModal';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -464,6 +466,9 @@ export function ClientPurchases({ notify, nav }) {
     const { currentUser } = useAuth();
     const [purchases, setPurchases] = useState([]);
     const [subs, setSubs] = React.useState([]);
+    // Payment plans on custom offerings. Listed first below, because unlike a
+    // finished purchase these carry a date the buyer needs to know about.
+    const [plans, setPlans] = useState([]);
     const [loading, setLoading] = useState(true);
     const [cancelTarget, setCancelTarget] = React.useState(null);
     const [bookDownload, setBookDownload] = useState(null);
@@ -475,12 +480,14 @@ export function ClientPurchases({ notify, nav }) {
                 return;
             }
             try {
-                const [purchaseData, subData] = await Promise.all([
+                const [purchaseData, subData, planData] = await Promise.all([
                     getClientPurchases(currentUser.uid),
                     getClientSubscriptions(currentUser.uid),
+                    getBuyerInstallmentPlans(currentUser.uid),
                 ]);
                 setPurchases(purchaseData);
                 setSubs(subData.map(mapSubscription));
+                setPlans(planData);
             } catch (err) {
                 console.error('Failed to fetch purchases/subscriptions:', err);
             } finally {
@@ -496,7 +503,7 @@ export function ClientPurchases({ notify, nav }) {
         setCancelTarget(null);
     };
 
-    const isEmpty = purchases.length === 0 && subs.length === 0;
+    const isEmpty = purchases.length === 0 && subs.length === 0 && plans.length === 0;
 
     return (
         <div>
@@ -538,6 +545,57 @@ export function ClientPurchases({ notify, nav }) {
 
             {!isEmpty ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {/* Payment plans — first, because they're the only rows here
+                        with something still to happen. A buyer needs to know what
+                        is due and when far more than they need to re-read what
+                        they already own. */}
+                    {plans.map((plan) => {
+                        const due = nextInstallment(plan);
+                        const behind = plan.status === 'late' || plan.status === 'defaulted';
+                        return (
+                            <div key={plan.id} className="card" style={{ padding: 24, borderLeft: `3px solid ${behind ? 'var(--rd)' : 'var(--teal)'}` }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
+                                    <div style={{ minWidth: 0 }}>
+                                        <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)', marginBottom: 4 }}>{plan.offeringTitle}</div>
+                                        <div style={{ fontSize: '.8rem', color: 'var(--mu)', marginBottom: 12 }}>by {plan.expertName || 'Expert'} · payment plan</div>
+                                        <div style={{ fontSize: '.78rem', color: 'var(--sl)' }}>
+                                            {formatCents(plan.paidCents || 0, plan.currency)} of {formatCents(plan.totalCents || 0, plan.currency)} paid
+                                            {' · '}
+                                            {plan.paidCount || 0} of {plan.count} payments
+                                        </div>
+                                        {due && (
+                                            <div style={{ fontSize: '.78rem', color: behind ? 'var(--rd)' : 'var(--mu)', marginTop: 6 }}>
+                                                Next: {formatCents(due.amountCents, plan.currency)} on {formatDueDate(due.dueAt)}
+                                                {behind && ' — this payment did not go through'}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div style={{ textAlign: 'right' }}>
+                                        <div style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.2rem', color: 'var(--gd)', marginBottom: 8 }}>
+                                            {formatCents(plan.perPaymentCents || 0, plan.currency)}<span style={{ fontSize: '.72rem', fontWeight: 600, color: 'var(--mu)' }}>/month</span>
+                                        </div>
+                                        <span className={`tag ${plan.status === 'completed' ? 'tag-gr' : behind ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.65rem' }}>
+                                            {PLAN_STATUS_LABEL[plan.status] || plan.status}
+                                        </span>
+                                    </div>
+                                </div>
+                                {/* A progress bar reads faster than the numbers above it. */}
+                                <div style={{ height: 6, background: 'rgba(0,0,0,0.06)', borderRadius: 100, overflow: 'hidden', marginTop: 16 }}>
+                                    <div style={{
+                                        height: '100%', borderRadius: 100,
+                                        width: `${Math.min(100, Math.round(((plan.paidCents || 0) / (plan.totalCents || 1)) * 100))}%`,
+                                        background: behind ? 'var(--rd)' : 'var(--teal)',
+                                    }} />
+                                </div>
+                                {behind && (
+                                    <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 10, lineHeight: 1.5 }}>
+                                        We'll retry automatically over the next few days. Updating your card with your bank usually fixes it — or contact support@mindgigs.com.
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+
                     {/* Subscriptions */}
                     {subs.map((s, i) => (
                         <div key={`sub-${i}`} className="card" style={{ padding: 24, borderLeft: '3px solid var(--gb)' }}>

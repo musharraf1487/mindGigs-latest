@@ -32,6 +32,9 @@ import { ApproxPrice } from '../common/ApproxPrice';
 import { renderFormattedText } from '../../utils/richText';
 import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef } from '../../utils/book';
 import { BookDownloadModal } from '../common/BookDownloadModal';
+import { InstallmentModal } from '../common/InstallmentModal';
+import { installmentsOffered, normalizeInstallments } from '../../utils/installments';
+import { initiateInstallmentPlan } from '../../services/stripeService';
 
 const BADGE_BG = 'rgba(25, 181, 166, 0.08)';
 // How many lines of the bio are visible before the "more" toggle. Line-based
@@ -389,6 +392,11 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // The purchase awaiting confirmation in the Order Summary modal — every
   // non-free product/subscription/book pauses here before actually charging.
   const [pendingPurchase, setPendingPurchase] = useState(null); // { type: 'product'|'subscription', item, couponKey }
+  // The custom offering whose installment plan the buyer is reading. Separate
+  // from pendingPurchase: this flow has its own modal, its own agreement step
+  // and its own checkout call, and mixing them would put a coupon field on a
+  // signed agreement.
+  const [pendingPlan, setPendingPlan] = useState(null);
   // Coupon entry lives on the modal itself (like BookingFlow's checkout step),
   // not on the card — one active field at a time, reset whenever a new
   // purchase is opened.
@@ -686,6 +694,59 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumeIntent, resumeHandled, currentUser, expert?.id, expert?.uid]);
 
+  /**
+   * Opens the installment agreement for a custom offering.
+   *
+   * Same auth wall as every other paid thing on this page — the agreement names
+   * the buyer, so there is no version of it worth showing to someone who isn't
+   * signed in yet. The parked intent brings them back to the offering, and they
+   * reopen the plan from there.
+   */
+  const handlePayInInstallments = (offering) => {
+    if (!currentUser) {
+      bounceToSignup('product', offering, `Create your account to set up a payment plan for ${offering.title}.`);
+      return;
+    }
+    if (blockSelfPurchase()) return;
+    setPendingPlan(offering);
+  };
+
+  /**
+   * Accepted — hand the plan to Stripe.
+   *
+   * The accepted agreement travels with the request rather than being rebuilt
+   * server-side from the offering: the offering could be edited between the
+   * buyer reading it and the webhook landing, and what gets stored has to be
+   * the text they actually agreed to. The server still recomputes the SCHEDULE
+   * from the offering and refuses anything that doesn't match, so this cannot
+   * be used to invent cheaper terms.
+   */
+  const confirmInstallmentPlan = async ({ count, schedule, agreement, startedAt }) => {
+    if (!pendingPlan) return;
+    const loadingKey = `plan-${pendingPlan.title}`;
+    setCheckoutLoading(loadingKey);
+    try {
+      await initiateInstallmentPlan({
+        expertId: expert?.id || expert?.uid || '',
+        title: pendingPlan.title,
+        amount: parsePriceCents(pendingPlan.price),
+        email: currentUser.email,
+        buyerId: currentUser.uid,
+        buyerName: userData?.name || '',
+        installmentCount: count,
+        acceptedAt: new Date().toISOString(),
+        scheduleStartedAt: startedAt instanceof Date ? startedAt.toISOString() : String(startedAt),
+        agreementVersion: agreement.version,
+        agreementText: agreement.plainText,
+        depositCents: schedule.depositCents,
+      });
+      // On success the browser is redirected to Stripe — nothing left to do.
+    } catch (err) {
+      notify(err.message || 'Could not start your payment plan. Please try again.', 'error');
+      setCheckoutLoading(null);
+    }
+  };
+
   const handleBuyBookAmazon = (book) => {
     if (!book.link) return;
     window.open(book.link, '_blank', 'noopener,noreferrer');
@@ -780,6 +841,16 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           title={bookDownload.title}
           nav={nav}
           onClose={() => setBookDownload(null)}
+        />
+      )}
+      {pendingPlan && (
+        <InstallmentModal
+          offering={pendingPlan}
+          expert={expert}
+          buyer={{ name: userData?.name || '', email: currentUser?.email || '' }}
+          onConfirm={confirmInstallmentPlan}
+          onClose={() => setPendingPlan(null)}
+          loading={checkoutLoading === `plan-${pendingPlan.title}`}
         />
       )}
       {/* Nav */}
@@ -1486,6 +1557,28 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                         {checkoutLoading === `prod-${c.title}` ? '...' : 'Buy Now'}
                       </button>
                     </div>
+                    {/* Deliberately quiet, and under the two real buttons: paying
+                        in full is still the default and should stay the loudest
+                        thing here. This is the line that stops a high price from
+                        ending the visit — it only has to be findable, not sold.
+                        Rendered only when the plan would genuinely work, so it
+                        can never open a modal that refuses to charge. */}
+                    {installmentsOffered(normalizeInstallments(c.installments), parsePriceCents(c.price)) && (
+                      <button
+                        type="button"
+                        onClick={() => handlePayInInstallments(c)}
+                        disabled={checkoutLoading === `plan-${c.title}`}
+                        style={{
+                          background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                          fontFamily: 'var(--fb)', fontSize: '0.72rem', fontWeight: 600,
+                          color: 'var(--teal)', textDecoration: 'underline', textUnderlineOffset: 2,
+                        }}
+                      >
+                        {checkoutLoading === `plan-${c.title}`
+                          ? 'Opening…'
+                          : `or pay in ${normalizeInstallments(c.installments).plans.join(' / ')} installments`}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

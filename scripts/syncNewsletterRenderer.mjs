@@ -24,13 +24,18 @@ import { dirname, resolve } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 
 /**
- * Every renderer functions/ needs a copy of. blogRenderer joined newsletter-
+ * Every module functions/ needs a copy of. blogRenderer joined newsletter-
  * Renderer when blog posts started reusing the newsletter composer's blocks:
  * ogProxy server-renders a post for crawlers, so the same
  * "what shipped is what was previewed" guarantee now has to hold for the web
  * output too, not just the email.
+ *
+ * installments and installmentAgreement joined for the same reason with money
+ * attached: the browser shows a buyer a payment schedule and an agreement, and
+ * the server is what charges against them and emails them. A schedule computed
+ * differently on the two sides means quoting one figure and billing another.
  */
-const MODULES = ['newsletterRenderer', 'blogRenderer'];
+const MODULES = ['newsletterRenderer', 'blogRenderer', 'installments', 'installmentAgreement'];
 const sourcePath = (name) => resolve(here, `../src/utils/${name}.js`);
 const targetPath = (name) => resolve(here, `../functions/${name}.js`);
 
