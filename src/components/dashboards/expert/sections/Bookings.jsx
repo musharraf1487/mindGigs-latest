@@ -118,11 +118,8 @@ export function Bookings({ user, expertData, notify }) {
     <>
       {/* ── Cancel Confirmation Modal ── */}
       {cancelTarget && (
-        <div
-          style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-          onClick={e => e.target === e.currentTarget && setCancelTarget(null)}
-        >
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 400, padding: '32px 28px', boxShadow: '0 24px 60px rgba(0,0,0,0.18)', textAlign: 'center' }}>
+        <div className="mg-modal" onClick={e => e.target === e.currentTarget && setCancelTarget(null)}>
+          <div className="mg-modal-panel is-narrow" style={{ padding: '32px 28px', textAlign: 'center' }}>
             <div style={{ fontSize: '2.5rem', marginBottom: 16 }}>⚠️</div>
             <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 8 }}>Cancel Booking?</div>
             <p style={{ fontSize: '0.85rem', color: 'var(--mu)', marginBottom: 6 }}>

@@ -152,184 +152,164 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
   };
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-      onClick={e => e.target === e.currentTarget && onClose()}
-    >
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 560, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
-        {/* Header */}
-        <div style={{ padding: '24px 28px', borderBottom: '1px solid rgba(0,0,0,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
+    <div className="mg-modal" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="mg-modal-panel is-wide">
+        <div className="mg-modal-head">
           <div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>{isNew ? '+ Upload New Product' : 'Edit Product'}</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>
+            <div className="mg-modal-title">{isNew ? 'Upload New Product' : 'Edit Product'}</div>
+            <div className="mg-modal-sub">
               {isNew ? 'Add a template, guide, or digital tool for sale.' : 'Update your product details.'}
             </div>
           </div>
-          <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sl)', fontWeight: 700 }}>×</button>
+          <button type="button" className="mg-modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: 28 }}>
-          {/* Icon / Category */}
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>Product Type</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {ICONS.map(ic => (
-                <button key={ic} type="button" onClick={() => { set('icon', ic); set('category', ICON_LABELS[ic]); }}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 20, border: '1.5px solid', cursor: 'pointer', transition: 'all 0.15s', fontSize: '0.8rem', fontWeight: 600,
-                    borderColor: form.icon === ic ? 'var(--teal)' : 'rgba(0,0,0,0.1)',
-                    background: form.icon === ic ? 'rgba(26,184,160,0.08)' : '#fff',
-                    color: form.icon === ic ? 'var(--teal)' : 'var(--sl)',
-                  }}>
-                  <ProfIcon icon={ic} size={14} style={{ pointerEvents: 'none' }} />
-                  {ICON_LABELS[ic]}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Title */}
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Product Title <span style={{ color: '#e84444' }}>*</span></label>
-            <input className="input" type="text" value={form.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Pitch Deck Template" required style={{ width: '100%' }} />
-          </div>
-
-          {/* Price */}
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
-            <PriceInput currency={currency} value={form.price} onChange={v => set('price', v)} placeholder="e.g. 79" required />
-          </div>
-
-          {/* Description */}
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Description</label>
-            <AutoTextarea className="input" rows={3} value={form.description} onChange={e => set('description', e.target.value)} placeholder="What does this product help clients with?" style={{ width: '100%', resize: 'vertical', minHeight: 80 }} />
-          </div>
-
-          {/* Product Image */}
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
-              Product Image <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(PNG or JPG, optional)</span>
-            </label>
-            <div
-              onClick={() => document.getElementById('product-image-input').click()}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 16, padding: 16,
-                border: '2px dashed rgba(0,0,0,0.12)',
-                borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
-                background: 'rgba(0,0,0,0.01)',
-              }}
-            >
-              <input
-                id="product-image-input"
-                type="file"
-                accept="image/png,image/jpeg"
-                style={{ display: 'none' }}
-                onChange={(e) => handleImageFile(e.target.files[0])}
-              />
-              <div style={{ position: 'relative' }}>
-                <ProductImageThumb imageUrl={imagePreview} icon={form.icon} />
-                {imagePreview && (
-                  <button
-                    type="button"
-                    onClick={removeImage}
-                    style={{ position: 'absolute', top: -8, right: -8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                  >
-                    <X size={12} color="var(--sl)" />
+        <form onSubmit={handleSubmit} className="mg-modal-form">
+          <div className="mg-modal-body">
+            {/* Type spans the width: the chips wrap into two rows on their own
+                and reading them as a strip is the point. */}
+            <div className="mg-field" style={{ marginBottom: 20 }}>
+              <label className="mg-field-label">Product Type</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {ICONS.map(ic => (
+                  <button key={ic} type="button" onClick={() => { set('icon', ic); set('category', ICON_LABELS[ic]); }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 20, border: '1.5px solid', cursor: 'pointer', transition: 'all 0.15s', fontSize: '0.8rem', fontWeight: 600,
+                      borderColor: form.icon === ic ? 'var(--teal)' : 'rgba(0,0,0,0.1)',
+                      background: form.icon === ic ? 'rgba(26,184,160,0.08)' : '#fff',
+                      color: form.icon === ic ? 'var(--teal)' : 'var(--sl)',
+                    }}>
+                    <ProfIcon icon={ic} size={14} style={{ pointerEvents: 'none' }} />
+                    {ICON_LABELS[ic]}
                   </button>
-                )}
-              </div>
-              <div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>
-                  {imagePreview ? 'Change product image' : 'Upload product image'}
-                </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
-                  Drag & drop or click to browse · shown on your public profile
-                </div>
+                ))}
               </div>
             </div>
-          </div>
 
-          {/* File Upload Zone */}
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>Product File <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(or paste a link below instead)</span></label>
-            <div
-              onDragOver={e => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              style={{
-                border: `2px dashed ${dragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
-                borderRadius: 12, padding: '28px 20px', textAlign: 'center', cursor: 'pointer',
-                background: dragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
-                transition: 'all 0.2s',
-              }}
-              onClick={() => document.getElementById('product-file-input').click()}
-            >
-              <input id="product-file-input" type="file" style={{ display: 'none' }} onChange={e => handleFile(e.target.files[0])} accept=".pdf,.zip,.xlsx,.pptx,.docx,.csv,.png,.jpg" />
-              {form.fileName ? (
-                <div>
-                  <div style={{ fontSize: '1.5rem', marginBottom: 6 }}>📁</div>
-                  <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--teal)' }}>{form.fileName}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>Click to replace</div>
+            <div className="mg-form-grid">
+              {/* Left: what it is and what it costs. Right: how the buyer
+                  actually receives it — the image, the file and the link, which
+                  belong together because between them they ARE the delivery. */}
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Product Title <span className="req">*</span></label>
+                  <input className="input" type="text" value={form.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Pitch Deck Template" required style={{ width: '100%' }} />
                 </div>
-              ) : (
-                <div>
-                  <div style={{ fontSize: '2rem', marginBottom: 8 }}>☁️</div>
-                  <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Drag & drop or click to upload</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>PDF, ZIP, XLSX, PPTX, DOCX, CSV (max 50MB)</div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Price <span className="req">*</span></label>
+                  <PriceInput currency={currency} value={form.price} onChange={v => set('price', v)} placeholder="e.g. 79" required />
                 </div>
-              )}
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Description</label>
+                  <AutoTextarea className="input" rows={5} value={form.description} onChange={e => set('description', e.target.value)} placeholder="What does this product help clients with?" style={{ width: '100%', resize: 'vertical', minHeight: 120 }} />
+                </div>
+              </div>
+
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Product Image <span className="opt">(PNG or JPG, optional)</span></label>
+                  <div
+                    onClick={() => document.getElementById('product-image-input').click()}
+                    style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14, border: '2px dashed rgba(0,0,0,0.12)', borderRadius: 12, cursor: 'pointer', background: 'rgba(0,0,0,0.01)' }}
+                  >
+                    <input
+                      id="product-image-input"
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      style={{ display: 'none' }}
+                      onChange={(e) => handleImageFile(e.target.files[0])}
+                    />
+                    <div style={{ position: 'relative' }}>
+                      <ProductImageThumb imageUrl={imagePreview} icon={form.icon} size={52} />
+                      {imagePreview && (
+                        <button
+                          type="button"
+                          onClick={removeImage}
+                          style={{ position: 'absolute', top: -8, right: -8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                        >
+                          <X size={12} color="var(--sl)" />
+                        </button>
+                      )}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--gd)' }}>
+                        {imagePreview ? 'Change product image' : 'Upload product image'}
+                      </div>
+                      <div style={{ fontSize: '0.73rem', color: 'var(--mu)', marginTop: 3 }}>
+                        Shown on your public profile
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Product File <span className="opt">(or paste a link below)</span></label>
+                  <div
+                    onDragOver={e => { e.preventDefault(); setDragging(true); }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={handleDrop}
+                    onClick={() => document.getElementById('product-file-input').click()}
+                    style={{
+                      border: `2px dashed ${dragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
+                      borderRadius: 12, padding: '20px 16px', textAlign: 'center', cursor: 'pointer',
+                      background: dragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
+                      transition: 'all 0.2s',
+                    }}
+                  >
+                    <input id="product-file-input" type="file" style={{ display: 'none' }} onChange={e => handleFile(e.target.files[0])} accept=".pdf,.zip,.xlsx,.pptx,.docx,.csv,.png,.jpg" />
+                    {form.fileName ? (
+                      <div>
+                        <div style={{ fontSize: '1.3rem', marginBottom: 4 }}>📁</div>
+                        <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--teal)', wordBreak: 'break-word' }}>{form.fileName}</div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--mu)', marginTop: 3 }}>Click to replace</div>
+                      </div>
+                    ) : (
+                      <div>
+                        <div style={{ fontSize: '1.6rem', marginBottom: 6 }}>☁️</div>
+                        <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--gd)' }}>Drag &amp; drop or click to upload</div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--mu)', marginTop: 3 }}>PDF, ZIP, XLSX, PPTX, DOCX, CSV (max 50MB)</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Delivery Link <span className="opt">(required if no file)</span></label>
+                  <input className="input" type="url" value={form.deliveryLink} onChange={e => set('deliveryLink', e.target.value)} placeholder="https://drive.google.com/..." style={{ width: '100%' }} />
+                  <div className="mg-field-hint">
+                    This (or your uploaded file) is emailed to buyers automatically right after purchase.
+                  </div>
+                </div>
+              </div>
+
+              <div className="mg-form-full" style={{ marginTop: 4 }}>
+                <div className="mg-switch-row">
+                  <div>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Listed for Sale</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible to buyers in the marketplace</div>
+                  </div>
+                  <div onClick={() => set('active', !form.active)} role="switch" aria-checked={form.active} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
+                    <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Delivery Link */}
-          <div style={{ marginBottom: 24 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-              Delivery Link <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(Google Drive, Notion, Gumroad, etc. — required if no file uploaded)</span>
-            </label>
-            <input className="input" type="url" value={form.deliveryLink} onChange={e => set('deliveryLink', e.target.value)} placeholder="https://drive.google.com/..." style={{ width: '100%' }} />
-            <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
-              This (or your uploaded file) is what gets emailed to buyers automatically right after purchase.
-            </div>
-          </div>
-
-          {/* Active toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28, padding: '14px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
-            <div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Listed for Sale</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible to buyers in the marketplace</div>
-            </div>
-            <div onClick={() => set('active', !form.active)} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
-              <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" onClick={onClose} className="btn btn-gh" style={{ flex: 1 }}>Cancel</button>
-            <button type="submit" className="btn btn-gr" style={{ flex: 2 }} disabled={uploading}>
-              {uploading ? 'Uploading...' : isNew ? '🚀 Publish Product' : 'Save Changes'}
-            </button>
-          </div>
-
-          {/* Delete (edit mode only) */}
-          {!isNew && onDelete && (
-            <>
-              <div style={{ height: 1, background: 'rgba(0,0,0,0.06)', margin: '20px 0 16px' }} />
-              <button
-                type="button"
-                onClick={onDelete}
-                style={{
-                  width: '100%', padding: '10px', borderRadius: 8, border: '1px solid rgba(232,68,68,0.25)',
-                  background: 'rgba(232,68,68,0.06)', color: '#e84444', fontWeight: 700, cursor: 'pointer',
-                  fontSize: '0.85rem', transition: 'background 0.15s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                }}
-                onMouseOver={e => e.currentTarget.style.background = 'rgba(232,68,68,0.14)'}
-                onMouseOut={e => e.currentTarget.style.background = 'rgba(232,68,68,0.06)'}
-              >
-                🗑️ Delete Product
+          <div className="mg-modal-foot">
+            {!isNew && onDelete && (
+              <button type="button" className="mg-modal-delete" onClick={onDelete}>
+                🗑️ Delete
               </button>
-            </>
-          )}
+            )}
+            <div className="mg-modal-actions">
+              <button type="button" onClick={onClose} className="btn btn-gh">Cancel</button>
+              <button type="submit" className="btn btn-gr" disabled={uploading}>
+                {uploading ? 'Uploading...' : isNew ? '🚀 Publish Product' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
         </form>
       </div>
     </div>
@@ -364,24 +344,22 @@ function StatsModal({ product, onClose }) {
   const maxSales = Math.max(...monthlyData.map(d => d.sales), 1);
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-      onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 580, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
-        {/* Header */}
-        <div style={{ padding: '24px 28px', borderBottom: '1px solid rgba(0,0,0,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'linear-gradient(135deg, rgba(26,184,160,0.06), rgba(84,119,146,0.04))' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{ width: 48, height: 48, borderRadius: 12, background: 'rgba(26,184,160,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <ProfIcon icon={product.icon || 'package'} size={24} style={{ pointerEvents: 'none' }} />
+    <div className="mg-modal" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="mg-modal-panel">
+        <div className="mg-modal-head" style={{ background: 'linear-gradient(135deg, rgba(26,184,160,0.06), rgba(84,119,146,0.04))', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(26,184,160,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <ProfIcon icon={product.icon || 'package'} size={22} style={{ pointerEvents: 'none' }} />
             </div>
-            <div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)' }}>{product.title}</div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>Product Analytics</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="mg-modal-title" style={{ fontSize: '1rem' }}>{product.title}</div>
+              <div className="mg-modal-sub">Product Analytics</div>
             </div>
           </div>
-          <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.07)', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sl)', fontWeight: 700 }}>×</button>
+          <button type="button" className="mg-modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        <div style={{ padding: 28 }}>
+        <div className="mg-modal-body">
           {/* Stat Cards */}
           <div className="grid-2" style={{ gap: 16, marginBottom: 28 }}>
             {stats.map((s, i) => (

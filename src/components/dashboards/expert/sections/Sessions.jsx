@@ -46,76 +46,77 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
   };
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 520, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
-        <div style={{ padding: '24px 28px', borderBottom: '1px solid rgba(0,0,0,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
+    <div className="mg-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="mg-modal-panel">
+        <div className="mg-modal-head">
           <div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>{isNew ? '+ Create 1:1 Session' : 'Edit Session'}</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>
+            <div className="mg-modal-title">{isNew ? 'Create 1:1 Session' : 'Edit Session'}</div>
+            <div className="mg-modal-sub">
               {isNew ? 'Add a bookable time slot clients can purchase.' : 'Update your session details.'}
             </div>
           </div>
-          <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sl)', fontWeight: 700 }}>×</button>
+          <button type="button" className="mg-modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: 28 }}>
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Session Title <span style={{ color: '#e84444' }}>*</span></label>
-            <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. 60-min Strategy Deep Dive" required style={{ width: '100%' }} />
-          </div>
+        <form onSubmit={handleSubmit} className="mg-modal-form">
+          <div className="mg-modal-body">
+            <div className="mg-form-grid">
+              {/* Left: the facts about the session. Right: the pitch, which is
+                  the only field that wants real height. */}
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Session Title <span className="req">*</span></label>
+                  <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. 60-min Strategy Deep Dive" required style={{ width: '100%' }} />
+                </div>
+                <div className="mg-field">
+                  <label className="mg-field-label">Price <span className="req">*</span></label>
+                  <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 250" required />
+                </div>
+                <div className="mg-field">
+                  <label className="mg-field-label">Duration</label>
+                  <input className="input" type="text" value={form.duration} onChange={(e) => set('duration', e.target.value)} placeholder="e.g. 60 min" style={{ width: '100%' }} />
+                </div>
+              </div>
 
-          <div className="grid-2" style={{ gap: 16, marginBottom: 16 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
-              <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 250" required />
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Description</label>
+                  <RichTextEditor
+                    value={form.desc}
+                    onChange={(v) => set('desc', v)}
+                    placeholder="What will clients get out of this session?"
+                    minHeight={190}
+                  />
+                </div>
+              </div>
+
+              <div className="mg-form-full" style={{ marginTop: 4 }}>
+                <div className="mg-switch-row">
+                  <div>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Listing</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible to clients when enabled</div>
+                  </div>
+                  <div onClick={() => set('active', !form.active)} role="switch" aria-checked={form.active} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
+                    <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
+                  </div>
+                </div>
+              </div>
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Duration</label>
-              <input className="input" type="text" value={form.duration} onChange={(e) => set('duration', e.target.value)} placeholder="e.g. 60 min" style={{ width: '100%' }} />
-            </div>
           </div>
 
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Description</label>
-            <RichTextEditor
-              value={form.desc}
-              onChange={(v) => set('desc', v)}
-              placeholder="What will clients get out of this session?"
-            />
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28, padding: '14px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
-            <div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Listing</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible to clients when enabled</div>
-            </div>
-            <div onClick={() => set('active', !form.active)} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
-              <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" onClick={onClose} className="btn btn-gh" style={{ flex: 1 }}>Cancel</button>
-            <button type="submit" className="btn btn-gr" style={{ flex: 2 }}>{isNew ? 'Create Session' : 'Save Changes'}</button>
-          </div>
-
-          {!isNew && onDelete && (
-            <>
-              <div style={{ height: 1, background: 'rgba(0,0,0,0.06)', margin: '20px 0 16px' }} />
-              <button
-                type="button"
-                onClick={onDelete}
-                style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid rgba(232,68,68,0.25)', background: 'rgba(232,68,68,0.06)', color: '#e84444', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem', transition: 'background 0.15s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                onMouseOver={(e) => (e.currentTarget.style.background = 'rgba(232,68,68,0.14)')}
-                onMouseOut={(e) => (e.currentTarget.style.background = 'rgba(232,68,68,0.06)')}
-              >
-                <Trash2 size={14} /> Delete Session
+          {/* Pinned: Save no longer sits at the bottom of a scroll, and Delete
+              is kept well away from it. */}
+          <div className="mg-modal-foot">
+            {!isNew && onDelete && (
+              <button type="button" className="mg-modal-delete" onClick={onDelete}>
+                <Trash2 size={14} /> Delete
               </button>
-            </>
-          )}
+            )}
+            <div className="mg-modal-actions">
+              <button type="button" onClick={onClose} className="btn btn-gh">Cancel</button>
+              <button type="submit" className="btn btn-gr">{isNew ? 'Create Session' : 'Save Changes'}</button>
+            </div>
+          </div>
         </form>
       </div>
     </div>

@@ -870,8 +870,8 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
       )}
 
       {showPassModal && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }} onClick={e => e.target === e.currentTarget && setShowPassModal(false)}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', padding: 30 }}>
+        <div className="mg-modal" onClick={e => e.target === e.currentTarget && setShowPassModal(false)}>
+          <div className="mg-modal-panel is-narrow" style={{ padding: 30 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
               <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Key size={18} color="var(--teal)" />
@@ -901,8 +901,8 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
       )}
 
       {showDeleteModal && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }} onClick={e => e.target === e.currentTarget && setShowDeleteModal(false)}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', padding: 30 }}>
+        <div className="mg-modal" onClick={e => e.target === e.currentTarget && setShowDeleteModal(false)}>
+          <div className="mg-modal-panel is-narrow" style={{ padding: 30 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
               <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'rgba(232,68,68,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Trash2 size={18} color="#e84444" />

@@ -63,168 +63,134 @@ function OfferModal({ offer, onSave, onClose }) {
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed', inset: 0, zIndex: 9999,
-        background: 'rgba(0,0,0,0.45)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '20px',
-      }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div style={{
-        background: '#fff', borderRadius: '16px', width: '100%', maxWidth: '520px',
-        boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden',
-      }}>
-        {/* Header */}
-        <div style={{
-          padding: '24px 28px', borderBottom: '1px solid rgba(0,0,0,0.07)',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        }}>
+    <div className="mg-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="mg-modal-panel">
+        <div className="mg-modal-head">
           <div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>
-              {isNew ? '+ Create New Offer' : 'Edit Offer'}
-            </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>
+            <div className="mg-modal-title">{isNew ? 'Create New Offer' : 'Edit Offer'}</div>
+            <div className="mg-modal-sub">
               {isNew ? 'Add a new session, subscription, or product.' : 'Update your offer details below.'}
             </div>
           </div>
-          <button
-            onClick={onClose}
-            style={{
-              width: 32, height: 32, borderRadius: '50%', border: 'none',
-              background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '1.1rem',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: 'var(--sl)', fontWeight: 700,
-            }}
-          >×</button>
+          <button type="button" className="mg-modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} style={{ padding: '28px' }}>
-          {/* Category */}
-          <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
-              Offer Type <span style={{ color: '#e84444' }}>*</span>
-            </label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {['Session', 'Subscription', 'Product'].map(cat => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => set('category', cat)}
-                  style={{
-                    padding: '7px 18px', borderRadius: 20, border: '1.5px solid',
-                    borderColor: form.category === cat
-                      ? 'var(--teal)'
-                      : showCategoryError ? '#e84444' : 'rgba(0,0,0,0.1)',
-                    background: form.category === cat ? 'rgba(26,184,160,0.08)' : '#fff',
-                    color: form.category === cat ? 'var(--teal)' : 'var(--sl)',
-                    fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.15s',
-                  }}
-                >{cat}</button>
-              ))}
-            </div>
-            <div style={{ fontSize: '0.72rem', marginTop: 6, color: showCategoryError ? '#e84444' : 'var(--mu)' }}>
-              {showCategoryError
-                ? 'Pick an offer type — it decides where this appears on your public profile.'
-                : 'Sessions, subscriptions and products each get their own section on your profile.'}
-            </div>
-          </div>
-
-          {/* Title */}
-          <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-              Title <span style={{ color: '#e84444' }}>*</span>
-            </label>
-            <input
-              className="input"
-              type="text"
-              value={form.title}
-              onChange={e => set('title', e.target.value)}
-              placeholder={form.category === 'Session' ? 'e.g. 60-min Strategy Deep Dive' : form.category === 'Subscription' ? 'e.g. Monthly Mentorship Club' : form.category === 'Product' ? 'e.g. Pitch Deck Template' : 'Name this offer'}
-              required
-              style={{ width: '100%' }}
-            />
-          </div>
-
-          {/* Price + Duration (row) */}
-          <div className="grid-2" style={{ gap: 16, marginBottom: '16px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-                Price <span style={{ color: '#e84444' }}>*</span>
-              </label>
-              <PriceInput
-                currency={currency}
-                value={form.price}
-                onChange={v => set('price', v)}
-                placeholder={form.category === 'Subscription' ? '199/mo' : '250'}
-                required
-              />
-            </div>
-            {form.category === 'Session' && (
-              <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-                  Duration
-                </label>
-                <input
-                  className="input"
-                  type="text"
-                  value={form.duration}
-                  onChange={e => set('duration', e.target.value)}
-                  placeholder="e.g. 60 min"
-                  style={{ width: '100%' }}
-                />
+        <form onSubmit={handleSubmit} className="mg-modal-form">
+          <div className="mg-modal-body">
+            {/* Type spans both columns — it changes the placeholders and which
+                fields apply below it, so it reads as the question that comes
+                before the form rather than as one field inside it. */}
+            <div className="mg-field" style={{ marginBottom: 20 }}>
+              <label className="mg-field-label">Offer Type <span className="req">*</span></label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {['Session', 'Subscription', 'Product'].map(cat => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => set('category', cat)}
+                    style={{
+                      padding: '7px 18px', borderRadius: 20, border: '1.5px solid',
+                      borderColor: form.category === cat
+                        ? 'var(--teal)'
+                        : showCategoryError ? '#e84444' : 'rgba(0,0,0,0.1)',
+                      background: form.category === cat ? 'rgba(26,184,160,0.08)' : '#fff',
+                      color: form.category === cat ? 'var(--teal)' : 'var(--sl)',
+                      fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.15s',
+                    }}
+                  >{cat}</button>
+                ))}
               </div>
-            )}
-          </div>
-
-          {/* Description */}
-          <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-              Description
-            </label>
-            <RichTextEditor
-              value={form.desc}
-              onChange={(v) => set('desc', v)}
-              placeholder="Describe what clients get from this offer..."
-            />
-          </div>
-
-          {/* Active toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '28px', padding: '14px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
-            <div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Listing</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible to clients when enabled</div>
+              <div className="mg-field-hint" style={{ color: showCategoryError ? '#e84444' : 'var(--mu)' }}>
+                {showCategoryError
+                  ? 'Pick an offer type — it decides where this appears on your public profile.'
+                  : 'Sessions, subscriptions and products each get their own section on your profile.'}
+              </div>
             </div>
-            <div
-              onClick={() => set('active', !form.active)}
-              style={{
-                width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative',
-                background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)',
-              }}
-            >
-              <div style={{
-                position: 'absolute', top: 3, left: form.active ? 23 : 3,
-                width: 18, height: 18, borderRadius: '50%', background: '#fff',
-                transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
-              }} />
+
+            <div className="mg-form-grid">
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Title <span className="req">*</span></label>
+                  <input
+                    className="input"
+                    type="text"
+                    value={form.title}
+                    onChange={e => set('title', e.target.value)}
+                    placeholder={form.category === 'Session' ? 'e.g. 60-min Strategy Deep Dive' : form.category === 'Subscription' ? 'e.g. Monthly Mentorship Club' : form.category === 'Product' ? 'e.g. Pitch Deck Template' : 'Name this offer'}
+                    required
+                    style={{ width: '100%' }}
+                  />
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Price <span className="req">*</span></label>
+                  <PriceInput
+                    currency={currency}
+                    value={form.price}
+                    onChange={v => set('price', v)}
+                    placeholder={form.category === 'Subscription' ? '199/mo' : '250'}
+                    required
+                  />
+                </div>
+
+                {form.category === 'Session' && (
+                  <div className="mg-field">
+                    <label className="mg-field-label">Duration</label>
+                    <input
+                      className="input"
+                      type="text"
+                      value={form.duration}
+                      onChange={e => set('duration', e.target.value)}
+                      placeholder="e.g. 60 min"
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Description</label>
+                  <RichTextEditor
+                    value={form.desc}
+                    onChange={(v) => set('desc', v)}
+                    placeholder="Describe what clients get from this offer..."
+                    minHeight={form.category === 'Session' ? 190 : 150}
+                  />
+                </div>
+              </div>
+
+              <div className="mg-form-full" style={{ marginTop: 4 }}>
+                <div className="mg-switch-row">
+                  <div>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Listing</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible to clients when enabled</div>
+                  </div>
+                  <div
+                    onClick={() => set('active', !form.active)}
+                    role="switch"
+                    aria-checked={form.active}
+                    style={{
+                      width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0,
+                      background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)',
+                    }}
+                  >
+                    <div style={{
+                      position: 'absolute', top: 3, left: form.active ? 23 : 3,
+                      width: 18, height: 18, borderRadius: '50%', background: '#fff',
+                      transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
+                    }} />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Actions */}
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn btn-gh"
-              style={{ flex: 1 }}
-            >Cancel</button>
-            <button
-              type="submit"
-              className="btn btn-gr"
-              style={{ flex: 2 }}
-            >{isNew ? 'Create Offer' : 'Save Changes'}</button>
+          <div className="mg-modal-foot">
+            <div className="mg-modal-actions">
+              <button type="button" onClick={onClose} className="btn btn-gh">Cancel</button>
+              <button type="submit" className="btn btn-gr">{isNew ? 'Create Offer' : 'Save Changes'}</button>
+            </div>
           </div>
         </form>
       </div>
@@ -234,36 +200,20 @@ function OfferModal({ offer, onSave, onClose }) {
 
 function DeleteConfirmModal({ offer, onConfirm, onClose }) {
   return (
-    <div
-      style={{
-        position: 'fixed', inset: 0, zIndex: 9999,
-        background: 'rgba(0,0,0,0.45)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '20px',
-      }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div style={{
-        background: '#fff', borderRadius: '16px', width: '100%', maxWidth: '400px',
-        padding: '32px 28px', boxShadow: '0 24px 60px rgba(0,0,0,0.18)',
-        textAlign: 'center',
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><Trash2 size={48} color="#e84444" /></div>
-        <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 8 }}>
-          Delete Offer?
-        </div>
-        <p style={{ fontSize: '0.85rem', color: 'var(--mu)', marginBottom: 28 }}>
-          Are you sure you want to delete <strong>"{offer.title}"</strong>? This action cannot be undone.
-        </p>
-        <div style={{ display: 'flex', gap: 12 }}>
-          <button className="btn btn-gh" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
-          <button
-            className="btn"
-            style={{ flex: 1, background: 'rgba(232,68,68,0.1)', color: '#e84444', border: '1px solid rgba(232,68,68,0.2)', borderRadius: 8, fontWeight: 700, cursor: 'pointer', padding: '10px', transition: 'background 0.2s' }}
-            onMouseOver={e => e.currentTarget.style.background = 'rgba(232,68,68,0.2)'}
-            onMouseOut={e => e.currentTarget.style.background = 'rgba(232,68,68,0.1)'}
-            onClick={onConfirm}
-          >Delete</button>
+    <div className="mg-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="mg-modal-panel is-narrow">
+        <div style={{ padding: '32px 28px', textAlign: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}><Trash2 size={44} color="#e84444" /></div>
+          <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 8 }}>
+            Delete Offer?
+          </div>
+          <p style={{ fontSize: '0.85rem', color: 'var(--mu)', marginBottom: 26 }}>
+            Are you sure you want to delete <strong>"{offer.title}"</strong>? This action cannot be undone.
+          </p>
+          <div style={{ display: 'flex', gap: 12 }}>
+            <button className="btn btn-gh" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
+            <button className="mg-modal-delete" style={{ flex: 1, justifyContent: 'center' }} onClick={onConfirm}>Delete</button>
+          </div>
         </div>
       </div>
     </div>

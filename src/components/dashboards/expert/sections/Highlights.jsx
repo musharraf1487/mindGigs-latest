@@ -99,111 +99,101 @@ function HighlightModal({ highlight, onSave, onClose, onDelete, notify }) {
   };
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 560, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
-        <div style={{ padding: '24px 28px', borderBottom: '1px solid rgba(0,0,0,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
+    <div className="mg-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      {/* Only four fields — this one keeps a single column, because two columns
+          of two fields is emptier, not tidier. It still gets the pinned footer
+          and the shared chrome so it matches its neighbours. */}
+      <div className="mg-modal-panel" style={{ maxWidth: 560 }}>
+        <div className="mg-modal-head">
           <div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>{isNew ? '+ Add Highlight' : 'Edit Highlight'}</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>
+            <div className="mg-modal-title">{isNew ? 'Add Highlight' : 'Edit Highlight'}</div>
+            <div className="mg-modal-sub">
               {isNew ? 'Showcase an achievement, award, or press mention.' : 'Update this highlight.'}
             </div>
           </div>
-          <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sl)', fontWeight: 700 }}>×</button>
+          <button type="button" className="mg-modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: 28 }}>
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
-              Image <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(PNG or JPG, optional)</span>
-            </label>
-            <div
-              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              onClick={() => document.getElementById('highlight-image-input').click()}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 16, padding: 16,
-                border: `2px dashed ${dragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
-                borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
-                background: dragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
-              }}
-            >
-              <input
-                id="highlight-image-input"
-                type="file"
-                accept="image/png,image/jpeg"
-                style={{ display: 'none' }}
-                onChange={(e) => handleFile(e.target.files[0])}
-              />
-              <div style={{ position: 'relative' }}>
-                <HighlightImageThumb imageUrl={imagePreview} />
-                {imagePreview && (
-                  <button
-                    type="button"
-                    onClick={removeImage}
-                    style={{ position: 'absolute', top: -8, right: -8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                  >
-                    <X size={12} color="var(--sl)" />
-                  </button>
-                )}
-              </div>
-              <div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>
-                  {imagePreview ? 'Change image' : 'Upload image'}
-                </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
-                  Drag & drop or click to browse · square looks best
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Title <span style={{ color: '#e84444' }}>*</span></label>
-            <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Featured in Forbes 30 Under 30" required style={{ width: '100%' }} />
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-              Link <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(optional)</span>
-            </label>
-            <input className="input" type="url" value={form.link} onChange={(e) => set('link', e.target.value)} placeholder="https://..." style={{ width: '100%' }} />
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28, padding: '14px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
-            <div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Listed</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible on your public profile</div>
-            </div>
-            <div onClick={() => set('active', !form.active)} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
-              <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" onClick={onClose} className="btn btn-gh" style={{ flex: 1 }}>Cancel</button>
-            <button type="submit" className="btn btn-gr" style={{ flex: 2 }} disabled={uploading}>
-              {uploading ? 'Uploading...' : isNew ? 'Add Highlight' : 'Save Changes'}
-            </button>
-          </div>
-
-          {!isNew && onDelete && (
-            <>
-              <div style={{ height: 1, background: 'rgba(0,0,0,0.06)', margin: '20px 0 16px' }} />
-              <button
-                type="button"
-                onClick={onDelete}
-                style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid rgba(232,68,68,0.25)', background: 'rgba(232,68,68,0.06)', color: '#e84444', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem', transition: 'background 0.15s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                onMouseOver={(e) => (e.currentTarget.style.background = 'rgba(232,68,68,0.14)')}
-                onMouseOut={(e) => (e.currentTarget.style.background = 'rgba(232,68,68,0.06)')}
+        <form onSubmit={handleSubmit} className="mg-modal-form">
+          <div className="mg-modal-body">
+            <div className="mg-field">
+              <label className="mg-field-label">Image <span className="opt">(PNG or JPG, optional)</span></label>
+              <div
+                onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={handleDrop}
+                onClick={() => document.getElementById('highlight-image-input').click()}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 16, padding: 16,
+                  border: `2px dashed ${dragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
+                  borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
+                  background: dragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
+                }}
               >
-                <Trash2 size={14} /> Remove Highlight
+                <input
+                  id="highlight-image-input"
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  style={{ display: 'none' }}
+                  onChange={(e) => handleFile(e.target.files[0])}
+                />
+                <div style={{ position: 'relative' }}>
+                  <HighlightImageThumb imageUrl={imagePreview} />
+                  {imagePreview && (
+                    <button
+                      type="button"
+                      onClick={removeImage}
+                      style={{ position: 'absolute', top: -8, right: -8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                    >
+                      <X size={12} color="var(--sl)" />
+                    </button>
+                  )}
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>
+                    {imagePreview ? 'Change image' : 'Upload image'}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
+                    Drag &amp; drop or click to browse · square looks best
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mg-field">
+              <label className="mg-field-label">Title <span className="req">*</span></label>
+              <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Featured in Forbes 30 Under 30" required style={{ width: '100%' }} />
+            </div>
+
+            <div className="mg-field">
+              <label className="mg-field-label">Link <span className="opt">(optional)</span></label>
+              <input className="input" type="url" value={form.link} onChange={(e) => set('link', e.target.value)} placeholder="https://..." style={{ width: '100%' }} />
+            </div>
+
+            <div className="mg-switch-row">
+              <div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Listed</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible on your public profile</div>
+              </div>
+              <div onClick={() => set('active', !form.active)} role="switch" aria-checked={form.active} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
+                <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
+              </div>
+            </div>
+          </div>
+
+          <div className="mg-modal-foot">
+            {!isNew && onDelete && (
+              <button type="button" className="mg-modal-delete" onClick={onDelete}>
+                <Trash2 size={14} /> Remove
               </button>
-            </>
-          )}
+            )}
+            <div className="mg-modal-actions">
+              <button type="button" onClick={onClose} className="btn btn-gh">Cancel</button>
+              <button type="submit" className="btn btn-gr" disabled={uploading}>
+                {uploading ? 'Uploading...' : isNew ? 'Add Highlight' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
         </form>
       </div>
     </div>

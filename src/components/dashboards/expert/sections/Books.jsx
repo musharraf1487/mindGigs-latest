@@ -262,292 +262,229 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
   };
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'clamp(10px, 3vw, 20px)' }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 560, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
-        <div style={{ padding: 'clamp(16px, 4vw, 24px) clamp(18px, 5vw, 28px)', borderBottom: '1px solid rgba(0,0,0,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
+    <div className="mg-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      {/* The longest form in the dashboard by some way — two covers, six text
+          fields and three purchase options with their own conditional inputs.
+          Single column it ran to four screens. */}
+      <div className="mg-modal-panel is-wide">
+        <div className="mg-modal-head">
           <div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>{isNew ? '+ Add Book' : 'Edit Book'}</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>
-              {isNew ? 'List a book you\'ve published for sale.' : 'Update your book details.'}
+            <div className="mg-modal-title">{isNew ? 'Add Book' : 'Edit Book'}</div>
+            <div className="mg-modal-sub">
+              {isNew ? "List a book you've published for sale." : 'Update your book details.'}
             </div>
           </div>
-          <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sl)', fontWeight: 700 }}>×</button>
+          <button type="button" className="mg-modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: 'clamp(18px, 5vw, 28px)' }}>
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
-              Cover Image <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(PNG or JPG, optional)</span>
-            </label>
-            <div
-              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              onClick={() => document.getElementById('book-cover-input').click()}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 16, padding: 16,
-                border: `2px dashed ${dragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
-                borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
-                background: dragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
-              }}
-            >
-              <input
-                id="book-cover-input"
-                type="file"
-                accept="image/png,image/jpeg"
-                style={{ display: 'none' }}
-                onChange={(e) => handleFile(e.target.files[0])}
-              />
-              <div style={{ position: 'relative' }}>
-                <BookCoverThumb coverUrl={coverPreview} />
-                {coverPreview && (
-                  <button
-                    type="button"
-                    onClick={removeCover}
-                    style={{ position: 'absolute', top: -8, right: -8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                  >
-                    <X size={12} color="var(--sl)" />
-                  </button>
-                )}
-              </div>
-              <div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>
-                  {coverPreview ? 'Change cover image' : 'Upload cover image'}
-                </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
-                  Drag & drop or click to browse · portrait 2:3 looks best
-                </div>
-              </div>
-            </div>
-          </div>
+        <form onSubmit={handleSubmit} className="mg-modal-form">
+          <div className="mg-modal-body">
+            <div className="mg-form-grid">
+              {/* Left: the artefact — covers, who wrote it, what it costs.
+                  Right: the words, and how a reader actually buys it. */}
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Covers <span className="opt">(PNG or JPG, optional)</span></label>
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    {/* Front and back side by side: they are the same kind of
+                        thing and were two stacked drop zones of identical
+                        height, which was most of the first screen. */}
+                    <div
+                      onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                      onDragLeave={() => setDragging(false)}
+                      onDrop={handleDrop}
+                      onClick={() => document.getElementById('book-cover-input').click()}
+                      style={{
+                        flex: 1, minWidth: 0, padding: 12, textAlign: 'center',
+                        border: `2px dashed ${dragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
+                        borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
+                        background: dragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
+                      }}
+                    >
+                      <input id="book-cover-input" type="file" accept="image/png,image/jpeg" style={{ display: 'none' }} onChange={(e) => handleFile(e.target.files[0])} />
+                      <div style={{ position: 'relative', display: 'inline-block' }}>
+                        <BookCoverThumb coverUrl={coverPreview} size={56} />
+                        {coverPreview && (
+                          <button type="button" onClick={removeCover} style={{ position: 'absolute', top: -8, right: -8, width: 20, height: 20, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                            <X size={11} color="var(--sl)" />
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--gd)', marginTop: 8 }}>Front</div>
+                    </div>
 
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
-              Back Cover Image <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(PNG or JPG, optional)</span>
-            </label>
-            <div
-              onDragOver={(e) => { e.preventDefault(); setBackDragging(true); }}
-              onDragLeave={() => setBackDragging(false)}
-              onDrop={handleBackDrop}
-              onClick={() => document.getElementById('book-back-cover-input').click()}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 16, padding: 16,
-                border: `2px dashed ${backDragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
-                borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
-                background: backDragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
-              }}
-            >
-              <input
-                id="book-back-cover-input"
-                type="file"
-                accept="image/png,image/jpeg"
-                style={{ display: 'none' }}
-                onChange={(e) => handleBackFile(e.target.files[0])}
-              />
-              <div style={{ position: 'relative' }}>
-                <BookCoverThumb coverUrl={backCoverPreview} />
-                {backCoverPreview && (
-                  <button
-                    type="button"
-                    onClick={removeBackCover}
-                    style={{ position: 'absolute', top: -8, right: -8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                  >
-                    <X size={12} color="var(--sl)" />
-                  </button>
-                )}
-              </div>
-              <div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>
-                  {backCoverPreview ? 'Change back cover image' : 'Upload back cover image'}
+                    <div
+                      onDragOver={(e) => { e.preventDefault(); setBackDragging(true); }}
+                      onDragLeave={() => setBackDragging(false)}
+                      onDrop={handleBackDrop}
+                      onClick={() => document.getElementById('book-back-cover-input').click()}
+                      style={{
+                        flex: 1, minWidth: 0, padding: 12, textAlign: 'center',
+                        border: `2px dashed ${backDragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
+                        borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
+                        background: backDragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
+                      }}
+                    >
+                      <input id="book-back-cover-input" type="file" accept="image/png,image/jpeg" style={{ display: 'none' }} onChange={(e) => handleBackFile(e.target.files[0])} />
+                      <div style={{ position: 'relative', display: 'inline-block' }}>
+                        <BookCoverThumb coverUrl={backCoverPreview} size={56} />
+                        {backCoverPreview && (
+                          <button type="button" onClick={removeBackCover} style={{ position: 'absolute', top: -8, right: -8, width: 20, height: 20, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                            <X size={11} color="var(--sl)" />
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--gd)', marginTop: 8 }}>Back</div>
+                    </div>
+                  </div>
+                  <div className="mg-field-hint">Portrait 2:3 looks best. The back cover shows on the book's own page.</div>
                 </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
-                  Shown alongside the front cover on the book's detail page
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Book Title <span className="req">*</span></label>
+                  <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. The Founder's Playbook" required style={{ width: '100%' }} />
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Author <span className="opt">(only if different from you)</span></label>
+                  <input className="input" type="text" value={form.author} onChange={(e) => set('author', e.target.value)} placeholder="Leave blank to use your profile name" style={{ width: '100%' }} />
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Tagline</label>
+                  <input className="input" type="text" value={form.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="One-line description of the book" style={{ width: '100%' }} />
+                  <div className="mg-field-hint">Shown on your profile's book card.</div>
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Price <span className="req">*</span></label>
+                  <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 24" required />
                 </div>
               </div>
-            </div>
-          </div>
 
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Book Title <span style={{ color: '#e84444' }}>*</span></label>
-            <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. The Founder's Playbook" required style={{ width: '100%' }} />
-          </div>
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Overview <span className="opt">(optional)</span></label>
+                  <RichTextEditor
+                    value={form.overview}
+                    onChange={(v) => set('overview', v)}
+                    placeholder="A detailed description shown on the book's own detail page..."
+                    minHeight={150}
+                  />
+                  <div className="mg-field-hint">Shown on the book's dedicated page, opened from your profile.</div>
+                </div>
 
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-              Author <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(only if different from you)</span>
-            </label>
-            <input className="input" type="text" value={form.author} onChange={(e) => set('author', e.target.value)} placeholder="Leave blank to use your profile name" style={{ width: '100%' }} />
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Tagline</label>
-            <input className="input" type="text" value={form.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="One-line description of the book" style={{ width: '100%' }} />
-            <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>Shown on your profile's book card</div>
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-              Overview <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(optional)</span>
-            </label>
-            <RichTextEditor
-              value={form.overview}
-              onChange={(v) => set('overview', v)}
-              placeholder="A detailed description shown on the book's own detail page..."
-              minHeight={130}
-            />
-            <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
-              Shown on the book's dedicated detail page, opened when clicking the cover on your profile
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Price <span style={{ color: '#e84444' }}>*</span></label>
-            <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 24" required />
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
-              Purchase Options <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(enable at least one)</span>
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <ToggleRow
-                title="Buy Now"
-                sub="Checkout on mindGigs — the PDF downloads here"
-                checked={form.buyNowEnabled}
-                onChange={() => set('buyNowEnabled', !form.buyNowEnabled)}
-              />
-              {form.buyNowEnabled && (
-                <div style={{ paddingLeft: 4 }}>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-                    Book PDF <span style={{ color: '#e84444' }}>*</span>
-                  </label>
-                  <div
-                    onDragOver={(e) => { e.preventDefault(); setPdfDragging(true); }}
-                    onDragLeave={() => setPdfDragging(false)}
-                    onDrop={handlePdfDrop}
-                    onClick={() => document.getElementById('book-pdf-input').click()}
-                    style={{
-                      border: `2px dashed ${pdfDragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
-                      borderRadius: 12, padding: '22px 18px', textAlign: 'center', cursor: 'pointer',
-                      background: pdfDragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
-                      transition: 'all 0.2s', position: 'relative',
-                    }}
-                  >
-                    <input
-                      id="book-pdf-input"
-                      type="file"
-                      accept="application/pdf,.pdf"
-                      style={{ display: 'none' }}
-                      onChange={(e) => handlePdfFile(e.target.files[0])}
+                <div className="mg-field">
+                  <label className="mg-field-label">Purchase Options <span className="opt">(enable at least one)</span></label>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <ToggleRow
+                      title="Buy Now"
+                      sub="Checkout on mindGigs — the PDF downloads here"
+                      checked={form.buyNowEnabled}
+                      onChange={() => set('buyNowEnabled', !form.buyNowEnabled)}
                     />
-                    {form.fileName ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={removePdf}
-                          title="Remove PDF"
-                          style={{ position: 'absolute', top: 8, right: 8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.16)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                    {form.buyNowEnabled && (
+                      <div>
+                        <label className="mg-field-label" style={{ fontSize: '0.8rem' }}>Book PDF <span className="req">*</span></label>
+                        <div
+                          onDragOver={(e) => { e.preventDefault(); setPdfDragging(true); }}
+                          onDragLeave={() => setPdfDragging(false)}
+                          onDrop={handlePdfDrop}
+                          onClick={() => document.getElementById('book-pdf-input').click()}
+                          style={{
+                            border: `2px dashed ${pdfDragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
+                            borderRadius: 12, padding: '18px 16px', textAlign: 'center', cursor: 'pointer',
+                            background: pdfDragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
+                            transition: 'all 0.2s', position: 'relative',
+                          }}
                         >
-                          <X size={12} color="var(--sl)" />
-                        </button>
-                        <FileText size={26} color="var(--teal)" style={{ marginBottom: 6 }} />
-                        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--teal)', wordBreak: 'break-word' }}>{form.fileName}</div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
-                          {formatFileSize(form.fileSize) ? `${formatFileSize(form.fileSize)} · ` : ''}
-                          {pdfFile ? 'Uploads when you save' : 'Stored on mindGigs'} · click to replace
+                          <input id="book-pdf-input" type="file" accept="application/pdf,.pdf" style={{ display: 'none' }} onChange={(e) => handlePdfFile(e.target.files[0])} />
+                          {form.fileName ? (
+                            <>
+                              <button type="button" onClick={removePdf} title="Remove PDF" style={{ position: 'absolute', top: 8, right: 8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.16)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                                <X size={12} color="var(--sl)" />
+                              </button>
+                              <FileText size={24} color="var(--teal)" style={{ marginBottom: 6 }} />
+                              <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--teal)', wordBreak: 'break-word' }}>{form.fileName}</div>
+                              <div style={{ fontSize: '0.73rem', color: 'var(--mu)', marginTop: 4 }}>
+                                {formatFileSize(form.fileSize) ? `${formatFileSize(form.fileSize)} · ` : ''}
+                                {pdfFile ? 'Uploads when you save' : 'Stored on mindGigs'} · click to replace
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <UploadCloud size={26} color="var(--mu)" style={{ marginBottom: 6 }} />
+                              <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--gd)' }}>Drag &amp; drop or click to upload</div>
+                              <div style={{ fontSize: '0.73rem', color: 'var(--mu)', marginTop: 4 }}>PDF only · up to 50 MB</div>
+                            </>
+                          )}
                         </div>
-                      </>
-                    ) : (
-                      <>
-                        <UploadCloud size={28} color="var(--mu)" style={{ marginBottom: 6 }} />
-                        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Drag & drop or click to upload</div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>PDF only · up to 50 MB</div>
-                      </>
+                        <div className="mg-field-hint">
+                          Buyers download this from mindGigs after paying. The file stays private —
+                          each download link is issued only to someone who bought the book.
+                        </div>
+                      </div>
+                    )}
+
+                    <ToggleRow
+                      title="Buy on Amazon"
+                      sub="Sends buyers to an external retailer link"
+                      checked={form.amazonEnabled}
+                      onChange={() => set('amazonEnabled', !form.amazonEnabled)}
+                    />
+                    {form.amazonEnabled && (
+                      <div>
+                        <label className="mg-field-label" style={{ fontSize: '0.8rem' }}>Retailer Link <span className="req">*</span></label>
+                        <input className="input" type="url" value={form.link} onChange={(e) => set('link', e.target.value)} placeholder="https://amazon/..." required style={{ width: '100%' }} />
+                      </div>
+                    )}
+
+                    <ToggleRow
+                      title="Custom Button"
+                      sub="Your own button — any store or link you choose"
+                      checked={form.customEnabled}
+                      onChange={() => set('customEnabled', !form.customEnabled)}
+                    />
+                    {form.customEnabled && (
+                      <div>
+                        <label className="mg-field-label" style={{ fontSize: '0.8rem' }}>Button Label <span className="req">*</span></label>
+                        <input className="input" type="text" value={form.customLabel} onChange={(e) => set('customLabel', e.target.value)} placeholder="e.g. Buy on Barnes & Noble" maxLength={40} required style={{ width: '100%' }} />
+                        <label className="mg-field-label" style={{ fontSize: '0.8rem', marginTop: 12 }}>Button Link <span className="req">*</span></label>
+                        <input className="input" type="url" value={form.customLink} onChange={(e) => set('customLink', e.target.value)} placeholder="https://..." required style={{ width: '100%' }} />
+                        <div className="mg-field-hint">Opens in a new tab — your own store, a publisher page, or any retailer.</div>
+                      </div>
                     )}
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
-                    Buyers download this straight from mindGigs after paying. It's never shared publicly —
-                    the file stays private and each download link is issued only to someone who bought the book.
+                </div>
+              </div>
+
+              <div className="mg-form-full" style={{ marginTop: 4 }}>
+                <div className="mg-switch-row">
+                  <div>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Listed for Sale</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible on your public profile</div>
+                  </div>
+                  <div onClick={() => set('active', !form.active)} role="switch" aria-checked={form.active} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
+                    <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
                   </div>
                 </div>
-              )}
-
-              <ToggleRow
-                title="Buy on Amazon"
-                sub="Sends buyers to an external retailer link"
-                checked={form.amazonEnabled}
-                onChange={() => set('amazonEnabled', !form.amazonEnabled)}
-              />
-              {form.amazonEnabled && (
-                <div style={{ paddingLeft: 4 }}>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Retailer Link <span style={{ color: '#e84444' }}>*</span></label>
-                  <input className="input" type="url" value={form.link} onChange={(e) => set('link', e.target.value)} placeholder="https://amazon/..." required style={{ width: '100%' }} />
-                </div>
-              )}
-
-              <ToggleRow
-                title="Custom Button"
-                sub="Your own button — any store or link you choose"
-                checked={form.customEnabled}
-                onChange={() => set('customEnabled', !form.customEnabled)}
-              />
-              {form.customEnabled && (
-                <div style={{ paddingLeft: 4 }}>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Button Label <span style={{ color: '#e84444' }}>*</span></label>
-                  <input
-                    className="input"
-                    type="text"
-                    value={form.customLabel}
-                    onChange={(e) => set('customLabel', e.target.value)}
-                    placeholder="e.g. Buy on Barnes & Noble"
-                    maxLength={40}
-                    required
-                    style={{ width: '100%' }}
-                  />
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--gd)', marginTop: 12, marginBottom: 6 }}>Button Link <span style={{ color: '#e84444' }}>*</span></label>
-                  <input className="input" type="url" value={form.customLink} onChange={(e) => set('customLink', e.target.value)} placeholder="https://..." required style={{ width: '100%' }} />
-                  <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
-                    Opens in a new tab — use it for your own store, a publisher page, or any other retailer.
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28, padding: '14px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
-            <div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Listed for Sale</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Visible on your public profile</div>
-            </div>
-            <div onClick={() => set('active', !form.active)} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
-              <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" onClick={onClose} className="btn btn-gh" style={{ flex: 1 }}>Cancel</button>
-            <button type="submit" className="btn btn-gr" style={{ flex: 2 }} disabled={uploading}>
-              {uploading ? 'Uploading...' : isNew ? 'Add Book' : 'Save Changes'}
-            </button>
-          </div>
-
-          {!isNew && onDelete && (
-            <>
-              <div style={{ height: 1, background: 'rgba(0,0,0,0.06)', margin: '20px 0 16px' }} />
-              <button
-                type="button"
-                onClick={onDelete}
-                style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid rgba(232,68,68,0.25)', background: 'rgba(232,68,68,0.06)', color: '#e84444', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem', transition: 'background 0.15s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                onMouseOver={(e) => (e.currentTarget.style.background = 'rgba(232,68,68,0.14)')}
-                onMouseOut={(e) => (e.currentTarget.style.background = 'rgba(232,68,68,0.06)')}
-              >
-                <Trash2 size={14} /> Remove Book
+          <div className="mg-modal-foot">
+            {!isNew && onDelete && (
+              <button type="button" className="mg-modal-delete" onClick={onDelete}>
+                <Trash2 size={14} /> Remove
               </button>
-            </>
-          )}
+            )}
+            <div className="mg-modal-actions">
+              <button type="button" onClick={onClose} className="btn btn-gh">Cancel</button>
+              <button type="submit" className="btn btn-gr" disabled={uploading}>
+                {uploading ? 'Uploading...' : isNew ? 'Add Book' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
         </form>
       </div>
     </div>
@@ -620,20 +557,18 @@ function BookQRModal({ book, url, notify, onClose }) {
   };
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'clamp(10px, 3vw, 20px)' }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
-        <div style={{ padding: 'clamp(16px, 4vw, 22px) clamp(18px, 5vw, 26px)', borderBottom: '1px solid rgba(0,0,0,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <div>
-            <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--gd)' }}>Book QR Code</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>Scanning it opens {book.title}</div>
+    <div className="mg-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      {/* Narrow on purpose — it is one QR code and two buttons. */}
+      <div className="mg-modal-panel" style={{ maxWidth: 420 }}>
+        <div className="mg-modal-head">
+          <div style={{ minWidth: 0 }}>
+            <div className="mg-modal-title" style={{ fontSize: '1.05rem' }}>Book QR Code</div>
+            <div className="mg-modal-sub">Scanning it opens {book.title}</div>
           </div>
-          <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sl)', fontWeight: 700, flexShrink: 0 }}>×</button>
+          <button type="button" className="mg-modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        <div style={{ padding: 'clamp(18px, 5vw, 26px)', textAlign: 'center' }}>
+        <div className="mg-modal-body" style={{ textAlign: 'center' }}>
           <div style={{
             width: 220, height: 220, margin: '0 auto 16px',
             borderRadius: 12, background: '#fff', border: '1px solid rgba(0,0,0,0.08)',

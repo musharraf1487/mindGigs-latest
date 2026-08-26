@@ -195,145 +195,143 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }} onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 560, boxShadow: '0 24px 60px rgba(0,0,0,0.18)', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
-        <div style={{ padding: '24px 28px', borderBottom: '1px solid rgba(0,0,0,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
+    <div className="mg-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="mg-modal-panel is-wide">
+        <div className="mg-modal-head">
           <div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>{isNew ? 'Create Subscription Plan' : 'Edit Subscription Plan'}</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--mu)', marginTop: 2 }}>Define the recurring plan details.</div>
+            <div className="mg-modal-title">{isNew ? 'Create Subscription Plan' : 'Edit Subscription Plan'}</div>
+            <div className="mg-modal-sub">Define the recurring plan details.</div>
           </div>
-          <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.05)', cursor: 'pointer', fontSize: '1.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sl)', fontWeight: 700 }}>×</button>
+          <button type="button" className="mg-modal-close" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: 28 }}>
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 8 }}>
-              Plan Image <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(PNG or JPG, optional)</span>
-            </label>
-            <div
-              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleImageDrop}
-              onClick={() => document.getElementById('sub-image-input').click()}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 16, padding: 16,
-                border: `2px dashed ${dragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
-                borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
-                background: dragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
-              }}
-            >
-              <input
-                id="sub-image-input"
-                type="file"
-                accept="image/png,image/jpeg"
-                style={{ display: 'none' }}
-                onChange={(e) => handleImageFile(e.target.files[0])}
-              />
-              <div style={{ position: 'relative' }}>
-                <SubImageThumb imageUrl={imagePreview} />
-                {imagePreview && (
-                  <button
-                    type="button"
-                    onClick={removeImage}
-                    style={{ position: 'absolute', top: -8, right: -8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+        <form onSubmit={handleSubmit} className="mg-modal-form">
+          <div className="mg-modal-body">
+            <div className="mg-form-grid">
+              {/* Left: what the plan is and what it costs. Right: what the
+                  subscriber actually gets — the description and the benefit
+                  list, which are the two things that want room to grow. */}
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Plan Image <span className="opt">(PNG or JPG, optional)</span></label>
+                  <div
+                    onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={handleImageDrop}
+                    onClick={() => document.getElementById('sub-image-input').click()}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 14, padding: 14,
+                      border: `2px dashed ${dragging ? 'var(--teal)' : 'rgba(0,0,0,0.12)'}`,
+                      borderRadius: 12, cursor: 'pointer', transition: 'all 0.2s',
+                      background: dragging ? 'rgba(26,184,160,0.04)' : 'rgba(0,0,0,0.01)',
+                    }}
                   >
-                    <X size={12} color="var(--sl)" />
-                  </button>
-                )}
-              </div>
-              <div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>
-                  {imagePreview ? 'Change plan image' : 'Upload plan image'}
+                    <input
+                      id="sub-image-input"
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      style={{ display: 'none' }}
+                      onChange={(e) => handleImageFile(e.target.files[0])}
+                    />
+                    <div style={{ position: 'relative' }}>
+                      <SubImageThumb imageUrl={imagePreview} size={52} />
+                      {imagePreview && (
+                        <button
+                          type="button"
+                          onClick={removeImage}
+                          style={{ position: 'absolute', top: -8, right: -8, width: 22, height: 22, borderRadius: '50%', background: '#fff', border: '1px solid rgba(0,0,0,0.12)', boxShadow: '0 2px 6px rgba(0,0,0,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                        >
+                          <X size={12} color="var(--sl)" />
+                        </button>
+                      )}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--gd)' }}>
+                        {imagePreview ? 'Change plan image' : 'Upload plan image'}
+                      </div>
+                      <div style={{ fontSize: '0.73rem', color: 'var(--mu)', marginTop: 3 }}>
+                        Drag &amp; drop or click · shown on your profile
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
-                  Drag & drop or click to browse · shown on your public profile
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Plan Title <span className="req">*</span></label>
+                  <input className="input" type="text" value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} placeholder="e.g. VIP Inner Circle" required style={{ width: '100%' }} />
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Monthly Price <span className="req">*</span></label>
+                  <PriceInput currency={currency} value={form.price} onChange={v => setForm(p => ({ ...p, price: v }))} placeholder="e.g. 199/mo" required />
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">External Subscription Link <span className="opt">(optional)</span></label>
+                  <input
+                    className="input"
+                    type="url"
+                    value={form.link || ''}
+                    onChange={e => setForm(p => ({ ...p, link: e.target.value }))}
+                    placeholder="https://yourname.substack.com"
+                    style={{ width: '100%' }}
+                  />
+                  <div className="mg-field-hint" style={{ color: linkInvalid ? '#e84444' : 'var(--mu)' }}>
+                    {linkInvalid
+                      ? 'That doesn’t look like a valid web address. Use a full https:// link.'
+                      : 'Leave blank to sell through mindGigs. With a link, Subscribe sends visitors straight there — no checkout, and no commission.'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mg-form-col">
+                <div className="mg-field">
+                  <label className="mg-field-label">Description</label>
+                  <RichTextEditor
+                    value={form.desc || ''}
+                    onChange={(v) => setForm(p => ({ ...p, desc: v }))}
+                    placeholder="What is this membership plan for?"
+                    minHeight={150}
+                  />
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Included Benefits</label>
+                  {form.benefits.map((b, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                      <input className="input" type="text" value={b} onChange={e => updateBenefit(i, e.target.value)} placeholder="e.g. Weekly Q&A calls" style={{ flex: 1, minWidth: 0 }} />
+                      <button type="button" onClick={() => removeBenefit(i)} aria-label="Remove benefit" style={{ width: 40, height: 44, borderRadius: 8, border: '1px solid rgba(0,0,0,0.1)', background: 'rgba(0,0,0,0.02)', cursor: 'pointer', color: 'var(--mu)', fontSize: '1.1rem', flexShrink: 0 }}>×</button>
+                    </div>
+                  ))}
+                  <button type="button" onClick={addBenefit} style={{ fontSize: '0.8rem', color: 'var(--teal)', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0' }}>+ Add Benefit</button>
+                </div>
+              </div>
+
+              <div className="mg-form-full" style={{ marginTop: 4 }}>
+                <div className="mg-switch-row">
+                  <div>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Plan</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Allow new subscribers to join</div>
+                  </div>
+                  <div onClick={() => setForm(p => ({ ...p, active: !p.active }))} role="switch" aria-checked={form.active} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
+                    <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Plan Title *</label>
-            <input className="input" type="text" value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} placeholder="e.g. VIP Inner Circle" required style={{ width: '100%' }} />
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Description</label>
-            <RichTextEditor
-              value={form.desc || ''}
-              onChange={(v) => setForm(p => ({ ...p, desc: v }))}
-              placeholder="What is this membership plan for?"
-              minHeight={130}
-            />
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Monthly Price *</label>
-            <PriceInput currency={currency} value={form.price} onChange={v => setForm(p => ({ ...p, price: v }))} placeholder="e.g. 199/mo" required />
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>
-              External Subscription Link <span style={{ color: 'var(--mu)', fontWeight: 400 }}>(optional)</span>
-            </label>
-            <input
-              className="input"
-              type="url"
-              value={form.link || ''}
-              onChange={e => setForm(p => ({ ...p, link: e.target.value }))}
-              placeholder="https://yourname.substack.com"
-              style={{ width: '100%' }}
-            />
-            <div style={{
-              fontSize: '0.75rem', marginTop: 6, lineHeight: 1.5,
-              color: linkInvalid ? '#e84444' : 'var(--mu)',
-            }}>
-              {linkInvalid
-                ? 'That doesn’t look like a valid web address. Use a full https:// link.'
-                : 'Leave blank to sell this plan through mindGigs. If you add a link, Subscribe sends visitors straight there — no checkout, and no commission is earned on it.'}
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Included Benefits</label>
-            {form.benefits.map((b, i) => (
-              <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                <input className="input" type="text" value={b} onChange={e => updateBenefit(i, e.target.value)} placeholder="e.g. Weekly Q&A calls" style={{ flex: 1 }} />
-                <button type="button" onClick={() => removeBenefit(i)} style={{ width: 44, height: 44, borderRadius: 8, border: '1px solid rgba(0,0,0,0.1)', background: 'rgba(0,0,0,0.02)', cursor: 'pointer', color: 'var(--mu)', fontSize: '1.2rem' }}>×</button>
-              </div>
-            ))}
-            <button type="button" onClick={addBenefit} style={{ fontSize: '0.8rem', color: 'var(--teal)', fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0' }}>+ Add Benefit</button>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28, padding: '14px 16px', background: 'rgba(0,0,0,0.02)', borderRadius: 10 }}>
-            <div>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Plan</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Allow new subscribers to join</div>
-            </div>
-            <div onClick={() => setForm(p => ({ ...p, active: !p.active }))} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
-              <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" onClick={onClose} className="btn btn-gh" style={{ flex: 1 }}>Cancel</button>
-            <button type="submit" className="btn btn-gr" style={{ flex: 2 }} disabled={uploading}>{uploading ? 'Uploading...' : isNew ? 'Create Plan' : 'Save Changes'}</button>
-          </div>
-
-          {!isNew && onDelete && (
-            <>
-              <div style={{ height: 1, background: 'rgba(0,0,0,0.06)', margin: '20px 0 16px' }} />
-              <button
-                type="button"
-                onClick={onDelete}
-                style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid rgba(232,68,68,0.25)', background: 'rgba(232,68,68,0.06)', color: '#e84444', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem', transition: 'background 0.15s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                onMouseOver={e => e.currentTarget.style.background = 'rgba(232,68,68,0.14)'}
-                onMouseOut={e => e.currentTarget.style.background = 'rgba(232,68,68,0.06)'}
-              >
-                <Trash2 size={14} /> Delete Plan
+          <div className="mg-modal-foot">
+            {!isNew && onDelete && (
+              <button type="button" className="mg-modal-delete" onClick={onDelete}>
+                <Trash2 size={14} /> Delete
               </button>
-            </>
-          )}
+            )}
+            <div className="mg-modal-actions">
+              <button type="button" onClick={onClose} className="btn btn-gh">Cancel</button>
+              <button type="submit" className="btn btn-gr" disabled={uploading}>{uploading ? 'Uploading...' : isNew ? 'Create Plan' : 'Save Changes'}</button>
+            </div>
+          </div>
         </form>
       </div>
     </div>
