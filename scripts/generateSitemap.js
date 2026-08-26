@@ -12,6 +12,7 @@
  *   /experts               the directory
  *   /experts/{category}    the directory, filtered
  *   /privacy               the privacy policy
+ *   /login                 the sign-in page
  *
  * — and leaves the URL untouched for everything else. Login, signup and the
  * dashboards have no distinct URL at all; they render at whatever path the
@@ -110,11 +111,17 @@ async function main() {
 
   entries.push(urlEntry({ loc: `${ORIGIN}/experts`, changefreq: 'daily', priority: '0.9', lastmod: today }));
 
-  // The privacy policy. The only non-expert page here besides the homepage and
-  // the directory — it has a fixed address and fixed content, so unlike the
-  // signed-in app screens it's a real, citable URL. Low priority and yearly:
-  // it should be findable, not competing with the pages that sell anything.
+  // The privacy policy and the login page. The only non-expert pages here
+  // besides the homepage and the directory — both have a fixed address and
+  // fixed content, so unlike the rest of the signed-in app screens they're
+  // real, citable URLs. Low priority and yearly: they should be findable, not
+  // competing with the pages that sell anything.
+  //
+  // A login page in a sitemap is unusual, and it's here on purpose: "<brand>
+  // login" is a navigational search, and without this the only way Google
+  // finds the URL is the header link on every page.
   entries.push(urlEntry({ loc: `${ORIGIN}/privacy`, changefreq: 'yearly', priority: '0.3' }));
+  entries.push(urlEntry({ loc: `${ORIGIN}/login`, changefreq: 'yearly', priority: '0.3' }));
 
   for (const c of EXPERT_CATEGORIES) {
     if (!inUse.has(c)) continue;

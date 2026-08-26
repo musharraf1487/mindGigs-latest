@@ -9,13 +9,19 @@
 User-agent: *
 Allow: /
 
-# Signed-in app screens. These are client-side routes: every one of them
-# returns the same index.html shell, so letting them be crawled just produces a
-# pile of URLs with identical title/description and nothing behind them. The
+# /login is deliberately NOT in the block list below. It's the one app screen
+# with a fixed address and stable content (STATIC_ROUTES in src/App.jsx), and
+# "mindgigs login" is a search people make — blocked, that query resolved to
+# the homepage. Keep it crawlable; loginMeta() in src/utils/seo.js supplies its
+# title, description and canonical.
+
+# The rest of the signed-in app screens. These are client-side routes with no
+# address of their own: every one returns the same index.html shell and then
+# renders whatever the router decides, so letting them be crawled just produces
+# a pile of URLs with identical title/description and nothing behind them. The
 # names match RESERVED_HANDLES in src/services/handleService.js — they can
 # never be a real expert's vanity URL, so none of these patterns can shadow a
 # profile page.
-Disallow: /login
 Disallow: /signup
 Disallow: /onboarding
 Disallow: /dashboard

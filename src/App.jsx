@@ -20,7 +20,7 @@ import { captureReferralFromUrl, REFERRAL_PARAM_ALIAS } from './services/referra
 import { getBooking } from './services/bookingService';
 import { intentDestination } from './services/pendingIntentService';
 import { slugify } from './utils/slug';
-import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, resolvingMeta } from './utils/seo';
+import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, loginMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
 import './styles/utilities.css';
@@ -106,7 +106,13 @@ function getDirectoryRouteFromLocation() {
 // getPendingPathFromLocation() returns null for them and the app quietly
 // treated /privacy as "no route at all" and rendered the homepage. Being
 // reserved is what stops an expert claiming the handle; it is not a route.
-const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney' };
+//
+// `login` is the odd one out: it isn't a document, it's an app screen. It's
+// here because "<brand> login" is a search people actually make, and because a
+// sign-in link is a thing you send someone. Both need an address. The rest of
+// the app screens — signup, booking, the dashboards — still have none, and
+// still render at whatever URL the visitor happened to arrive on.
+const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney', login: 'login' };
 
 function getStaticRouteFromLocation() {
   const parts = pathSegments();
@@ -680,7 +686,7 @@ export default function App() {
   // role to route on any more.
   useEffect(() => {
     if (!userData || page !== 'login') return;
-    if (userData.role === 'admin') { setPage('admin-dashboard'); notify('Welcome back!'); return; }
+    if (userData.role === 'admin') { nav('admin-dashboard'); notify('Welcome back!'); return; }
     // A flow that sent them here mid-way (booking, so far) wins over both of
     // the rules below — signing in was a detour inside it, not a destination.
     // nav() rather than setPage(): the flow needs its expert and session props
@@ -696,7 +702,10 @@ export default function App() {
     // swaps to the profile menu, and the dashboard is one click away from
     // there. Only an explicit dashboard visit opens one.
     const dest = preLoginPage && !['login', 'signup'].includes(preLoginPage) ? preLoginPage : 'landingboard';
-    setPage(dest);
+    // nav(), not setPage(): /login is a real address now, so leaving it has to
+    // clear it. setPage() left the URL reading /login for the whole signed-in
+    // session, and a reload would have dropped them back on the login form.
+    nav(dest);
     notify('Welcome back!');
   }, [userData, page, preLoginPage]);
 
@@ -933,6 +942,10 @@ export default function App() {
       meta = privacyMeta();
     } else if (page === 'makemoney') {
       meta = makeMoneyMeta();
+    } else if (page === 'login') {
+      // The one app screen that's indexed. See loginMeta() for why it qualifies
+      // and signup doesn't.
+      meta = loginMeta();
     } else if (page === 'landingboard') {
       // Also the fallback when a vanity URL matches no expert (see the pending
       // path resolver above), so the canonical here deliberately points at the

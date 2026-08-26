@@ -408,6 +408,36 @@ export function privacyMeta() {
 }
 
 /**
+ * The login page, at /login.
+ *
+ * Indexable, unlike every other signed-in-app screen, for one specific reason:
+ * "<brand> login" is among the most common navigational searches people make,
+ * and the page that query wants is this one. Left noindex it resolved to the
+ * homepage, where the visitor had to find the button themselves — which is the
+ * friction giving it an address was meant to remove.
+ *
+ * It qualifies where signup and the dashboards don't: it owns a fixed address
+ * (STATIC_ROUTES in App.jsx), renders the same thing every time, and therefore
+ * has an honest canonical to point at.
+ *
+ * No jsonLd. A sign-in form is not an entity worth marking up, and this file's
+ * rule is to emit structured data only for things actually on the page.
+ */
+export function loginMeta() {
+  return {
+    ...DEFAULT_META,
+    // Not 'Log In to mindGigs' — composeTitle appends the brand, and saying it
+    // twice spends half a SERP line on nothing.
+    title: composeTitle('Log In'),
+    description:
+      'Log in to your mindGigs account to manage your bookings, purchases and '
+      + 'referrals — and, if you sell, your expert profile, offers and earnings.',
+    canonical: siteUrl('login'),
+    noindex: false,
+  };
+}
+
+/**
  * /makemoney — the guide to earning on the platform.
  *
  * Indexable for the same reasons the privacy policy is, plus one of its own:
