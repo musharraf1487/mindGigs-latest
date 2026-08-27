@@ -60,37 +60,37 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
 
         <form onSubmit={handleSubmit} className="mg-modal-form">
           <div className="mg-modal-body">
-            <div className="mg-form-grid">
+            <div className="mg-form-stack">
               {/* Left: the facts about the session. Right: the pitch, which is
                   the only field that wants real height. */}
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Session Title <span className="req">*</span></label>
                   <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. 60-min Strategy Deep Dive" required style={{ width: '100%' }} />
                 </div>
-                <div className="mg-field">
+                <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
                   <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 250" required />
                 </div>
-                <div className="mg-field">
+                <div className="mg-field is-short">
                   <label className="mg-field-label">Duration</label>
                   <input className="input" type="text" value={form.duration} onChange={(e) => set('duration', e.target.value)} placeholder="e.g. 60 min" style={{ width: '100%' }} />
                 </div>
               </div>
 
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Description</label>
                   <RichTextEditor
                     value={form.desc}
                     onChange={(v) => set('desc', v)}
                     placeholder="What will clients get out of this session?"
-                    minHeight={190}
+                    minHeight={150}
                   />
                 </div>
               </div>
 
-              <div className="mg-form-full" style={{ marginTop: 4 }}>
+              <div className="mg-form-group">
                 <div className="mg-switch-row">
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Listing</div>

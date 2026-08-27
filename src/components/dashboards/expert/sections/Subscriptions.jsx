@@ -207,11 +207,11 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
 
         <form onSubmit={handleSubmit} className="mg-modal-form">
           <div className="mg-modal-body">
-            <div className="mg-form-grid">
+            <div className="mg-form-stack">
               {/* Left: what the plan is and what it costs. Right: what the
                   subscriber actually gets — the description and the benefit
                   list, which are the two things that want room to grow. */}
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Plan Image <span className="opt">(PNG or JPG, optional)</span></label>
                   <div
@@ -261,7 +261,7 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
                   <input className="input" type="text" value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} placeholder="e.g. VIP Inner Circle" required style={{ width: '100%' }} />
                 </div>
 
-                <div className="mg-field">
+                <div className="mg-field is-short">
                   <label className="mg-field-label">Monthly Price <span className="req">*</span></label>
                   <PriceInput currency={currency} value={form.price} onChange={v => setForm(p => ({ ...p, price: v }))} placeholder="e.g. 199/mo" required />
                 </div>
@@ -284,14 +284,14 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
                 </div>
               </div>
 
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Description</label>
                   <RichTextEditor
                     value={form.desc || ''}
                     onChange={(v) => setForm(p => ({ ...p, desc: v }))}
                     placeholder="What is this membership plan for?"
-                    minHeight={150}
+                    minHeight={130}
                   />
                 </div>
 
@@ -307,7 +307,7 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
                 </div>
               </div>
 
-              <div className="mg-form-full" style={{ marginTop: 4 }}>
+              <div className="mg-form-group">
                 <div className="mg-switch-row">
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Plan</div>

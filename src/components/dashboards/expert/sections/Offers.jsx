@@ -107,8 +107,8 @@ function OfferModal({ offer, onSave, onClose }) {
               </div>
             </div>
 
-            <div className="mg-form-grid">
-              <div className="mg-form-col">
+            <div className="mg-form-stack">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Title <span className="req">*</span></label>
                   <input
@@ -122,7 +122,7 @@ function OfferModal({ offer, onSave, onClose }) {
                   />
                 </div>
 
-                <div className="mg-field">
+                <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
                   <PriceInput
                     currency={currency}
@@ -134,7 +134,7 @@ function OfferModal({ offer, onSave, onClose }) {
                 </div>
 
                 {form.category === 'Session' && (
-                  <div className="mg-field">
+                  <div className="mg-field is-short">
                     <label className="mg-field-label">Duration</label>
                     <input
                       className="input"
@@ -148,19 +148,19 @@ function OfferModal({ offer, onSave, onClose }) {
                 )}
               </div>
 
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Description</label>
                   <RichTextEditor
                     value={form.desc}
                     onChange={(v) => set('desc', v)}
                     placeholder="Describe what clients get from this offer..."
-                    minHeight={form.category === 'Session' ? 190 : 150}
+                    minHeight={form.category === 'Session' ? 150 : 130}
                   />
                 </div>
               </div>
 
-              <div className="mg-form-full" style={{ marginTop: 4 }}>
+              <div className="mg-form-group">
                 <div className="mg-switch-row">
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Listing</div>

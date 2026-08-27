@@ -236,38 +236,38 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
 
         <form onSubmit={handleSubmit} className="mg-modal-form">
           <div className="mg-modal-body">
-            <div className="mg-form-grid">
+            <div className="mg-form-stack">
               {/* Left: what it is and what it costs. Right: the pitch. */}
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Title <span className="req">*</span></label>
                   <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Custom Workshop for Your Team" required style={{ width: '100%' }} />
                 </div>
-                <div className="mg-field">
+                <div className="mg-field is-short">
                   <label className="mg-field-label">Category <span className="opt">(optional)</span></label>
                   <input className="input" type="text" value={form.type} onChange={(e) => set('type', e.target.value)} placeholder="e.g. Workshop" style={{ width: '100%' }} />
                 </div>
-                <div className="mg-field">
+                <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="opt">(optional)</span></label>
                   <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 500 or leave blank" />
                 </div>
               </div>
 
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Description</label>
                   <RichTextEditor
                     value={form.desc}
                     onChange={(v) => set('desc', v)}
                     placeholder="Describe what this offering includes..."
-                    minHeight={200}
+                    minHeight={160}
                   />
                 </div>
               </div>
 
               {/* Full width: the plan preview lists a line per plan, and it
                   reads as a block of terms rather than as a field. */}
-              <div className="mg-form-full">
+              <div className="mg-form-group">
                 <InstallmentFields
                   config={form.installments}
                   priceCents={priceCents}
@@ -276,7 +276,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                 />
               </div>
 
-              <div className="mg-form-full">
+              <div className="mg-form-group">
                 <div className="mg-switch-row">
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Active Listing</div>

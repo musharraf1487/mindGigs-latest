@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { EXPERT_CATEGORIES, normalizeCategory } from '../../data/categories';
+import { ChipScroller } from '../common/ChipScroller';
 import { toPlainText } from '../../utils/richTextSyntax';
 
 const FEATURES = [
@@ -528,16 +529,19 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCa
                             />
                         </div>
 
-                        {/* Category Pills */}
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {/* Category Pills. One scrolling line rather than a
+                            wrapping block — see ChipScroller. */}
+                        <ChipScroller label="Categories">
                             {categories.map((cat) => {
                                 const isActive = activeCategory === cat;
                                 return (
                                     <button
                                         key={cat}
+                                        data-active={isActive || undefined}
                                         onClick={() => selectCategory(cat)}
                                         style={{
                                             padding: '9px 20px', borderRadius: '999px',
+                                            whiteSpace: 'nowrap',
                                             background: isActive ? '#19b5a6' : 'white',
                                             color: isActive ? 'white' : '#5a6a7a',
                                             fontFamily: 'var(--fb)', fontSize: '.83rem',
@@ -554,7 +558,7 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCa
                                     </button>
                                 );
                             })}
-                        </div>
+                        </ChipScroller>
                     </div>
 
                     {/* Grid */}

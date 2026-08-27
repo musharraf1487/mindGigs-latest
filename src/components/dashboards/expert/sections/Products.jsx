@@ -185,28 +185,28 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
               </div>
             </div>
 
-            <div className="mg-form-grid">
+            <div className="mg-form-stack">
               {/* Left: what it is and what it costs. Right: how the buyer
                   actually receives it — the image, the file and the link, which
                   belong together because between them they ARE the delivery. */}
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Product Title <span className="req">*</span></label>
                   <input className="input" type="text" value={form.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Pitch Deck Template" required style={{ width: '100%' }} />
                 </div>
 
-                <div className="mg-field">
+                <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
                   <PriceInput currency={currency} value={form.price} onChange={v => set('price', v)} placeholder="e.g. 79" required />
                 </div>
 
                 <div className="mg-field">
                   <label className="mg-field-label">Description</label>
-                  <AutoTextarea className="input" rows={5} value={form.description} onChange={e => set('description', e.target.value)} placeholder="What does this product help clients with?" style={{ width: '100%', resize: 'vertical', minHeight: 120 }} />
+                  <AutoTextarea className="input" rows={4} value={form.description} onChange={e => set('description', e.target.value)} placeholder="What does this product help clients with?" style={{ width: '100%', resize: 'vertical', minHeight: 104 }} />
                 </div>
               </div>
 
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Product Image <span className="opt">(PNG or JPG, optional)</span></label>
                   <div
@@ -283,7 +283,7 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
                 </div>
               </div>
 
-              <div className="mg-form-full" style={{ marginTop: 4 }}>
+              <div className="mg-form-group">
                 <div className="mg-switch-row">
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Listed for Sale</div>

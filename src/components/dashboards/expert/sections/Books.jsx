@@ -279,10 +279,10 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
 
         <form onSubmit={handleSubmit} className="mg-modal-form">
           <div className="mg-modal-body">
-            <div className="mg-form-grid">
+            <div className="mg-form-stack">
               {/* Left: the artefact — covers, who wrote it, what it costs.
                   Right: the words, and how a reader actually buys it. */}
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Covers <span className="opt">(PNG or JPG, optional)</span></label>
                   <div style={{ display: 'flex', gap: 10 }}>
@@ -356,20 +356,20 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
                   <div className="mg-field-hint">Shown on your profile's book card.</div>
                 </div>
 
-                <div className="mg-field">
+                <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
                   <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 24" required />
                 </div>
               </div>
 
-              <div className="mg-form-col">
+              <div className="mg-form-group">
                 <div className="mg-field">
                   <label className="mg-field-label">Overview <span className="opt">(optional)</span></label>
                   <RichTextEditor
                     value={form.overview}
                     onChange={(v) => set('overview', v)}
                     placeholder="A detailed description shown on the book's own detail page..."
-                    minHeight={150}
+                    minHeight={130}
                   />
                   <div className="mg-field-hint">Shown on the book's dedicated page, opened from your profile.</div>
                 </div>
@@ -458,7 +458,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
                 </div>
               </div>
 
-              <div className="mg-form-full" style={{ marginTop: 4 }}>
+              <div className="mg-form-group">
                 <div className="mg-switch-row">
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Listed for Sale</div>
