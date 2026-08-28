@@ -326,6 +326,10 @@ export function OrderSummaryModal({
   );
 }
 
+// The nav links are buttons (they route through nav(), not href), so they need
+// the anchor styling stripped back off to sit level with .lb-nav-link.
+const NAV_LINK_BTN = { background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', fontWeight: 500 };
+
 function SectionHeader({ icon, eyebrow, title }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
@@ -818,7 +822,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   const highlights = (expert.highlightsList || []).filter(isListed);
 
   return (
-    <div style={{ background: 'var(--cr)', minHeight: '100vh' }}>
+    <div className="lb-nav-offset" style={{ background: 'var(--cr)', minHeight: '100vh' }}>
       <OrderSummaryModal
         pendingPurchase={pendingPurchase}
         expert={expert}
@@ -852,60 +856,56 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           loading={checkoutLoading === `plan-${pendingPlan.title}`}
         />
       )}
-      {/* Nav */}
-      <div
-        style={{
-          background: '#fff',
-          borderBottom: '1px solid rgba(84,119,146,0.1)',
-          padding: '20px 40px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span
-            style={{
-              fontFamily: 'var(--fb)',
-              fontWeight: 700,
-              fontSize: '1.1rem',
-              color: '#0F172A',
-              cursor: 'pointer',
-              letterSpacing: '-0.04em',
-              paddingLeft: 4,
-            }}
+      {/* Nav — the shared floating navbar, in its compact size (see
+          `.lb-nav-sm` in pages.css). A profile is a public landing page for a
+          stranger, so it gets the same way back into the site as the directory
+          and landing pages rather than a bar of its own. The two controls that
+          only exist here — Share, and the expertId-carrying signup CTA — ride
+          along in the actions slot. */}
+      <nav className="lb-nav lb-nav-sm">
+        <div className="lb-nav-inner" style={{ maxWidth: 1080 }}>
+          <button
+            className="lb-brand"
+            style={{ color: '#fff', fontWeight: 800 }}
             onClick={() => nav('landingboard')}
           >
             mind<span style={{ color: 'var(--teal)' }}>G</span>igs
-          </span>
-        </div>
-        <div style={{ display: 'flex', gap: 12 }}>
-          <button
-            className="btn btn-gh btn-sm"
-            onClick={() => {
-              if (!expert?.handle) { notify('This profile has no public link yet.', 'warn'); return; }
-              navigator.clipboard.writeText(`https://mindgigs.com/${expert.handle}`);
-              notify('Profile link copied!');
-            }}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <Share2 size={14} /> Share
           </button>
-          {isLoggedIn ? (
-            <ProfileMenu nav={nav} notify={notify} />
-          ) : (
-            // Carries the expert through. Without it SignupPage has no uid to
-            // check the stored visit against, so the referral field rendered
-            // blank while the banner beside it promised this expert credit.
-            <button className="btn btn-gr btn-sm" onClick={() => nav('signup', { expertId: expert?.id || expert?.uid })}>
-              Create Your Profile
+
+          <div className="lb-nav-links">
+            <button onClick={() => nav('landingboard')} className="lb-nav-link" style={NAV_LINK_BTN}>Home</button>
+            <button onClick={() => nav('experts')} className="lb-nav-link" style={NAV_LINK_BTN}>Experts</button>
+            <button onClick={() => nav('makemoney')} className="lb-nav-link" style={NAV_LINK_BTN}>Make Money</button>
+          </div>
+
+          <div className="lb-nav-actions">
+            <button
+              className="lb-btn-login"
+              onClick={() => {
+                if (!expert?.handle) { notify('This profile has no public link yet.', 'warn'); return; }
+                navigator.clipboard.writeText(`https://mindgigs.com/${expert.handle}`);
+                notify('Profile link copied!');
+              }}
+              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <Share2 size={14} /> Share
             </button>
-          )}
+            {isLoggedIn ? (
+              <ProfileMenu nav={nav} notify={notify} dark />
+            ) : (
+              // Carries the expert through. Without it SignupPage has no uid to
+              // check the stored visit against, so the referral field rendered
+              // blank while the banner beside it promised this expert credit.
+              <button
+                className="lb-btn-join"
+                onClick={() => nav('signup', { expertId: expert?.id || expert?.uid })}
+              >
+                Create Your Profile
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </nav>
 
       <div style={{ maxWidth: 880, margin: '0 auto', padding: '48px 24px 64px' }}>
         {/* Profile Header */}

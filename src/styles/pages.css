@@ -919,6 +919,48 @@
   }
 }
 
+
+/* --- Compact navbar (public profile) ---
+   The same floating pill as the landing/directory nav, shrunk so it reads as
+   chrome above someone else's shopfront instead of competing with it. Only the
+   sizes change — colours, blur and radius stay shared so the two never drift.
+   `.lb-nav-offset` pushes page content clear of the fixed bar; the two must be
+   kept in step at every breakpoint or the first section slides underneath. */
+.lb-nav-sm .lb-nav-inner {
+  height: 60px;
+  padding: 0 20px;
+}
+
+.lb-nav-sm .lb-brand {
+  font-size: 1.2rem;
+}
+
+.lb-nav-sm .lb-nav-links {
+  gap: 24px;
+  font-size: 0.82rem;
+}
+
+.lb-nav-sm .lb-btn-login,
+.lb-nav-sm .lb-btn-join {
+  padding: 6px 16px;
+  font-size: 0.8rem;
+}
+
+.lb-nav-offset {
+  padding-top: 76px;
+}
+
+@media (max-width: 900px) {
+  .lb-nav-sm .lb-nav-inner {
+    height: 56px;
+    padding: 0 14px;
+  }
+
+  .lb-nav-offset {
+    padding-top: 66px;
+  }
+}
+
 @media (max-width: 480px) {
   .lb-nav-actions {
     gap: 4px;
