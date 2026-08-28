@@ -411,13 +411,14 @@
   font-size: 0.9rem;
   color: var(--ch);
   background: var(--card-bg);
-  transition: border-color 0.2s;
+  transition: border-color 0.15s, box-shadow 0.15s;
   outline: none;
   width: 100%;
 }
 
 .input:focus {
-  border-color: var(--gb);
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgba(25, 181, 166, 0.15);
 }
 
 .input::placeholder {

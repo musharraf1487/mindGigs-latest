@@ -212,7 +212,7 @@ function DeleteConfirmModal({ offer, onConfirm, onClose }) {
           </p>
           <div style={{ display: 'flex', gap: 12 }}>
             <button className="btn btn-gh" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
-            <button className="mg-modal-delete" style={{ flex: 1, justifyContent: 'center' }} onClick={onConfirm}>Delete</button>
+            <button className="mg-modal-delete is-confirm" style={{ flex: 1, justifyContent: 'center' }} onClick={onConfirm}>Delete</button>
           </div>
         </div>
       </div>

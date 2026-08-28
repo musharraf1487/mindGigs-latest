@@ -727,7 +727,9 @@
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -740,7 +742,8 @@
   width: 100%;
   max-width: 820px;
   max-height: 92vh;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -759,15 +762,20 @@
   justify-content: space-between;
   gap: 16px;
   padding: 20px clamp(18px, 3vw, 28px);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  /* Head and foot are tinted, the body is white. In a panel this tall the body
+     scrolls under both, and a flat white strip gave no edge to scroll against —
+     content just appeared to end mid-field. */
+  background: #FBFCFD;
 }
 
 .mg-modal-title {
   font-family: var(--fu);
-  font-size: 1.08rem;
+  font-size: 1.15rem;
   font-weight: 700;
   color: var(--gd);
   line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 .mg-modal-sub {
@@ -791,6 +799,17 @@
   color: var(--sl);
   font-weight: 700;
   flex-shrink: 0;
+  transition: background 0.15s, color 0.15s;
+}
+
+.mg-modal-close:hover {
+  background: rgba(15, 23, 42, 0.1);
+  color: var(--gd);
+}
+
+.mg-modal-close:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 
 /* The form owns the remaining height so the body can scroll inside it while the
@@ -816,9 +835,9 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 14px clamp(18px, 3vw, 28px);
-  border-top: 1px solid rgba(0, 0, 0, 0.07);
-  background: #fff;
+  padding: 16px clamp(18px, 3vw, 28px);
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  background: #FBFCFD;
 }
 
 /* Cancel and Save on the right, away from Delete on the left — a destructive
@@ -834,7 +853,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 9px 16px;
+  padding: 11px 18px;
   border-radius: var(--rsm);
   border: 1px solid rgba(232, 68, 68, 0.25);
   background: rgba(232, 68, 68, 0.06);
@@ -848,11 +867,45 @@
 
 .mg-modal-delete:hover { background: rgba(232, 68, 68, 0.14); }
 
-/* ── Single-column form ── */
+/* In an editor footer Delete is the escape hatch beside Save, so the tinted
+   button above is right. In a confirm dialog it IS the answer to the question
+   asked — there it has to outweigh Cancel, which the tinted version lost to. */
+.mg-modal-delete.is-confirm {
+  background: #DC2626;
+  border-color: #DC2626;
+  color: #fff;
+}
+
+.mg-modal-delete.is-confirm:hover { background: #B91C1C; border-color: #B91C1C; }
+
+.mg-modal-delete:focus-visible {
+  outline: 2px solid #DC2626;
+  outline-offset: 2px;
+}
+
+/* ── Form grid ──
+   Two columns, but only `.is-short` fields occupy one. Everything else spans
+   both, so the description keeps the full width it needs (an earlier true
+   two-column layout halved it, which is why it was reverted). What this fixes
+   is the opposite waste: Price and Duration each took a whole row and capped
+   themselves at 300px, leaving well over half the panel blank beside them. */
 .mg-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 18px;
+  align-items: start;
+}
+
+/* Targeted at the fields themselves, not `> *`: the groups between them are
+   `display: contents`, so they generate no box to place — a child selector
+   would style the wrapper and leave the real items to auto-placement. */
+.mg-form-stack .mg-field,
+.mg-form-stack .mg-switch-row {
+  grid-column: span 2;
+}
+
+.mg-form-stack .mg-field.is-short {
+  grid-column: span 1;
 }
 
 /* The JSX groups related fields in wrapper divs. `display: contents` drops
@@ -863,17 +916,17 @@
 
 .mg-field { min-width: 0; }
 
-/* Prices, durations, a category select. Left to the stack these would stretch
-   the full 800px, which reads as a text field and looks careless next to the
-   two characters actually in it. */
-.mg-field.is-short { max-width: 300px; }
+/* Prices, durations, a category select: one column each, so two of them sit
+   side by side. The cap still applies when a short field stands alone. */
+.mg-field.is-short { max-width: 340px; }
 
 .mg-field-label {
   display: block;
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--gd);
-  margin-bottom: 6px;
+  margin-bottom: 7px;
+  letter-spacing: -0.005em;
 }
 
 .mg-field-label .req { color: #e84444; }
@@ -903,6 +956,14 @@
      cap is wider than the screen anyway, and letting it fill avoids a stray
      margin down the right-hand side. */
   .mg-field.is-short { max-width: none; }
+
+  /* One column: two fields side by side stop being a convenience and start
+     being two cramped inputs. Everything spans the single track. */
+  .mg-form-stack { grid-template-columns: 1fr; }
+
+  .mg-form-stack .mg-field,
+  .mg-form-stack .mg-field.is-short,
+  .mg-form-stack .mg-switch-row { grid-column: span 1; }
 }
 
 /* ── CHIP SCROLLER ──────────────────────────────────────────────────────────
