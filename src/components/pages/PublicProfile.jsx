@@ -1,14 +1,11 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import {
-  Calendar,
   RefreshCw,
-  Package,
   Share2,
   BookOpen,
   FileText,
   Clock,
   Check,
-  Sparkles,
   Award,
   User,
   Lock,
@@ -332,20 +329,22 @@ export function OrderSummaryModal({
 function SectionHeader({ icon, eyebrow, title }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-      <div
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 10,
-          background: BADGE_BG,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-        }}
-      >
-        {icon}
-      </div>
+      {icon && (
+        <div
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 10,
+            background: BADGE_BG,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          {icon}
+        </div>
+      )}
       <div>
         {eyebrow && (
           <div
@@ -1110,65 +1109,10 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
 
         </div>
 
-        {/* Highlights */}
-        {highlights.length > 0 && (
-        <div style={{ marginTop: 56 }}>
-          <SectionHeader
-            icon={<Award size={18} color="var(--teal)" />}
-            title="Highlights"
-          />
-          <div className="grid-3" style={{ gap: 16 }}>
-            {highlights.map((h, i) => {
-              const card = (
-                <div className="card" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
-                  <div
-                    style={{
-                      width: '100%',
-                      aspectRatio: '16/10',
-                      overflow: 'hidden',
-                      background: h.imageUrl ? '#eef1f4' : PRODUCT_GRADIENTS[i % PRODUCT_GRADIENTS.length],
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {h.imageUrl ? (
-                      <img src={h.imageUrl} alt={h.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      <Award size={28} color="#fff" opacity={0.85} />
-                    )}
-                  </div>
-                  <div style={{ padding: '14px 16px' }}>
-                    <div style={{ fontFamily: 'var(--fu)', fontSize: '.9rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.35 }}>
-                      {h.title}
-                    </div>
-                  </div>
-                </div>
-              );
-              return h.link ? (
-                <a
-                  key={h.title}
-                  href={h.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ textDecoration: 'none', display: 'block' }}
-                >
-                  {card}
-                </a>
-              ) : (
-                <div key={h.title}>{card}</div>
-              );
-            })}
-          </div>
-        </div>
-        )}
-
         {/* 1:1 Sessions */}
         {sessions.length > 0 && (
         <div style={{ marginTop: 56 }}>
           <SectionHeader
-            icon={<Calendar size={18} color="var(--teal)" />}
             eyebrow="1:1 Sessions"
             title={`Book time with ${firstName}`}
           />
@@ -1219,118 +1163,74 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
         </div>
         )}
 
-        {/* Books */}
-        {books.length > 0 && (
-        <div style={{ marginTop: 56 }}>
-          <SectionHeader
-            icon={<BookOpen size={18} color="var(--teal)" />}
-            eyebrow="Books"
-            title="Published work"
-          />
-          <div
-            style={{
-              display: 'flex',
-              gap: 16,
-              overflowX: 'auto',
-              paddingBottom: 10,
-              scrollSnapType: 'x mandatory',
-              WebkitOverflowScrolling: 'touch',
-              scrollbarWidth: 'thin',
-            }}
-          >
-            {books.map((b, i) => (
-              <div key={b.title} className="card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14, flex: '0 0 240px', width: 240, scrollSnapAlign: 'start' }}>
-                <div
-                  onClick={() => handleOpenBook(b)}
-                  style={{
-                    width: 88,
-                    aspectRatio: '2/3',
-                    borderRadius: 6,
-                    overflow: 'hidden',
-                    background: b.coverUrl ? '#eef1f4' : BOOK_GRADIENTS[i % BOOK_GRADIENTS.length],
-                    boxShadow: '0 4px 12px rgba(15,23,42,0.18)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {b.coverUrl ? (
-                    <img src={b.coverUrl} alt={b.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    <BookOpen size={22} color="#fff" opacity={0.85} />
-                  )}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-                  <div>
-                    <div
-                      onClick={() => handleOpenBook(b)}
-                      style={{ fontFamily: 'var(--fu)', fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.3, cursor: 'pointer' }}
-                    >
-                      {b.title}
+        {/* Other Offers */}
+        {customOfferings.length > 0 && (
+          <div style={{ marginTop: 56 }}>
+            <SectionHeader
+              eyebrow="Other Offers"
+              
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {customOfferings.map((c) => (
+                <div key={c.title} className="card" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 240 }}>
+                    <div style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)', fontSize: '1.05rem', marginBottom: 4 }}>{c.title}</div>
+                    {c.type && (
+                      <span style={{ display: 'inline-block', background: BADGE_BG, color: 'var(--teal)', fontSize: '.72rem', fontWeight: 700, padding: '2px 10px', borderRadius: 99, marginBottom: 6 }}>
+                        {c.type}
+                      </span>
+                    )}
+                    {c.desc && <ExpandableOfferingDesc desc={c.desc} />}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
+                    {c.price && (
+                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price, expert)}<ApproxPrice amount={c.price} from={expert} /></div>
+                    )}
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>
+                        Book a Call
+                      </button>
+                      <button
+                        className="btn btn-gr btn-sm"
+                        disabled={checkoutLoading === `prod-${c.title}`}
+                        onClick={() => handleBuyNow(c)}
+                      >
+                        {checkoutLoading === `prod-${c.title}` ? '...' : 'Buy Now'}
+                      </button>
                     </div>
-                    {b.author && (
-                      <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 3 }}>by {b.author}</div>
+                    {/* Deliberately quiet, and under the two real buttons: paying
+                        in full is still the default and should stay the loudest
+                        thing here. This is the line that stops a high price from
+                        ending the visit — it only has to be findable, not sold.
+                        Rendered only when the plan would genuinely work, so it
+                        can never open a modal that refuses to charge. */}
+                    {installmentsOffered(normalizeInstallments(c.installments), parsePriceCents(c.price)) && (
+                      <button
+                        type="button"
+                        onClick={() => handlePayInInstallments(c)}
+                        disabled={checkoutLoading === `plan-${c.title}`}
+                        style={{
+                          background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                          fontFamily: 'var(--fb)', fontSize: '0.72rem', fontWeight: 600,
+                          color: 'var(--teal)', textDecoration: 'underline', textUnderlineOffset: 2,
+                        }}
+                      >
+                        {checkoutLoading === `plan-${c.title}`
+                          ? 'Opening…'
+                          : `or pay in ${normalizeInstallments(c.installments).plans.join(' / ')} installments`}
+                      </button>
                     )}
                   </div>
-                  <div style={{ fontSize: '.84rem', color: 'var(--sl)', lineHeight: 1.5 }}>{b.tagline}</div>
-                  <div>
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        background: 'rgba(15,23,42,0.05)',
-                        color: 'var(--sl)',
-                        fontSize: '.72rem',
-                        fontWeight: 600,
-                        padding: '4px 11px',
-                        borderRadius: 999,
-                      }}
-                    >
-                      {b.format}
-                    </span>
-                  </div>
-                  <div style={{ marginTop: 'auto', paddingTop: 6 }}>
-                    <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
-                      {formatOfferPrice(b.price, expert)}<ApproxPrice amount={b.price} from={expert} />
-                    </div>
-                    {(() => {
-                      const { buyNow, amazon, custom } = getBookPurchaseFlags(b);
-                      return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          {buyNow && (
-                            <button className="btn btn-pr btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookNow(b)}>
-                              {checkoutLoading === `prod-${b.title}`
-                                ? '...'
-                                : (getBookFile(b) && isExplicitlyFree(b.price) ? 'Download Free' : 'Buy Now')}
-                            </button>
-                          )}
-                          {amazon && (
-                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookAmazon(b)}>
-                              Buy on Amazon
-                            </button>
-                          )}
-                          {custom && (
-                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookCustom(b)}>
-                              {getBookCustomLabel(b)}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
         )}
 
         {/* Subscriptions */}
         {subscriptions.length > 0 && (
         <div style={{ marginTop: 56 }}>
           <SectionHeader
-            icon={<RefreshCw size={18} color="var(--teal)" />}
             eyebrow="Subscriptions"
             title="Ongoing advisory access"
           />
@@ -1457,7 +1357,6 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
         {products.length > 0 && (
         <div style={{ marginTop: 56 }}>
           <SectionHeader
-            icon={<Package size={18} color="var(--teal)" />}
             eyebrow="Digital Products"
             title="Templates & guides"
           />
@@ -1521,69 +1420,163 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
         </div>
         )}
 
-        {/* Custom Offerings */}
-        {customOfferings.length > 0 && (
-          <div style={{ marginTop: 56 }}>
-            <SectionHeader
-              icon={<Sparkles size={18} color="var(--teal)" />}
-              eyebrow="Custom Offerings"
-              
-            />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {customOfferings.map((c) => (
-                <div key={c.title} className="card" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 240 }}>
-                    <div style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)', fontSize: '1.05rem', marginBottom: 4 }}>{c.title}</div>
-                    {c.type && (
-                      <span style={{ display: 'inline-block', background: BADGE_BG, color: 'var(--teal)', fontSize: '.72rem', fontWeight: 700, padding: '2px 10px', borderRadius: 99, marginBottom: 6 }}>
-                        {c.type}
-                      </span>
-                    )}
-                    {c.desc && <ExpandableOfferingDesc desc={c.desc} />}
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
-                    {c.price && (
-                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price, expert)}<ApproxPrice amount={c.price} from={expert} /></div>
-                    )}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>
-                        Book a Call
-                      </button>
-                      <button
-                        className="btn btn-gr btn-sm"
-                        disabled={checkoutLoading === `prod-${c.title}`}
-                        onClick={() => handleBuyNow(c)}
-                      >
-                        {checkoutLoading === `prod-${c.title}` ? '...' : 'Buy Now'}
-                      </button>
+        {/* Books */}
+        {books.length > 0 && (
+        <div style={{ marginTop: 56 }}>
+          <SectionHeader
+            eyebrow="Books"
+            title="Published work"
+          />
+          <div
+            style={{
+              display: 'flex',
+              gap: 16,
+              overflowX: 'auto',
+              paddingBottom: 10,
+              scrollSnapType: 'x mandatory',
+              WebkitOverflowScrolling: 'touch',
+              scrollbarWidth: 'thin',
+            }}
+          >
+            {books.map((b, i) => (
+              <div key={b.title} className="card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14, flex: '0 0 240px', width: 240, scrollSnapAlign: 'start' }}>
+                <div
+                  onClick={() => handleOpenBook(b)}
+                  style={{
+                    width: 88,
+                    aspectRatio: '2/3',
+                    borderRadius: 6,
+                    overflow: 'hidden',
+                    background: b.coverUrl ? '#eef1f4' : BOOK_GRADIENTS[i % BOOK_GRADIENTS.length],
+                    boxShadow: '0 4px 12px rgba(15,23,42,0.18)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {b.coverUrl ? (
+                    <img src={b.coverUrl} alt={b.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    <BookOpen size={22} color="#fff" opacity={0.85} />
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                  <div>
+                    <div
+                      onClick={() => handleOpenBook(b)}
+                      style={{ fontFamily: 'var(--fu)', fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.3, cursor: 'pointer' }}
+                    >
+                      {b.title}
                     </div>
-                    {/* Deliberately quiet, and under the two real buttons: paying
-                        in full is still the default and should stay the loudest
-                        thing here. This is the line that stops a high price from
-                        ending the visit — it only has to be findable, not sold.
-                        Rendered only when the plan would genuinely work, so it
-                        can never open a modal that refuses to charge. */}
-                    {installmentsOffered(normalizeInstallments(c.installments), parsePriceCents(c.price)) && (
-                      <button
-                        type="button"
-                        onClick={() => handlePayInInstallments(c)}
-                        disabled={checkoutLoading === `plan-${c.title}`}
-                        style={{
-                          background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-                          fontFamily: 'var(--fb)', fontSize: '0.72rem', fontWeight: 600,
-                          color: 'var(--teal)', textDecoration: 'underline', textUnderlineOffset: 2,
-                        }}
-                      >
-                        {checkoutLoading === `plan-${c.title}`
-                          ? 'Opening…'
-                          : `or pay in ${normalizeInstallments(c.installments).plans.join(' / ')} installments`}
-                      </button>
+                    {b.author && (
+                      <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 3 }}>by {b.author}</div>
                     )}
+                  </div>
+                  <div style={{ fontSize: '.84rem', color: 'var(--sl)', lineHeight: 1.5 }}>{b.tagline}</div>
+                  <div>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        background: 'rgba(15,23,42,0.05)',
+                        color: 'var(--sl)',
+                        fontSize: '.72rem',
+                        fontWeight: 600,
+                        padding: '4px 11px',
+                        borderRadius: 999,
+                      }}
+                    >
+                      {b.format}
+                    </span>
+                  </div>
+                  <div style={{ marginTop: 'auto', paddingTop: 6 }}>
+                    <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
+                      {formatOfferPrice(b.price, expert)}<ApproxPrice amount={b.price} from={expert} />
+                    </div>
+                    {(() => {
+                      const { buyNow, amazon, custom } = getBookPurchaseFlags(b);
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {buyNow && (
+                            <button className="btn btn-pr btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookNow(b)}>
+                              {checkoutLoading === `prod-${b.title}`
+                                ? '...'
+                                : (getBookFile(b) && isExplicitlyFree(b.price) ? 'Download Free' : 'Buy Now')}
+                            </button>
+                          )}
+                          {amazon && (
+                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookAmazon(b)}>
+                              Buy on Amazon
+                            </button>
+                          )}
+                          {custom && (
+                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookCustom(b)}>
+                              {getBookCustomLabel(b)}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
+        </div>
+        )}
+
+        {/* Highlights */}
+        {highlights.length > 0 && (
+        <div style={{ marginTop: 56 }}>
+          <SectionHeader
+            title="Highlights"
+          />
+          <div className="grid-3" style={{ gap: 16 }}>
+            {highlights.map((h, i) => {
+              const card = (
+                <div className="card" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
+                  <div
+                    style={{
+                      width: '100%',
+                      aspectRatio: '16/10',
+                      overflow: 'hidden',
+                      background: h.imageUrl ? '#eef1f4' : PRODUCT_GRADIENTS[i % PRODUCT_GRADIENTS.length],
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {h.imageUrl ? (
+                      <img src={h.imageUrl} alt={h.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <Award size={28} color="#fff" opacity={0.85} />
+                    )}
+                  </div>
+                  <div style={{ padding: '14px 16px' }}>
+                    <div style={{ fontFamily: 'var(--fu)', fontSize: '.9rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.35 }}>
+                      {h.title}
+                    </div>
+                  </div>
+                </div>
+              );
+              return h.link ? (
+                <a
+                  key={h.title}
+                  href={h.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ textDecoration: 'none', display: 'block' }}
+                >
+                  {card}
+                </a>
+              ) : (
+                <div key={h.title}>{card}</div>
+              );
+            })}
+          </div>
+        </div>
         )}
 
         {sessions.length === 0 && subscriptions.length === 0 && products.length === 0 && books.length === 0 && customOfferings.length === 0 && highlights.length === 0 && (
