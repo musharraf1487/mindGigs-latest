@@ -398,9 +398,12 @@ function StatsModal({ product, onClose }) {
             </div>
             <div style={{ flex: 1, padding: '14px 18px', borderRadius: 10, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.05)' }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--mu)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>Status</div>
-              <span className={`tag ${product.active !== false ? 'tag-gr' : 'tag-gh'}`} style={{ fontSize: '0.7rem' }}>
-                {product.active !== false ? 'Active' : 'Inactive'}
-              </span>
+              {/* tag-gh was never defined, so an unlisted product's status
+                  rendered as plain body text — the one word this panel exists
+                  to show. */}
+              {product.active !== false
+                ? <span className="tag tag-gr" style={{ fontSize: '0.75rem' }}>Active</span>
+                : <span className="offer-card-status">Inactive</span>}
             </div>
             <div style={{ flex: 1, padding: '14px 18px', borderRadius: 10, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.05)' }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--mu)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>Avg per Month</div>

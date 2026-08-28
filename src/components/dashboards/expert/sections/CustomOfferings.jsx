@@ -406,13 +406,13 @@ export function CustomOfferings({ user, expertData, notify }) {
             const plan = normalizeInstallments(o.installments);
             const splits = installmentsOffered(plan, parsePriceCents(o.price));
             return (
-              <div key={o.id} className="offer-card">
+              <div key={o.id} className={`offer-card${o.active === false ? ' is-inactive' : ''}`}>
                 <div className="offer-card-head">
                   <div style={{ minWidth: 0 }}>
                     <h3 className="offer-card-title">{o.title}</h3>
                     <div className="offer-card-meta">
-                      {o.type && <span className="tag tag-tl" style={{ fontSize: '0.65rem' }}>{o.type}</span>}
-                      {!o.active && <span className="tag tag-gh" style={{ fontSize: '0.65rem' }}>Inactive</span>}
+                      {o.type && <span className="offer-card-type" data-kind="Custom">{o.type}</span>}
+                      {!o.active && <span className="offer-card-status">Inactive</span>}
                       {/* Every custom offering shows both buttons on the public
                           profile. It was a line of its own under the
                           description; as a meta chip it says the same thing

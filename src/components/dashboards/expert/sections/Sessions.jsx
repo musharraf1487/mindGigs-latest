@@ -218,17 +218,17 @@ export function Sessions({ user, expertData, notify }) {
             // rendered rich text.
             const desc = toPlainText(s.desc);
             return (
-              <div key={s.id} className="offer-card">
+              <div key={s.id} className={`offer-card${s.active === false ? ' is-inactive' : ''}`}>
                 <div className="offer-card-head">
                   <div style={{ minWidth: 0 }}>
                     <h3 className="offer-card-title">{s.title}</h3>
                     <div className="offer-card-meta">
                       {s.duration && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <span className="offer-card-meta-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                           <Clock size={12} /> {s.duration}
                         </span>
                       )}
-                      {!s.active && <span className="tag tag-gh" style={{ fontSize: '0.65rem' }}>Inactive</span>}
+                      {!s.active && <span className="offer-card-status">Inactive</span>}
                     </div>
                   </div>
                   <div className="offer-card-price">{formatOfferPrice(s.price, user)}</div>

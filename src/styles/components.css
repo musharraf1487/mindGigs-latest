@@ -489,10 +489,32 @@
   transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
 }
 
+/* Deliberately no translateY here. The card itself has no click handler — only
+   Edit and Delete do — and a card that rises under the cursor promises a target
+   that isn't there. The border and shadow still confirm which card you're on. */
 .offer-card:hover {
-  transform: translateY(-2px);
   box-shadow: var(--sg);
   border-color: rgba(25, 181, 166, 0.35);
+}
+
+/* An unlisted offer earns less of the page. Backing it off is what makes the
+   listed ones scannable — with the status word alone, a shelved offer and a
+   live one were the same white card, and half a screen of them read as live.
+   The dimming stops short of the footer: greyed-out controls on a card you can
+   still edit would be a lie, and would drop those labels under 4.5:1. */
+.offer-card.is-inactive {
+  background: #FAFBFC;
+  border-color: rgba(15, 23, 42, 0.06);
+  box-shadow: none;
+}
+
+.offer-card.is-inactive .offer-card-title,
+.offer-card.is-inactive .offer-card-price {
+  color: var(--mu);
+}
+
+.offer-card.is-inactive:hover {
+  box-shadow: var(--sc);
 }
 
 .offer-card-head {
@@ -526,7 +548,9 @@
   font-family: var(--fu);
   font-size: 1.1rem;
   font-weight: 800;
-  color: var(--gb);
+  /* --gb is the interactive slate-blue. A price is a value, not a control, and
+     at this weight it was the second-most link-like thing on the card. */
+  color: var(--gd);
   line-height: 1.3;
   white-space: nowrap;
   text-align: right;
@@ -544,10 +568,80 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  font-size: 0.74rem;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.78rem;
   color: var(--mu);
+}
+
+/* Chips sit at 12px, not the 10.4px they were inline-styled to. Body text below
+   12px is the documented floor, and these are the labels doing the most work on
+   a card whose title is clamped. Both chips are nowrap: a two-line pill in a
+   one-line row is the compact-label failure, and neither value is long enough
+   to need truncating. */
+.offer-card-type,
+.offer-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: var(--fu);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 3px 9px;
+  border-radius: 100px;
+  border: 1px solid transparent;
+}
+
+/* Colour separates the three kinds at a glance; the word still carries it on
+   its own, so nothing here depends on colour alone. */
+.offer-card-type {
+  background: rgba(15, 23, 42, 0.05);
+  color: var(--sl);
+}
+
+.offer-card-type[data-kind="Session"] {
+  background: rgba(25, 181, 166, 0.1);
+  border-color: rgba(25, 181, 166, 0.2);
+  color: #0F766E;
+}
+
+.offer-card-type[data-kind="Subscription"] {
+  background: rgba(84, 119, 146, 0.11);
+  border-color: rgba(84, 119, 146, 0.22);
+  color: #3E5A72;
+}
+
+.offer-card-type[data-kind="Product"] {
+  background: rgba(139, 92, 246, 0.1);
+  border-color: rgba(139, 92, 246, 0.2);
+  color: #6D28D9;
+}
+
+/* Amber, not grey: "Inactive" is the one thing on this card an expert needs to
+   catch without reading, and it used to render as .tag-gh — a class that was
+   never defined, so it came out as unstyled body text. */
+.offer-card-status {
+  background: rgba(217, 119, 6, 0.1);
+  border-color: rgba(217, 119, 6, 0.22);
+  color: #92400E;
+}
+
+.offer-card-status::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* Duration, and anything else plain in the row. */
+.offer-card-meta-text {
+  color: var(--mu);
+  white-space: nowrap;
 }
 
 /* Three lines of plain prose. The sections feed this toPlainText() rather than
@@ -614,17 +708,36 @@
   gap: 8px;
 }
 
+/* Quiet at rest, red once aimed at. Delete was the highest-contrast element on
+   every card — permanently shouting the one action an expert almost never
+   wants, next to an outlined Edit they use constantly. It already routes
+   through DeleteConfirmModal, so the button carries no risk that its resting
+   colour has to warn about; the warning belongs at the moment of intent. */
 .offer-card-danger {
-  background: rgba(232, 68, 68, 0.08);
-  color: #e84444;
-  border: 1px solid rgba(232, 68, 68, 0.15);
+  background: transparent;
+  color: var(--mu);
+  border: 1px solid rgba(15, 23, 42, 0.1);
   border-radius: var(--rsm);
   font-weight: 600;
-  transition: background 0.2s;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
-.offer-card-danger:hover {
-  background: rgba(232, 68, 68, 0.18);
+.offer-card-danger:hover,
+.offer-card-danger:focus-visible {
+  background: rgba(232, 68, 68, 0.1);
+  border-color: rgba(232, 68, 68, 0.28);
+  color: #C81E1E;
+}
+
+/* Both card actions: a real target height, and a focus ring that survives the
+   custom background above. */
+.offer-card-actions .btn {
+  min-height: 34px;
+}
+
+.offer-card-actions .btn:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 
 /* Shared empty state — the four sections had four different paddings for it. */
