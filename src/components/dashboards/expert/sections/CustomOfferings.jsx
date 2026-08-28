@@ -406,12 +406,12 @@ export function CustomOfferings({ user, expertData, notify }) {
             const plan = normalizeInstallments(o.installments);
             const splits = installmentsOffered(plan, parsePriceCents(o.price));
             return (
-              <div key={o.id} className={`offer-card${o.active === false ? ' is-inactive' : ''}`}>
+              <div key={o.id} className="offer-card">
                 <div className="offer-card-head">
                   <div style={{ minWidth: 0 }}>
                     <h3 className="offer-card-title">{o.title}</h3>
                     <div className="offer-card-meta">
-                      {o.type && <span className="offer-card-type" data-kind="Custom">{o.type}</span>}
+                      {o.type && <span className="offer-card-type">{o.type}</span>}
                       {!o.active && <span className="offer-card-status">Inactive</span>}
                       {/* Every custom offering shows both buttons on the public
                           profile. It was a line of its own under the

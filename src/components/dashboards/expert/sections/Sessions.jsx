@@ -218,7 +218,7 @@ export function Sessions({ user, expertData, notify }) {
             // rendered rich text.
             const desc = toPlainText(s.desc);
             return (
-              <div key={s.id} className={`offer-card${s.active === false ? ' is-inactive' : ''}`}>
+              <div key={s.id} className="offer-card">
                 <div className="offer-card-head">
                   <div style={{ minWidth: 0 }}>
                     <h3 className="offer-card-title">{s.title}</h3>

@@ -347,14 +347,12 @@ export function Offers({ user, notify }) {
             // editor and on the public profile.
             const desc = toPlainText(offer.desc);
             return (
-              <div key={offer.id} className={`offer-card${offer.active ? '' : ' is-inactive'}`}>
+              <div key={offer.id} className="offer-card">
                 <div className="offer-card-head">
                   <div style={{ minWidth: 0 }}>
                     <h3 className="offer-card-title">{offer.title}</h3>
                     <div className="offer-card-meta">
-                      {/* data-kind colours the chip per category; the label still
-                          says which it is, so the colour is never load-bearing. */}
-                      <span className="offer-card-type" data-kind={offer.category}>
+                      <span className="offer-card-type">
                         {offer.category}
                       </span>
                       {offer.duration && <span className="offer-card-meta-text">{offer.duration}</span>}

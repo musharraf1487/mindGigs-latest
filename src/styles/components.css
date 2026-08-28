@@ -474,18 +474,21 @@
 .offer-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 16px;
+  gap: 18px;
 }
 
 .offer-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 18px 20px;
+  gap: 12px;
+  padding: 22px 24px;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: var(--rmd);
-  box-shadow: var(--sc);
+  /* Flat at rest. The old resting drop shadow under every card in a dense grid
+     read as visual noise once there were more than a few; the border alone
+     separates them, and the shadow now means "you're on this one". */
+  box-shadow: none;
   transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
 }
 
@@ -497,26 +500,6 @@
   border-color: rgba(25, 181, 166, 0.35);
 }
 
-/* An unlisted offer earns less of the page. Backing it off is what makes the
-   listed ones scannable — with the status word alone, a shelved offer and a
-   live one were the same white card, and half a screen of them read as live.
-   The dimming stops short of the footer: greyed-out controls on a card you can
-   still edit would be a lie, and would drop those labels under 4.5:1. */
-.offer-card.is-inactive {
-  background: #FAFBFC;
-  border-color: rgba(15, 23, 42, 0.06);
-  box-shadow: none;
-}
-
-.offer-card.is-inactive .offer-card-title,
-.offer-card.is-inactive .offer-card-price {
-  color: var(--mu);
-}
-
-.offer-card.is-inactive:hover {
-  box-shadow: var(--sc);
-}
-
 .offer-card-head {
   display: flex;
   align-items: flex-start;
@@ -525,7 +508,7 @@
 
 .offer-card-title {
   font-family: var(--fu);
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--gd);
   line-height: 1.35;
@@ -546,8 +529,8 @@
   margin-left: auto;
   flex-shrink: 0;
   font-family: var(--fu);
-  font-size: 1.1rem;
-  font-weight: 800;
+  font-size: 1.05rem;
+  font-weight: 700;
   /* --gb is the interactive slate-blue. A price is a value, not a control, and
      at this weight it was the second-most link-like thing on the card. */
   color: var(--gd);
@@ -574,68 +557,35 @@
   color: var(--mu);
 }
 
-/* Chips sit at 12px, not the 10.4px they were inline-styled to. Body text below
-   12px is the documented floor, and these are the labels doing the most work on
-   a card whose title is clamped. Both chips are nowrap: a two-line pill in a
-   one-line row is the compact-label failure, and neither value is long enough
-   to need truncating. */
+/* Chips sit at 12px, not the 10.4px they were inline-styled to — body text
+   below 12px is the documented floor, and these are the labels doing the most
+   work beside a clamped title. Both are nowrap: a two-line pill in a one-line
+   row is the compact-label failure, and neither value is long enough to need
+   truncating. */
 .offer-card-type,
 .offer-card-status {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   flex-shrink: 0;
   white-space: nowrap;
   font-family: var(--fu);
   font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 100px;
-  border: 1px solid transparent;
 }
 
-/* Colour separates the three kinds at a glance; the word still carries it on
-   its own, so nothing here depends on colour alone. */
 .offer-card-type {
   background: rgba(15, 23, 42, 0.05);
   color: var(--sl);
 }
 
-.offer-card-type[data-kind="Session"] {
-  background: rgba(25, 181, 166, 0.1);
-  border-color: rgba(25, 181, 166, 0.2);
-  color: #0F766E;
-}
-
-.offer-card-type[data-kind="Subscription"] {
-  background: rgba(84, 119, 146, 0.11);
-  border-color: rgba(84, 119, 146, 0.22);
-  color: #3E5A72;
-}
-
-.offer-card-type[data-kind="Product"] {
-  background: rgba(139, 92, 246, 0.1);
-  border-color: rgba(139, 92, 246, 0.2);
-  color: #6D28D9;
-}
-
-/* Amber, not grey: "Inactive" is the one thing on this card an expert needs to
-   catch without reading, and it used to render as .tag-gh — a class that was
-   never defined, so it came out as unstyled body text. */
+/* "Inactive" used to render as .tag-gh — a class that was never defined — so it
+   came out as plain body text, indistinguishable from the duration beside it.
+   Same pill as the category, one shade warmer. */
 .offer-card-status {
   background: rgba(217, 119, 6, 0.1);
-  border-color: rgba(217, 119, 6, 0.22);
   color: #92400E;
-}
-
-.offer-card-status::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  flex-shrink: 0;
 }
 
 /* Duration, and anything else plain in the row. */
@@ -697,8 +647,8 @@
   align-items: center;
   gap: 8px;
   margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  padding-top: 14px;
+  border-top: 1px solid rgba(15, 23, 42, 0.04);
 }
 
 .offer-card-actions {
