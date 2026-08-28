@@ -6,13 +6,25 @@
  * Stored on users/{uid}:
  * {
  *   availableDays   : { monday: bool, ... sunday: bool }
- *   startTime       : "09:00"   (24h, expert's own timezone)
+ *   dayHours        : { monday: { start: "09:00", end: "17:00" }, ... }
+ *   startTime       : "09:00"   (legacy mirror — see below)
  *   endTime         : "17:00"
  *   sessionDuration : 60        (minutes)
  *   sessionGap      : 15        (minutes between sessions)
  *   timezone        : "Asia/Karachi"  (IANA — every slot time above is
  *                     wall-clock time IN this zone, never UTC)
  * }
+ *
+ * `dayHours` is the real booking window and is per-day: a Saturday that only
+ * runs 10:00–13:00 was impossible under the single startTime/endTime pair, so
+ * experts either published weekend hours they didn't keep or switched the day
+ * off entirely. Every day carries its own pair, whether or not it's currently
+ * switched on, so turning Sunday back on restores the hours it had rather than
+ * silently inheriting Monday's.
+ *
+ * `startTime`/`endTime` are kept in sync as a mirror of the first available
+ * day's window. Nothing here reads them any more, but a Cloud Function that
+ * hasn't been redeployed still does — see `toStoredBookingConfig`.
  *
  * The IANA id is what's stored and what the server reads. It is NOT what the
  * expert sees — see TIMEZONE_GROUPS / formatTimezoneLabel below.
@@ -43,6 +55,20 @@ export const DEFAULT_AVAILABLE_DAYS = {
   friday: true,
   saturday: false,
   sunday: false,
+};
+
+/** The window a day starts life with, and the fallback for anything unparseable. */
+export const DEFAULT_DAY_START = '09:00';
+export const DEFAULT_DAY_END = '17:00';
+
+export const DAY_FULL_LABELS = {
+  monday: 'Monday',
+  tuesday: 'Tuesday',
+  wednesday: 'Wednesday',
+  thursday: 'Thursday',
+  friday: 'Friday',
+  saturday: 'Saturday',
+  sunday: 'Sunday',
 };
 
 export const SESSION_DURATIONS = [15, 30, 45, 60, 90];
@@ -458,11 +484,41 @@ export function detectTimezone() {
   }
 }
 
+/** "09:00" if the value isn't one of the half-hour options this UI can render. */
+function safeTime(value, fallback) {
+  return /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(value || '')) ? value : fallback;
+}
+
+/** Minutes since midnight, for comparing two wall-clock strings. */
+export function minutesOfDay(time24) {
+  const [h, m] = String(time24 || '').split(':').map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : 0;
+}
+
+/** Every day at the same 9–5, which is where a new expert starts. */
+function defaultDayHours(start = DEFAULT_DAY_START, end = DEFAULT_DAY_END) {
+  return Object.fromEntries(DAY_KEYS.map((d) => [d, { start, end }]));
+}
+
+/**
+ * The window one day is bookable in. Never returns undefined — a day with no
+ * stored hours falls back to the config's own legacy pair, so an expert who
+ * saved their schedule before per-day hours existed sees exactly what they had.
+ */
+export function dayWindow(config, day) {
+  const stored = config?.dayHours?.[day];
+  return {
+    start: safeTime(stored?.start, safeTime(config?.startTime, DEFAULT_DAY_START)),
+    end: safeTime(stored?.end, safeTime(config?.endTime, DEFAULT_DAY_END)),
+  };
+}
+
 export function defaultBookingConfig() {
   return {
     availableDays: { ...DEFAULT_AVAILABLE_DAYS },
-    startTime: '09:00',
-    endTime: '17:00',
+    dayHours: defaultDayHours(),
+    startTime: DEFAULT_DAY_START,
+    endTime: DEFAULT_DAY_END,
     sessionDuration: 60,
     sessionGap: 15,
     timezone: detectTimezone(),
@@ -477,14 +533,44 @@ export function defaultBookingConfig() {
 export function normalizeBookingConfig(stored) {
   const base = defaultBookingConfig();
   if (!stored) return base;
-  return {
+  const merged = {
     availableDays: { ...base.availableDays, ...(stored.availableDays || {}) },
-    startTime: stored.startTime || base.startTime,
-    endTime: stored.endTime || base.endTime,
+    startTime: safeTime(stored.startTime, base.startTime),
+    endTime: safeTime(stored.endTime, base.endTime),
     sessionDuration: Number(stored.sessionDuration) || base.sessionDuration,
     // Not `|| base` — 0 ("No buffer") is a real, deliberate choice.
     sessionGap: Number.isFinite(Number(stored.sessionGap)) ? Number(stored.sessionGap) : base.sessionGap,
     timezone: stored.timezone || base.timezone,
+  };
+  // Per-day hours come last so each day can fall back to the legacy pair above,
+  // which is what every config written before this field existed carries.
+  merged.dayHours = Object.fromEntries(
+    DAY_KEYS.map((d) => [d, dayWindow({ ...merged, dayHours: stored.dayHours }, d)])
+  );
+  return merged;
+}
+
+/**
+ * The exact object written to users/{uid}.bookingConfig, shared by onboarding
+ * and Settings so the two can't drift on which fields get persisted.
+ *
+ * startTime/endTime are written as a mirror of the first available day. They
+ * are dead weight for anything reading `dayHours`, but a Cloud Function running
+ * from an older deploy reads only that pair — mirroring keeps such an instance
+ * generating a sane single-window calendar instead of falling back to 9–5 for
+ * an expert who works evenings.
+ */
+export function toStoredBookingConfig(config) {
+  const firstOn = DAY_KEYS.find((d) => config.availableDays[d]);
+  const mirror = dayWindow(config, firstOn || 'monday');
+  return {
+    availableDays: config.availableDays,
+    dayHours: Object.fromEntries(DAY_KEYS.map((d) => [d, dayWindow(config, d)])),
+    startTime: mirror.start,
+    endTime: mirror.end,
+    sessionDuration: Number(config.sessionDuration),
+    sessionGap: Number(config.sessionGap),
+    timezone: config.timezone,
   };
 }
 
@@ -497,18 +583,24 @@ export function formatTime12hr(time24) {
   return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
-/** Rejects an end time at or before the start — an empty booking window. */
+/** Rejects a day whose window is empty or too short for one session. */
 export function validateBookingConfig(config) {
-  const [sh, sm] = config.startTime.split(':').map(Number);
-  const [eh, em] = config.endTime.split(':').map(Number);
-  if (eh * 60 + em <= sh * 60 + sm) {
-    return { valid: false, reason: 'Your booking window must end after it starts.' };
-  }
-  if (eh * 60 + em - (sh * 60 + sm) < config.sessionDuration) {
-    return { valid: false, reason: `Your booking window is shorter than one ${config.sessionDuration}-minute session.` };
-  }
-  if (!DAY_KEYS.some((d) => config.availableDays[d])) {
+  const on = DAY_KEYS.filter((d) => config.availableDays[d]);
+  if (on.length === 0) {
     return { valid: false, reason: 'Pick at least one day you can take bookings.' };
+  }
+  for (const day of on) {
+    const { start, end } = dayWindow(config, day);
+    const span = minutesOfDay(end) - minutesOfDay(start);
+    if (span <= 0) {
+      return { valid: false, reason: `${DAY_FULL_LABELS[day]} must end after it starts.` };
+    }
+    if (span < config.sessionDuration) {
+      return {
+        valid: false,
+        reason: `${DAY_FULL_LABELS[day]} is shorter than one ${config.sessionDuration}-minute session.`,
+      };
+    }
   }
   return { valid: true };
 }

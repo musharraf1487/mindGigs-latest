@@ -12,7 +12,7 @@ import { claimHandle, normalizeHandle, validateHandleFormat, isHandleAvailable }
 import { renamePostHandles } from '../../../../services/blogService';
 import { EXPERT_CATEGORIES, detectCategory, normalizeCategory, offerTitlesFromProfile } from '../../../../data/categories';
 import { BookingConfigFields } from '../../../common/BookingConfigFields';
-import { normalizeBookingConfig, validateBookingConfig } from '../../../../utils/bookingConfig';
+import { normalizeBookingConfig, validateBookingConfig, toStoredBookingConfig } from '../../../../utils/bookingConfig';
 import { CURRENCY_OPTIONS, DEFAULT_CURRENCY, currencyOf } from '../../../../utils/currency';
 import { formatOfferPrice } from '../../../../utils/price';
 import { buildPriceConversion } from '../../../../utils/convertPrices';
@@ -308,14 +308,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
     setSavingBooking(true);
     try {
       await updateDoc(doc(db, 'users', currentUser.uid), {
-        bookingConfig: {
-          availableDays: bookingConfig.availableDays,
-          startTime: bookingConfig.startTime,
-          endTime: bookingConfig.endTime,
-          sessionDuration: Number(bookingConfig.sessionDuration),
-          sessionGap: Number(bookingConfig.sessionGap),
-          timezone: bookingConfig.timezone,
-        },
+        bookingConfig: toStoredBookingConfig(bookingConfig),
       });
       // Already saved — refreshing AuthContext is a convenience and must not be
       // able to turn a successful write into a failure toast.

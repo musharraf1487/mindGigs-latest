@@ -2976,6 +2976,9 @@ exports.googleCalendarCallback = onRequest(
  * window: slots already in the past, slots held/booked on mindGigs, and (when
  * they've connected it) anything busy on their own Google Calendar.
  *
+ * The window differs per weekday — `bookingConfig.dayHours` — so a Saturday can
+ * run 10:00–13:00 while Monday runs 09:00–17:00.
+ *
  * Every time in `bookingConfig` is wall-clock time in the expert's OWN timezone,
  * so each candidate slot is resolved to a real UTC instant before being compared
  * against `now` or against freebusy ranges — comparing "09:00" against a real
@@ -3022,10 +3025,23 @@ exports.getAvailableSlots = onRequest(
       const availableDays = config.availableDays || {};
       const sessionDuration = parseDurationMinutes(config.sessionDuration, 60);
       const sessionGap = Number.isFinite(Number(config.sessionGap)) ? Number(config.sessionGap) : 15;
-      const [startH, startM] = String(config.startTime || '09:00').split(':').map(Number);
-      const [endH, endM] = String(config.endTime || '17:00').split(':').map(Number);
-      const windowStartMin = startH * 60 + startM;
-      const windowEndMin = endH * 60 + endM;
+      // Each day carries its own window (see utils/bookingConfig.js). A config
+      // written before `dayHours` existed has none, so every day falls back to
+      // the single startTime/endTime pair it does have — that expert's calendar
+      // comes out byte-identical to what it was.
+      const fallbackStart = String(config.startTime || '09:00');
+      const fallbackEnd = String(config.endTime || '17:00');
+      const toMinutes = (time, fallback) => {
+        const [h, m] = String(time || '').split(':').map(Number);
+        if (!Number.isFinite(h) || !Number.isFinite(m)) return fallback;
+        if (h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+        return h * 60 + m;
+      };
+      const dayHours = config.dayHours || {};
+      const windowFor = (dayName) => ({
+        startMin: toMinutes(dayHours[dayName]?.start, toMinutes(fallbackStart, 9 * 60)),
+        endMin: toMinutes(dayHours[dayName]?.end, toMinutes(fallbackEnd, 17 * 60)),
+      });
 
       const rangeStartMs = Date.parse(`${startDate}T00:00:00Z`);
       const rangeEndMs = Date.parse(`${endDate}T00:00:00Z`);
@@ -3131,7 +3147,9 @@ exports.getAvailableSlots = onRequest(
         const dateStr = cursor.toISOString().slice(0, 10);
         // Weekday is a property of the calendar date itself, so getUTCDay on a
         // UTC-midnight cursor is correct regardless of the expert's zone.
-        if (!availableDays[DAY_NAMES[cursor.getUTCDay()]]) continue;
+        const dayName = DAY_NAMES[cursor.getUTCDay()];
+        if (!availableDays[dayName]) continue;
+        const { startMin: windowStartMin, endMin: windowEndMin } = windowFor(dayName);
 
         const daySlots = [];
         for (let mins = windowStartMin; mins + sessionDuration <= windowEndMin; mins += sessionDuration + sessionGap) {

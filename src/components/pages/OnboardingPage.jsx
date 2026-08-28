@@ -9,7 +9,7 @@ import { claimHandle, normalizeHandle } from '../../services/handleService';
 import { EXPERT_CATEGORIES, detectCategory } from '../../data/categories';
 import { BookingConfigFields } from '../common/BookingConfigFields';
 import { PriceInput } from '../common/PriceInput';
-import { defaultBookingConfig, validateBookingConfig } from '../../utils/bookingConfig';
+import { defaultBookingConfig, validateBookingConfig, normalizeBookingConfig, toStoredBookingConfig } from '../../utils/bookingConfig';
 import {
   Calendar,
   RefreshCw,
@@ -178,7 +178,9 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
       .map((o) => ({ key: o.key, value: userData[o.key] }));
     if (existingSocials.length) setSocials(existingSocials);
     if (userData.bookingConfig) {
-      setBookingConfig(prev => ({ ...prev, ...userData.bookingConfig }));
+      // normalize, not a spread: a config written before per-day hours existed
+      // has no `dayHours`, and a shallow merge would leave the rows blank.
+      setBookingConfig(normalizeBookingConfig(userData.bookingConfig));
     }
   }, [userData]);
   const fileInputRef = useRef(null);
@@ -383,14 +385,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
         // Read server-side by getAvailableSlots to generate the
         // booking calendar. Every time here is wall-clock in
         // `timezone`, never UTC — see utils/bookingConfig.js.
-        bookingConfig: {
-          availableDays: bookingConfig.availableDays,
-          startTime: bookingConfig.startTime,
-          endTime: bookingConfig.endTime,
-          sessionDuration: Number(bookingConfig.sessionDuration),
-          sessionGap: Number(bookingConfig.sessionGap),
-          timezone: bookingConfig.timezone,
-        },
+        bookingConfig: toStoredBookingConfig(bookingConfig),
       };
 
       await updateDoc(doc(db, 'users', currentUser.uid), expertUpdates);
