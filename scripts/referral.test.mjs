@@ -39,6 +39,7 @@ const svc = await import('../src/services/referralService.js');
 const {
   trackExpertVisit, getVisitedExpertHandle, getStoredReferralCode,
   captureReferralFromUrl, clearStoredReferralCode, buildProfileReferralLink,
+  buildPromoLink,
 } = svc;
 
 let pass = 0;
@@ -100,18 +101,26 @@ ok('visit alone pre-fills, with no expertId threaded through', linkedCode(null) 
 
 store = installStorage();
 trackExpertVisit(UID, HANDLE);
-globalThis.window.location.search = '?ref=SOMECODE';
+globalThis.window.location.search = '?a=SOMECODE';
 captureReferralFromUrl();
-ok('an explicit ?ref= code outranks the visit', linkedCode(null) === 'SOMECODE',
+ok('an explicit ?a= code outranks the visit', linkedCode(null) === 'SOMECODE',
   String(linkedCode(null)));
 
 // First link wins — a later affiliate must not steal an earlier one's click.
-globalThis.window.location.search = '?ref=LATERCODE';
+globalThis.window.location.search = '?a=LATERCODE';
 captureReferralFromUrl();
-ok('a later ?ref= does not overwrite the first', getStoredReferralCode() === 'SOMECODE');
+ok('a later ?a= does not overwrite the first', getStoredReferralCode() === 'SOMECODE');
 
 clearStoredReferralCode();
 ok('clearing the code falls back to the visit', linkedCode(null) === HANDLE);
+
+// `?ref=` is the spelling every link shared before Aug 2026 carries — business
+// cards and old emails outlive the rename, so it must keep resolving forever.
+store = installStorage();
+globalThis.window.location.search = '?ref=OLDLINK';
+captureReferralFromUrl();
+ok('the legacy ?ref= spelling still captures', getStoredReferralCode() === 'OLDLINK',
+  String(getStoredReferralCode()));
 
 /* ── degradation ──────────────────────────────────────────────────────────── */
 
@@ -129,8 +138,45 @@ ok('storage denied: reading returns null', readValue === null);
 
 installStorage();
 ok('profile referral link carries the handle as the code',
-  buildProfileReferralLink(HANDLE) === `https://www.mindgigs.com/${HANDLE}?ref=${HANDLE}`,
+  buildProfileReferralLink(HANDLE) === `https://www.mindgigs.com/${HANDLE}?a=${HANDLE}`,
   String(buildProfileReferralLink(HANDLE)));
+
+/* ── promoting SOMEONE ELSE ────────────────────────────────────────────────
+   `mindgigs.com/manzoorahmed?a=amiranzur` — Amir's link to Manzoor's profile.
+   The visitor lands on Manzoor's page, so Manzoor's visit tracker fires; Amir
+   must still be the one credited. This is the whole contract behind
+   PromoLinkBuilder and PublicProfile's Share button, and getting it backwards
+   pays the wrong person silently. */
+
+const AMIR = 'amiranzur';
+const MANZOOR = { uid: 'uid-manzoor', handle: 'manzoorahmed' };
+
+ok('a promo link points at the target and carries the sharer',
+  buildPromoLink(MANZOOR.handle, AMIR) === `https://www.mindgigs.com/${MANZOOR.handle}?a=${AMIR}`,
+  String(buildPromoLink(MANZOOR.handle, AMIR)));
+
+ok('a promo link needs both halves',
+  buildPromoLink(MANZOOR.handle, null) === null && buildPromoLink(null, AMIR) === null);
+
+// Replay the real page load, in order: App.jsx captures ?a= on first paint,
+// then PublicProfile's snapshot lands and tracks the visit.
+store = installStorage();
+globalThis.window.location.search = `?a=${AMIR}`;
+captureReferralFromUrl();
+trackExpertVisit(MANZOOR.uid, MANZOOR.handle);
+
+ok('the visit still records the profile that was opened',
+  store.get('mg_referrer') === MANZOOR.uid);
+ok('the sharer survives the target overwriting mg_referrer_handle',
+  getStoredReferralCode() === AMIR, String(getStoredReferralCode()));
+ok('the signup field shows the SHARER, not the profile it opened',
+  linkedCode(MANZOOR.uid) === AMIR, String(linkedCode(MANZOOR.uid)));
+
+// AuthContext ranks a resolved code above the stored visit, so the field above
+// is also what gets written. Clearing it is the only way Manzoor takes over.
+clearStoredReferralCode();
+ok('clearing the sharer falls back to the profile that was opened',
+  linkedCode(MANZOOR.uid) === MANZOOR.handle, String(linkedCode(MANZOOR.uid)));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

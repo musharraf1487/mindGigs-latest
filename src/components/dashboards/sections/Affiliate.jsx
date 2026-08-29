@@ -19,6 +19,7 @@ import {
   MAX_COUPONS,
 } from '../../../services/affiliateService';
 import { buildReferralLink, buildProfileReferralLink } from '../../../services/referralService';
+import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { generateBrandedQRCode, downloadQRCode } from '../../../utils/qrCode';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
 import { formatMoney, formatGrouped, formatCents, currencyOf, groupByCurrency } from '../../../utils/currency';
@@ -279,6 +280,14 @@ export function Affiliate({ user, notify, view = 'links' }) {
   const handle = isExpert ? (user?.handle || null) : null;
   const referralLink = buildReferralLink(couponCode);
   const profileLink = handle ? buildProfileReferralLink(handle) : null;
+  // What "your link" actually means for THIS account: an expert's profile URL
+  // when they have a handle, the generated-code link when they don't. Only one
+  // of the two is ever shown — see the Referral Link card below.
+  const primaryLink = profileLink || referralLink;
+  // The token this user's promo links carry. Their handle reads as theirs in a
+  // link they are about to paste somewhere public; a client with no handle
+  // falls back to the generated code, which resolves identically.
+  const promoCode = handle || couponCode;
 
   // ── The expert's discount coupons ───────────────────────────────────────────
   // A LIST now, not one rotating code: an expert running a summer promo and a
@@ -409,7 +418,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
     }
   };
 
-  // Deliberately the bare profile URL, not profileLink — no ?ref= needed, since
+  // Deliberately the bare profile URL, not profileLink — no ?a= needed, since
   // landing on the profile is what sets the referral now. Keyed on the SAVED
   // handle, so renaming in Settings regenerates it on the next render.
   useEffect(() => {
@@ -571,7 +580,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
         rows: [
           ['Account', user?.name || user?.email || uid || '', ''],
           ['Referral code', couponCode || '', ''],
-          ['Referral link', referralLink || '', ''],
+          ['Referral link', primaryLink || '', ''],
           ['Exported on', isoDate(new Date()), ''],
           [],
           // The three running totals live on the user doc in one currency —
@@ -754,29 +763,29 @@ export function Affiliate({ user, notify, view = 'links' }) {
               Share it to bring people in. Anyone who <strong>signs up</strong> through it is yours for life —
               you earn <strong>7.5% of everything they buy or sell</strong>, forever.
             </p>
+            {/* ONE link, not two. An expert used to see their generated-code
+                link AND their profile link side by side, doing the identical
+                job — the code link opened a bare landing page, the profile link
+                opened them. Two links that behave the same is a choice nobody
+                can make correctly, and the one with the random code in it was
+                the worse of the pair to hand out. The profile link wins
+                outright for an expert: it says who they are, and their handle
+                IS their coupon code, so it carries the same attribution.
+
+                A client/affiliate has no profile to point at, so the generated
+                code link is genuinely all they have — they still get it. */}
             <CopyRow
               label="Your Link"
-              value={referralLink}
+              value={primaryLink}
               placeholder="Not assigned yet"
               mono={false}
               buttonLabel="Copy"
               icon={<LinkIcon size={15} />}
-              hint="Their signup form fills in automatically — nothing to type or remember."
-              onCopy={() => copy(referralLink, 'Referral link')}
+              hint={profileLink
+                ? 'Opens your public profile, and their signup form fills in automatically — nothing to type or remember.'
+                : 'Their signup form fills in automatically — nothing to type or remember.'}
+              onCopy={() => copy(primaryLink, 'Referral link')}
             />
-            {isExpert && profileLink && (
-              <div style={{ marginTop: 14 }}>
-                <CopyRow
-                  label="Your Profile Link (does the same thing)"
-                  value={profileLink}
-                  mono={false}
-                  buttonLabel="Copy"
-                  icon={<LinkIcon size={15} />}
-                  hint="Opens your public profile and still attributes anyone who signs up from it."
-                  onCopy={() => copy(profileLink, 'Profile link')}
-                />
-              </div>
-            )}
           </div>
 
           {/* ── Coupon code — EXPERTS ONLY.
@@ -1077,6 +1086,10 @@ export function Affiliate({ user, notify, view = 'links' }) {
             </div>
           </div>
         )}
+
+        {/* Promote someone else — the link an affiliate actually wants to share
+            when the person they're recommending isn't themselves. */}
+        <PromoLinkBuilder myCode={promoCode} myUid={uid} notify={notify} />
 
         {/* Tip */}
         <div style={{

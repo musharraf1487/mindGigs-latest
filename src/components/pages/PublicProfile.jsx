@@ -19,7 +19,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
 import { validateCoupon, couponDiscountCents, couponRejectionMessage } from '../../services/affiliateService';
-import { getStoredReferralCode, trackExpertVisit } from '../../services/referralService';
+import { getStoredReferralCode, trackExpertVisit, buildPromoLink } from '../../services/referralService';
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { safeExternalUrl } from '../../utils/externalUrl';
@@ -404,7 +404,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // not on the card — one active field at a time, reset whenever a new
   // purchase is opened.
   // Opens pre-filled with a code if the buyer arrived via someone's link
-  // (?ref=CODE), so they don't have to have memorised a 6-char string.
+  // (?a=CODE), so they don't have to have memorised a 6-char string.
   // Editable and clearable as always.
   //
   // Note this is the COUPON instrument — it discounts this purchase and pays
@@ -451,6 +451,24 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // truth: it always re-fetches the full, live doc by ID, using whatever was
   // passed in only as an instant-paint placeholder while that load completes.
   const [expert, setExpert] = useState(expertProp);
+
+  // ── Share, as a promo link when there's an affiliate behind it ─────────────
+  // A signed-in visitor looking at SOMEONE ELSE'S profile gets a Share button
+  // that hands them `/{thatHandle}?a={theirOwnCode}` instead of the bare URL —
+  // the one-click version of promoting another expert. Everyone else (signed
+  // out, or looking at their own profile) gets the plain link, since there is
+  // no one to credit.
+  //
+  // Handle before couponCode: an affiliate's own handle reads as theirs in a
+  // link they are about to paste somewhere public, and resolves through the
+  // same path. A client with no handle still has the generated code.
+  const myPromoCode = userData?.handle || userData?.couponCode || null;
+  const viewingSomeoneElse = !!expert?.handle
+    && String(expert?.id || expert?.uid || '') !== String(currentUser?.uid || '\u0000');
+  const promoLink = (isLoggedIn && viewingSomeoneElse && myPromoCode)
+    ? buildPromoLink(expert.handle, myPromoCode)
+    : null;
+
 
   // A purchase this same visitor started before being sent off to sign up.
   // Read once on mount; the actual dispatch waits for the account and the live
@@ -883,9 +901,12 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
               className="lb-btn-login"
               onClick={() => {
                 if (!expert?.handle) { notify('This profile has no public link yet.', 'warn'); return; }
-                navigator.clipboard.writeText(`https://mindgigs.com/${expert.handle}`);
-                notify('Profile link copied!');
+                navigator.clipboard.writeText(promoLink || `https://mindgigs.com/${expert.handle}`);
+                notify(promoLink
+                  ? 'Your promo link copied — anyone who signs up through it is credited to you.'
+                  : 'Profile link copied!');
               }}
+              title={promoLink || undefined}
               style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             >
               <Share2 size={14} /> Share

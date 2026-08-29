@@ -167,7 +167,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
   const [name, setName] = useState(userData?.name || '');
   const [email, setEmail] = useState(userData?.email || currentUser?.email || '');
   const [phone, setPhone] = useState(userData?.phone || '');
-  // Pre-filled from a referral link (?ref=CODE, captured in App.jsx) — for a
+  // Pre-filled from a referral link (?a=CODE, captured in App.jsx) — for a
   // buyer this is the only place a referral pays out, so it needs to land here
   // without them typing it. Still editable and clearable.
   const [couponCode, setCouponCode] = useState(() => getStoredReferralCode() || '');

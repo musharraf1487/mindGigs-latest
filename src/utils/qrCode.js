@@ -2,7 +2,7 @@
  * qrCode.js
  * QR codes for an expert's public profile URL and for individual book pages.
  *
- * Encodes the bare vanity URL (mindgigs.com/{handle}) with NO ?ref= parameter:
+ * Encodes the bare vanity URL (mindgigs.com/{handle}) with NO ?a= parameter:
  * loading the profile is itself what sets the referral (see PublicProfile's
  * onSnapshot tracker), so a scanned code attributes the visitor without the
  * URL having to carry anything. That also keeps the printed link short, which

@@ -16,7 +16,7 @@ import { db } from './config/firebase';
 import { collection, query, where, onSnapshot, doc, getDoc, getDocs, limit } from 'firebase/firestore';
 import { RESERVED_HANDLES, normalizeHandle } from './services/handleService';
 import { categorySlug, categoryFromSlug } from './data/categories';
-import { captureReferralFromUrl, REFERRAL_PARAM_ALIAS } from './services/referralService';
+import { captureReferralFromUrl, REFERRAL_PARAM_LEGACY } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { intentDestination } from './services/pendingIntentService';
 import { slugify } from './utils/slug';
@@ -304,10 +304,10 @@ export default function App() {
     }
   }, []);
 
-  // Capture an affiliate's referral link (?ref=CODE) before anything else
+  // Capture an affiliate's referral link (?a=CODE) before anything else
   // touches the URL. Stored for 30 days and pre-filled into the signup form, so
   // a referred visitor never has to type the code by hand. Runs on every load,
-  // including a vanity URL like /their-handle?ref=their-handle.
+  // including a vanity URL like /their-handle?a=their-handle.
   useEffect(() => {
     const captured = captureReferralFromUrl();
     if (!captured) return;
@@ -324,10 +324,10 @@ export default function App() {
     // Strip the referral params so the address bar (and anything the visitor
     // copies out of it) stops carrying someone else's referral around. The code
     // lives in localStorage from here on. Both spellings, since either can be
-    // the one that arrived — see REFERRAL_PARAM_ALIAS.
+    // the one that arrived — see REFERRAL_PARAM_LEGACY.
     const params = new URLSearchParams(window.location.search);
-    params.delete('ref');
-    params.delete(REFERRAL_PARAM_ALIAS);
+    params.delete('a');
+    params.delete(REFERRAL_PARAM_LEGACY);
     const qs = params.toString();
     window.history.replaceState(
       window.history.state,

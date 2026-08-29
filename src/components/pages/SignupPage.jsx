@@ -88,7 +88,7 @@ export function SignupPage({ nav, notify, role: _ignoredRole = null, expertId = 
   const [phone, setPhone] = useState('');
   const [pass, setPass] = useState('');
   const [loading, setLoading] = useState(false);
-  // Pre-filled from a referral link (?ref=CODE, captured in App.jsx and held in
+  // Pre-filled from a referral link (?a=CODE, captured in App.jsx and held in
   // localStorage for 30 days) so a referred visitor never types a code by hand.
   // Still a plain editable field — they can clear or replace it.
   //

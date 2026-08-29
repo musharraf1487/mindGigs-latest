@@ -34,6 +34,7 @@ Disallow: /public-profile
 
 # Strip referral/payment params so a shared link with tracking on it isn't
 # indexed as a separate URL from the clean one.
+Disallow: /*?a=
 Disallow: /*?ref=
 Disallow: /*?payment=
 Disallow: /*?calendarConnected=

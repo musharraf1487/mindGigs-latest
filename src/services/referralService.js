@@ -1,6 +1,6 @@
 /**
  * referralService.js
- * Referral-link capture: `https://mindgigs.com/?ref=CODE`
+ * Referral-link capture: `https://mindgigs.com/?a=CODE`
  *
  * An affiliate (expert or client) shares a link carrying their coupon code.
  * A visitor who arrives on it gets that code stored locally and pre-filled into
@@ -11,9 +11,9 @@
  * normal signup path (resolveCouponCode), so a link and a hand-typed code end
  * up in exactly the same place. Nothing here decides commissions.
  *
- * `?ref=` is a query param rather than a path segment on purpose: it composes
+ * `?a=` is a query param rather than a path segment on purpose: it composes
  * with the vanity URLs App.jsx already routes on, so an expert can share
- * `mindgigs.com/their-handle?ref=their-handle` and both the profile page and
+ * `mindgigs.com/their-handle?a=their-handle` and both the profile page and
  * the referral attribution work.
  *
  * Persistence: localStorage with a 30-day window — the classic affiliate-cookie
@@ -29,11 +29,12 @@ const WINDOW_MS = WINDOW_DAYS * 24 * 60 * 60 * 1000;
 export const REFERRAL_WINDOW_DAYS = WINDOW_DAYS;
 
 /**
- * The short alias for `?ref=`. Exported so App.jsx strips exactly the same
+ * The long-form spelling of `?a=`, kept readable because it is what every link
+ * shared before Aug 2026 carries. Exported so App.jsx strips exactly the same
  * params this module reads — a captured code left in the address bar is one a
  * visitor can copy and hand to someone else.
  */
-export const REFERRAL_PARAM_ALIAS = 'a';
+export const REFERRAL_PARAM_LEGACY = 'ref';
 
 function siteOrigin() {
   return typeof window !== 'undefined' && window.location?.origin
@@ -44,7 +45,33 @@ function siteOrigin() {
 /** Builds the shareable link for a coupon code (expert handle or 6-char code). */
 export function buildReferralLink(code) {
   if (!code) return null;
-  return `${siteOrigin()}/?ref=${encodeURIComponent(code)}`;
+  return `${siteOrigin()}/?a=${encodeURIComponent(code)}`;
+}
+
+/**
+ * Any expert's vanity URL with an affiliate's code attached: the link that lets
+ * one person promote ANOTHER person's profile and still get the credit.
+ *
+ * `mindgigs.com/manzoorahmed?a=amiranzur` opens Manzoor's profile while
+ * crediting Amir for anyone who signs up off it. That works because the two
+ * attributions on that page are ranked, not merged:
+ *
+ *   1. `?a=` lands in `mindgigs_referral` (App.jsx, on first paint)
+ *   2. the profile's own visit tracker then writes `mg_referrer` = Manzoor
+ *
+ * SignupPage pre-fills its coupon field from (1) first — `getStoredReferralCode`
+ * ahead of `getVisitedExpertHandle` — and AuthContext ranks a resolved coupon
+ * code above both the followed link and the stored visit. So Amir's code is
+ * what the field shows and what gets recorded, even though `mg_referrer` holds
+ * Manzoor's uid the whole time. Clear the field and it falls back to Manzoor,
+ * which is the right answer once Amir's code is gone.
+ *
+ * Nothing here credits Amir for Manzoor's own sales — that is what Manzoor's
+ * 70% and the commission split are for. It credits Amir for the SIGNUP.
+ */
+export function buildPromoLink(targetHandle, code) {
+  if (!targetHandle || !code) return null;
+  return `${siteOrigin()}/${targetHandle}?a=${encodeURIComponent(code)}`;
 }
 
 /**
@@ -53,12 +80,11 @@ export function buildReferralLink(code) {
  * An expert's handle IS their coupon, so the two are always the same value.
  */
 export function buildProfileReferralLink(handle) {
-  if (!handle) return null;
-  return `${siteOrigin()}/${handle}?ref=${encodeURIComponent(handle)}`;
+  return buildPromoLink(handle, handle);
 }
 
 /**
- * Reads `?ref=` off the current URL and stores it, then returns the code.
+ * Reads `?a=` off the current URL and stores it, then returns the code.
  * Returns null when the URL carries no referral.
  *
  * The caller is responsible for stripping the param from the address bar —
@@ -72,12 +98,12 @@ export function buildProfileReferralLink(handle) {
 export function captureReferralFromUrl() {
   if (typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
-  // `?a=` is an accepted alias for `?ref=`. It is the form the Make Money guide
-  // (/makemoney) hands affiliates — "just add ?a=yourusername to any page" — and
-  // links printed on business cards and slides outlive any wording we change
-  // here, so both spellings have to keep working. `ref` wins if a link somehow
-  // carries both.
-  const raw = params.get('ref') || params.get(REFERRAL_PARAM_ALIAS);
+  // `?a=` is what we generate and what the Make Money guide (/makemoney) hands
+  // affiliates — "just add ?a=yourusername to any page". `?ref=` is the older
+  // spelling we used to generate; links printed on business cards and slides
+  // outlive any wording we change here, so both have to keep working forever.
+  // `a` wins if a link somehow carries both.
+  const raw = params.get('a') || params.get(REFERRAL_PARAM_LEGACY);
   const code = raw ? raw.trim() : '';
   if (!code) return null;
 
@@ -112,7 +138,7 @@ export function getStoredReferralCode() {
 /**
  * Records that this visitor landed on an expert's public page.
  *
- * Attribution from a page view, on the same 30-day window as `?ref=`. Written
+ * Attribution from a page view, on the same 30-day window as `?a=`. Written
  * to `mg_referrer_*`, which AuthContext reads directly at signup — so this call
  * is what actually credits the expert, not merely what pre-fills a form.
  *
@@ -141,9 +167,9 @@ export function trackExpertVisit(expertId, handle) {
  * The handle of the expert whose profile was last visited, or null.
  *
  * Written by PublicProfile's visit tracker (and mirrored here by App.jsx's
- * ?ref= capture) into the `mg_referrer_*` keys, on the same 30-day window.
+ * ?a= capture) into the `mg_referrer_*` keys, on the same 30-day window.
  * That visit ALREADY creates attribution at signup — AuthContext falls back to
- * it — but it lives in a different pair of keys than `?ref=`, so the signup
+ * it — but it lives in a different pair of keys than `?a=`, so the signup
  * form used to show an empty referral field while promising in the banner
  * above that the expert would be credited. SignupPage reads this to pre-fill
  * the field so what's on screen matches what actually gets recorded.

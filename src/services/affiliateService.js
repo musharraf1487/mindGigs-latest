@@ -61,7 +61,7 @@ const LEGACY_CODE_LIFETIME_MS = 15 * 24 * 60 * 60 * 1000;
  * ── The two kinds of code, and why they are two ──────────────────────────────
  *
  *   users.couponCode     PERMANENT, one per account. The referral identity —
- *                        the ?ref= token in every link they share, and what
+ *                        the ?a= token in every link they share, and what
  *                        sets referredById at signup. It must never change:
  *                        attribution is for life, and rotating it would kill
  *                        every link already shared.
