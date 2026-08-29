@@ -19,7 +19,6 @@ import {
   MAX_COUPONS,
 } from '../../../services/affiliateService';
 import { buildReferralLink, buildProfileReferralLink } from '../../../services/referralService';
-import { PromoLinkBuilder } from './PromoLinkBuilder';
 import { generateBrandedQRCode, downloadQRCode } from '../../../utils/qrCode';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
 import { formatMoney, formatGrouped, formatCents, currencyOf, groupByCurrency } from '../../../utils/currency';
@@ -284,10 +283,6 @@ export function Affiliate({ user, notify, view = 'links' }) {
   // when they have a handle, the generated-code link when they don't. Only one
   // of the two is ever shown — see the Referral Link card below.
   const primaryLink = profileLink || referralLink;
-  // The token this user's promo links carry. Their handle reads as theirs in a
-  // link they are about to paste somewhere public; a client with no handle
-  // falls back to the generated code, which resolves identically.
-  const promoCode = handle || couponCode;
 
   // ── The expert's discount coupons ───────────────────────────────────────────
   // A LIST now, not one rotating code: an expert running a summer promo and a
@@ -1086,10 +1081,6 @@ export function Affiliate({ user, notify, view = 'links' }) {
             </div>
           </div>
         )}
-
-        {/* Promote someone else — the link an affiliate actually wants to share
-            when the person they're recommending isn't themselves. */}
-        <PromoLinkBuilder myCode={promoCode} myUid={uid} notify={notify} />
 
         {/* Tip */}
         <div style={{

@@ -11,6 +11,9 @@ import {
   Lock,
   ExternalLink,
   Mail,
+  Copy,
+  Download,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -468,6 +471,35 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   const promoLink = (isLoggedIn && viewingSomeoneElse && myPromoCode)
     ? buildPromoLink(expert.handle, myPromoCode)
     : null;
+  // What Share actually hands over. Falls back to the bare vanity URL for a
+  // signed-out visitor or someone looking at their own profile — there is no
+  // affiliate to credit, and a `?a=` on your own profile is just noise.
+  const shareLink = expert?.handle
+    ? (promoLink || `https://www.mindgigs.com/${expert.handle}`)
+    : null;
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const shareRef = useRef(null);
+
+  // Close on an outside click or Escape. Bound only while open, so the common
+  // case — a visitor who never touches Share — costs nothing.
+  useEffect(() => {
+    if (!shareOpen) return;
+    const onDown = (e) => {
+      if (shareRef.current && !shareRef.current.contains(e.target)) setShareOpen(false);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setShareOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [shareOpen]);
+
+  // A profile change under an open panel would leave it showing the previous
+  // expert's link.
+  useEffect(() => { setShareOpen(false); }, [expert?.handle]);
 
 
   // A purchase this same visitor started before being sent off to sign up.
@@ -897,20 +929,39 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           </div>
 
           <div className="lb-nav-actions">
-            <button
-              className="lb-btn-login"
-              onClick={() => {
-                if (!expert?.handle) { notify('This profile has no public link yet.', 'warn'); return; }
-                navigator.clipboard.writeText(promoLink || `https://mindgigs.com/${expert.handle}`);
-                notify(promoLink
-                  ? 'Your promo link copied — anyone who signs up through it is credited to you.'
-                  : 'Profile link copied!');
-              }}
-              title={promoLink || undefined}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <Share2 size={14} /> Share
-            </button>
+            {/* Share opens a panel rather than copying straight to the
+                clipboard. A silent copy can only ever hand over one thing, and
+                there are two worth having here — the link and a QR of it — plus
+                nothing on screen to show WHICH link was copied. That mattered
+                once Share started handing a signed-in affiliate their own promo
+                link instead of the bare URL: a toast saying "copied" is a poor
+                place to learn that the thing on your clipboard has your
+                referral code welded to it. */}
+            <div style={{ position: 'relative' }} ref={shareRef}>
+              <button
+                className="lb-btn-login"
+                onClick={() => {
+                  if (!expert?.handle) { notify('This profile has no public link yet.', 'warn'); return; }
+                  setShareOpen((v) => !v);
+                }}
+                aria-expanded={shareOpen}
+                aria-haspopup="dialog"
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Share2 size={14} /> Share
+              </button>
+              {shareOpen && (
+                <SharePanel
+                  link={shareLink}
+                  isPromo={!!promoLink}
+                  expertName={expert?.name || expert?.handle}
+                  handle={expert?.handle}
+                  myCode={myPromoCode}
+                  notify={notify}
+                  onClose={() => setShareOpen(false)}
+                />
+              )}
+            </div>
             {isLoggedIn ? (
               <ProfileMenu nav={nav} notify={notify} dark />
             ) : (
@@ -1606,6 +1657,144 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           </div>
         )}
 
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Share panel — the link to this profile, and a QR of that same link,
+ * side by side with a Copy and a Download.
+ *
+ * The point of the panel is that for a signed-in affiliate both of those carry
+ * THEIR code: `mindgigs.com/manzoorahmed?a=amiranzur` opens Manzoor's profile
+ * and credits Amir for anyone who signs up off it. See `buildPromoLink` in
+ * referralService for why landing on Manzoor's page doesn't overwrite Amir —
+ * the short version is that the `?a=` code outranks the profile visit at
+ * signup, in the form and in AuthContext both.
+ *
+ * The QR encodes the SAME string the link box shows, `?a=` included. That is
+ * the opposite of the expert's own profile QR in the dashboard (see qrCode.js),
+ * which deliberately encodes a bare URL because landing on your own profile is
+ * itself the attribution. That reasoning inverts the moment the profile isn't
+ * yours: a bare code printed on a flyer would credit the expert, not the person
+ * who printed it, because nothing else on that page identifies them.
+ *
+ * Rendered inside the fixed nav, so it rides along when the bar hides on
+ * scroll rather than being left floating over the page.
+ */
+function SharePanel({ link, isPromo, expertName, handle, myCode, notify, onClose }) {
+  const [qrDataUrl, setQrDataUrl] = useState(null);
+  const [qrLoading, setQrLoading] = useState(true);
+  const saveRef = useRef(null);
+
+  // Generated on open, not on page load, and behind a dynamic import.
+  //
+  // The `qrcode` package is ~30kB of the public-profile bundle, on a page whose
+  // whole job is loading fast for a stranger who arrived from a search result
+  // and has never heard of us. Almost none of them open Share. Importing it
+  // here keeps it in its own chunk, fetched on the click.
+  useEffect(() => {
+    if (!link) return;
+    let cancelled = false;
+    setQrLoading(true);
+    import('../../utils/qrCode')
+      .then((mod) => {
+        saveRef.current = mod.downloadQRCode;
+        return mod.generateBrandedQRCode(link, 260);
+      })
+      .then((dataUrl) => { if (!cancelled) setQrDataUrl(dataUrl); })
+      .catch((err) => { console.error('Share QR failed to load', err); })
+      .finally(() => { if (!cancelled) setQrLoading(false); });
+    return () => { cancelled = true; };
+  }, [link]);
+
+  const copy = () => {
+    navigator.clipboard.writeText(link);
+    notify(isPromo
+      ? 'Promo link copied — anyone who signs up through it is credited to you.'
+      : 'Profile link copied!');
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Share this profile"
+      style={{
+        position: 'absolute', top: 'calc(100% + 12px)', right: 0, zIndex: 60,
+        width: 320, maxWidth: 'calc(100vw - 48px)',
+        background: '#fff', borderRadius: 14,
+        border: '1px solid rgba(15,23,42,0.08)',
+        boxShadow: '0 18px 48px rgba(15,23,42,0.28)',
+        padding: 18, textAlign: 'left',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 14 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{
+            fontFamily: 'var(--fu)', fontWeight: 700,
+            fontSize: '0.92rem', color: 'var(--gd)',
+          }}>
+            {isPromo ? 'Your promo link' : 'Share this profile'}
+          </div>
+          <div style={{ fontSize: '0.76rem', color: 'var(--mu)', marginTop: 3, lineHeight: 1.45 }}>
+            {isPromo
+              ? <>Opens {expertName}'s profile. Anyone who signs up through it is yours for life — you earn 7.5% of everything they buy or sell.</>
+              : <>Send anyone straight to {expertName}'s profile.</>}
+          </div>
+        </div>
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--mu)', display: 'flex', padding: 2, flexShrink: 0 }}
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      {/* QR */}
+      <div style={{
+        width: '100%', aspectRatio: '1 / 1', maxWidth: 200, margin: '0 auto 14px',
+        borderRadius: 12, overflow: 'hidden', background: '#fff',
+        border: '1px solid rgba(15,23,42,0.07)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>
+        {qrLoading ? (
+          <span style={{ fontSize: '0.8rem', color: 'var(--mu)' }}>Generating…</span>
+        ) : qrDataUrl ? (
+          <img src={qrDataUrl} alt={`QR code for ${link}`}
+            style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 8 }} />
+        ) : (
+          <span style={{ fontSize: '0.8rem', color: 'var(--mu)' }}>QR unavailable</span>
+        )}
+      </div>
+
+      {/* The link itself, in full. Shown rather than merely copied so it is
+          visible that a referral code is riding along on it. */}
+      <div style={{
+        background: 'rgba(15,23,42,0.03)', padding: '10px 12px', borderRadius: 8,
+        border: '1px solid rgba(15,23,42,0.06)', wordBreak: 'break-all',
+        fontSize: '0.8rem', color: 'var(--gd)', lineHeight: 1.45, marginBottom: 12,
+      }}>
+        {link}
+      </div>
+
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn btn-gr btn-sm" onClick={copy}
+          style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <Copy size={14} /> Copy Link
+        </button>
+        <button className="btn btn-gh btn-sm" disabled={!qrDataUrl}
+          onClick={() => saveRef.current?.(
+            qrDataUrl,
+            // The filename carries who it promotes AND who gets paid, because
+            // an affiliate printing several of these ends up with a folder of
+            // otherwise identical PNGs.
+            isPromo ? `mindgigs-${handle}-${myCode}.png` : `mindgigs-${handle}.png`,
+          )}
+          style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <Download size={14} /> Download QR
+        </button>
       </div>
     </div>
   );
