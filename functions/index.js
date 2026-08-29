@@ -26,9 +26,27 @@
  *   GOOGLE_SERVICE_ACCOUNT_KEY  — service account JSON, creates the session
  *                                 events + Meet links on the shared calendar
  *   GOOGLE_CALENDAR_ID          — the shared "mindGigs Sessions" calendar
- *   GOOGLE_IMPERSONATE_USER     — Workspace user the service account acts as
- *                                 (Domain-Wide Delegation); required for Meet
- *                                 links and for attendee invites to send
+ *   CALENDAR_IMPERSONATE_USER   — Workspace user the service account acts as
+ *                                 when creating session events (Domain-Wide
+ *                                 Delegation); required for Meet links and for
+ *                                 attendee invites to send. MUST be a user who
+ *                                 can write the shared calendar above.
+ *   GMAIL_IMPERSONATE_USER      — Workspace user the service account acts as
+ *                                 when sending newsletters. A DIFFERENT account
+ *                                 from the calendar one: it is the newsletter
+ *                                 mailbox, and it has no business owning
+ *                                 session events.
+ *   GOOGLE_IMPERSONATE_USER     — legacy fallback for BOTH of the above. Kept
+ *                                 only so an unset new-style secret doesn't
+ *                                 take a live function down; set the two
+ *                                 specific ones and leave this alone.
+ *
+ *                                 These are separate because they were once one
+ *                                 variable, and pointing it at the newsletter
+ *                                 mailbox for Gmail silently broke every Meet
+ *                                 link for four days — the calendar user and
+ *                                 the sending mailbox are different accounts in
+ *                                 different domains and cannot be one value.
  *   GOOGLE_OAUTH_CLIENT_ID      — expert-side calendar connection (busy check)
  *   GOOGLE_OAUTH_CLIENT_SECRET  — ditto
  *   GMAIL_NEWSLETTER_SENDER     — the mailbox newsletters are sent from
@@ -400,9 +418,19 @@ async function createGoogleMeetSession(booking) {
     // service account outside the domain may be granted on a calendar.
     // Requires the SA's numeric client ID + the calendar scope to be authorized
     // in Admin console > Security > API controls > Domain-wide delegation.
-    const impersonate = (process.env.GOOGLE_IMPERSONATE_USER || '').trim();
+    // CALENDAR_-specific first. This used to read the shared
+    // GOOGLE_IMPERSONATE_USER, which sendNewsletter also reads — so pointing
+    // that at the newsletter mailbox (a different account, in a domain the
+    // calendar DWD grant doesn't cover) turned every booking's Meet link null
+    // while looking like a calendar problem. The fallback keeps a deploy that
+    // predates the new secret working.
+    const impersonate = (
+      process.env.CALENDAR_IMPERSONATE_USER
+      || process.env.GOOGLE_IMPERSONATE_USER
+      || ''
+    ).trim();
     if (!impersonate) {
-      console.warn('[GoogleMeet] GOOGLE_IMPERSONATE_USER not set — running as the bare service account. Expect no Meet link.');
+      console.warn('[GoogleMeet] CALENDAR_IMPERSONATE_USER not set — running as the bare service account. Expect no Meet link.');
     }
 
     const auth = new google.auth.GoogleAuth({
@@ -796,7 +824,11 @@ async function sendConfirmationEmail(booking) {
   await resend.emails.send({
     from: 'bookings@mindgigs.com',
     to: booking.clientEmail,
-    subject: `Your session with ${expertName} is confirmed`,
+    // The date is in the subject to keep each booking in its OWN Gmail thread.
+    // Without it every confirmation for the same expert shares a subject, Gmail
+    // threads them, and it collapses the repeated branding behind a "Show
+    // trimmed content" ellipsis that reads like a broken email.
+    subject: `Your session with ${expertName} is confirmed — ${date}`,
     html,
   });
 
@@ -891,7 +923,7 @@ async function sendExpertNotificationEmail(booking, expertEmail, expertCalendarL
   await resend.emails.send({
     from: 'bookings@mindgigs.com',
     to: expertEmail,
-    subject: `New booking: ${clientName} booked ${sessionTitle}`,
+    subject: `New booking: ${clientName} booked ${sessionTitle} — ${date}`,
     html,
   });
 
@@ -2448,7 +2480,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
  * _failed) event follows. Fulfillment must wait for the "paid" signal,
  * whichever event carries it.
  */
-exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'RESEND_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_CALENDAR_ID', 'GOOGLE_IMPERSONATE_USER'] }, async (req, res) => {
+exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'RESEND_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_CALENDAR_ID', 'CALENDAR_IMPERSONATE_USER', 'GOOGLE_IMPERSONATE_USER'] }, async (req, res) => {
   if (req.method !== 'POST') return res.status(405).send('Method not allowed');
 
   if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
@@ -2788,7 +2820,7 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
  *
  * Request body: { bookingId }
  */
-exports.confirmFreeBooking = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_CALENDAR_ID', 'GOOGLE_IMPERSONATE_USER'] }, async (req, res) => {
+exports.confirmFreeBooking = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_CALENDAR_ID', 'CALENDAR_IMPERSONATE_USER', 'GOOGLE_IMPERSONATE_USER'] }, async (req, res) => {
   setCors(res, req);
   if (req.method === 'OPTIONS') return res.status(204).send('');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -4763,7 +4795,7 @@ exports.subscribeToNewsletter = onRequest({ secrets: ['CLIENT_URL'] }, async (re
  */
 exports.sendNewsletter = onRequest(
   {
-    secrets: ['GOOGLE_SERVICE_ACCOUNT_KEY', 'GMAIL_NEWSLETTER_SENDER', 'GOOGLE_IMPERSONATE_USER', 'CLIENT_URL'],
+    secrets: ['GOOGLE_SERVICE_ACCOUNT_KEY', 'GMAIL_NEWSLETTER_SENDER', 'GMAIL_IMPERSONATE_USER', 'GOOGLE_IMPERSONATE_USER', 'CLIENT_URL'],
     timeoutSeconds: 540,
     memory: '512MiB',
   },
@@ -4851,9 +4883,13 @@ exports.sendNewsletter = onRequest(
       // Workspace user, which is what makes it usable as a delegation subject
       // at all. Keep the two reads separate: if the impersonated account ever
       // moves, only the subject changes and the From: line stays put.
-      const impersonateUser = (process.env.GOOGLE_IMPERSONATE_USER || '').trim();
+      const impersonateUser = (
+        process.env.GMAIL_IMPERSONATE_USER
+        || process.env.GOOGLE_IMPERSONATE_USER
+        || ''
+      ).trim();
       if (!impersonateUser) {
-        console.error('[sendNewsletter] GOOGLE_IMPERSONATE_USER not set — nobody to authenticate as');
+        console.error('[sendNewsletter] GMAIL_IMPERSONATE_USER not set — nobody to authenticate as');
         return res.status(500).json({ error: 'Newsletter sending is not configured yet.' });
       }
 
