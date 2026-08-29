@@ -120,6 +120,10 @@ async function main() {
   // A login page in a sitemap is unusual, and it's here on purpose: "<brand>
   // login" is a navigational search, and without this the only way Google
   // finds the URL is the header link on every page.
+  // /info is the Help & Guides hub — real content answering the questions people
+  // search before they've heard of us, so it ranks above privacy/login. Monthly
+  // because the article list grows.
+  entries.push(urlEntry({ loc: `${ORIGIN}/info`, changefreq: 'monthly', priority: '0.6' }));
   entries.push(urlEntry({ loc: `${ORIGIN}/privacy`, changefreq: 'yearly', priority: '0.3' }));
   entries.push(urlEntry({ loc: `${ORIGIN}/login`, changefreq: 'yearly', priority: '0.3' }));
 

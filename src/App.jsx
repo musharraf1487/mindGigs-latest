@@ -20,7 +20,7 @@ import { captureReferralFromUrl, REFERRAL_PARAM_LEGACY } from './services/referr
 import { getBooking } from './services/bookingService';
 import { intentDestination } from './services/pendingIntentService';
 import { slugify } from './utils/slug';
-import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, loginMeta, resolvingMeta } from './utils/seo';
+import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, infoMeta, loginMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
 import './styles/utilities.css';
@@ -112,7 +112,7 @@ function getDirectoryRouteFromLocation() {
 // sign-in link is a thing you send someone. Both need an address. The rest of
 // the app screens — signup, booking, the dashboards — still have none, and
 // still render at whatever URL the visitor happened to arrive on.
-const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney', login: 'login' };
+const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney', info: 'info', login: 'login' };
 
 function getStaticRouteFromLocation() {
   const parts = pathSegments();
@@ -184,6 +184,7 @@ const AdminDashboard = lazy(() => import('./components/dashboards/admin/AdminDas
 // disclaimer, so no visitor should pay for the policy text on first paint.
 const PrivacyPolicy = lazy(() => import('./components/pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
 const MakeMoneyPage = lazy(() => import('./components/pages/MakeMoneyPage').then(m => ({ default: m.MakeMoneyPage })));
+const InfoPage = lazy(() => import('./components/pages/InfoPage').then(m => ({ default: m.InfoPage })));
 
 // Shown while a lazy chunk is in flight. Deliberately the same mark and
 // background as the 'resolving-handle' state below, so a cold load that passes
@@ -235,6 +236,7 @@ const SEO_PAGE_LABELS = {
   'admin-dashboard': 'Admin',
   privacy: 'Privacy Policy',
   makemoney: 'Make Money',
+  info: 'Help & Guides',
 };
 
 export default function App() {
@@ -743,7 +745,14 @@ export default function App() {
 
   // On every page change, jump back to the top so a new page always opens from
   // its start instead of inheriting the previous page's scroll position.
+  //
+  // Unless the URL names a section. A cross-page anchor — /#lb-faqs, which the
+  // Info page and the other public headers use for FAQs — asks for a specific
+  // place on the next page, and this would otherwise yank it straight back to
+  // the top the moment LandingBoard scrolled there. The landing page owns the
+  // scrolling in that case (see its hash effect); this just stays out of the way.
   useEffect(() => {
+    if (window.location.hash) return;
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [page]);
 
@@ -942,6 +951,8 @@ export default function App() {
       meta = privacyMeta();
     } else if (page === 'makemoney') {
       meta = makeMoneyMeta();
+    } else if (page === 'info') {
+      meta = infoMeta();
     } else if (page === 'login') {
       // The one app screen that's indexed. See loginMeta() for why it qualifies
       // and signup doesn't.
@@ -991,6 +1002,7 @@ export default function App() {
         {page === 'admin-dashboard' && userData?.role === 'admin' && <AdminDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
         {page === 'privacy' && <PrivacyPolicy nav={nav} />}
         {page === 'makemoney' && <MakeMoneyPage nav={nav} />}
+        {page === 'info' && <InfoPage nav={nav} onLogin={goToLogin} />}
       </Suspense>
     </>
   );

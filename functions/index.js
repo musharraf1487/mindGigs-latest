@@ -3853,7 +3853,7 @@ const OG_RESERVED_HANDLES = new Set([
   'home', 'landingboard', 'login', 'signup', 'onboarding', 'experts',
   'public-profile', 'booking', 'expert-dashboard', 'admin-dashboard',
   'affiliate-dashboard', 'client-dashboard',
-  'privacy', 'makemoney',
+  'privacy', 'makemoney', 'info',
   'admin', 'api', 'dashboard', 'assets', 'www', 'mindgigs', 'settings',
   'help', 'support', 'terms', 'pricing', 'blog', 'ref',
 ]);

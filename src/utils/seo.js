@@ -464,6 +464,26 @@ export function makeMoneyMeta() {
 }
 
 /**
+ * /info — the Help & Guides hub.
+ *
+ * Indexable: a fixed address with fixed content, and the queries it answers
+ * ("how to sell knowledge online", "how do mindGigs sessions work") are exactly
+ * what someone types before they have heard of us. The individual articles get
+ * their own entries once they exist; this describes the hub.
+ */
+export function infoMeta() {
+  return {
+    ...DEFAULT_META,
+    title: composeTitle('Help & Guides'),
+    description:
+      'Step-by-step guides to mindGigs — creating an expert profile and selling your '
+      + 'knowledge, booking a verified expert, and earning as an affiliate.',
+    canonical: siteUrl('info'),
+    noindex: false,
+  };
+}
+
+/**
  * A vanity URL that hasn't resolved yet.
  *
  * The app opens on `resolving-handle` and can't name the expert until the

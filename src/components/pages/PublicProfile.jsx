@@ -926,6 +926,8 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             <button onClick={() => nav('landingboard')} className="lb-nav-link" style={NAV_LINK_BTN}>Home</button>
             <button onClick={() => nav('experts')} className="lb-nav-link" style={NAV_LINK_BTN}>Experts</button>
             <button onClick={() => nav('makemoney')} className="lb-nav-link" style={NAV_LINK_BTN}>Make Money</button>
+            <button onClick={() => nav('info')} className="lb-nav-link" style={NAV_LINK_BTN}>Info</button>
+            <a href="/#lb-faqs" className="lb-nav-link">FAQs</a>
           </div>
 
           <div className="lb-nav-actions">

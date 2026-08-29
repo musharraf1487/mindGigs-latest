@@ -2,21 +2,20 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://www.mindgigs.com/</loc>
-    <lastmod>2026-08-03</lastmod>
+    <lastmod>2026-08-29</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://www.mindgigs.com/experts</loc>
-    <lastmod>2026-08-03</lastmod>
+    <lastmod>2026-08-29</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://www.mindgigs.com/makemoney</loc>
-    <lastmod>2026-08-20</lastmod>
+    <loc>https://www.mindgigs.com/info</loc>
     <changefreq>monthly</changefreq>
-    <priority>0.9</priority>
+    <priority>0.6</priority>
   </url>
   <url>
     <loc>https://www.mindgigs.com/privacy</loc>
@@ -24,7 +23,17 @@
     <priority>0.3</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/login</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/experts/ai-data</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/experts/software-development</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -79,6 +88,16 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/experts/spirituality-faith</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/experts/health-medicine</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/experts/fitness-nutrition</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -129,6 +148,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/ali</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/aliabdaal</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -144,12 +168,29 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/amiranzur/blog</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/amiranzur/blog/creatingorconsuming</loc>
+    <lastmod>2026-08-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/amiranzur/blog/thisismyurl</loc>
+    <lastmod>2026-08-15</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/amiranzur/why-and-how-to-write-a-book</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://www.mindgigs.com/amiranzur/the-brand-tax</loc>
+    <loc>https://www.mindgigs.com/amiranzur/poverty-to-prosperity</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -159,12 +200,22 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/amiranzur/the-brand-tax</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/amiranzur/scientific-advertising-in-the-digital-world</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/amiranzur/mental-wealth</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://www.mindgigs.com/amiranzur/internetism</loc>
+    <loc>https://www.mindgigs.com/amiranzur/meditations-in-the-digital-age</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -174,7 +225,7 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://www.mindgigs.com/amiranzur/end-passportism</loc>
+    <loc>https://www.mindgigs.com/amiranzur/internetism</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -189,17 +240,7 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://www.mindgigs.com/amiranzur/poverty-to-prosperity</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://www.mindgigs.com/amiranzur/prosperous-pakistan</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://www.mindgigs.com/amiranzur/why-pakistan</loc>
+    <loc>https://www.mindgigs.com/amiranzur/the-wealth-of-the-nation-of-pakistan</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -209,9 +250,24 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://www.mindgigs.com/amiranzur/the-wealth-of-the-nation-of-pakistan</loc>
+    <loc>https://www.mindgigs.com/amiranzur/end-passportism</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/amiranzur/why-pakistan</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/amiranzur/prosperous-pakistan</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/anasmazhar</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mindgigs.com/andreasschweitzer</loc>
@@ -229,6 +285,11 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/andrezasantoz425</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/andythomas</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -240,6 +301,11 @@
   </url>
   <url>
     <loc>https://www.mindgigs.com/azeemsaifi</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/bahloulmubarik</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -274,6 +340,11 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/chrislove</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/christianfarioli</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -290,6 +361,11 @@
   </url>
   <url>
     <loc>https://www.mindgigs.com/christibbetts</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/condas1</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -324,6 +400,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/illumkhan</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/jamesclear</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -340,6 +421,11 @@
   </url>
   <url>
     <loc>https://www.mindgigs.com/kamranshakir</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/kant</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -367,6 +453,36 @@
     <loc>https://www.mindgigs.com/manzoorahmad/poverty-to-prosperity</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/mariasaeed153</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/mariasaeed153/book</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/mudassirhussain262</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/muhammadaliabid</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/nonuser</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/prkxi</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mindgigs.com/ramezhelou</loc>
@@ -414,6 +530,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/shahzeenabibi</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/silverliftzzz</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -439,7 +560,17 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://www.mindgigs.com/suleman</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.mindgigs.com/talha</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/talharafi</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -462,6 +593,11 @@
     <loc>https://www.mindgigs.com/trishodusami/rising-leaders</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://www.mindgigs.com/user</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://www.mindgigs.com/zafariqbal</loc>

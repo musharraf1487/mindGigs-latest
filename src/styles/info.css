@@ -1,0 +1,329 @@
+/* ── HELP & GUIDES (/info) ─────────────────────────────────────────────────────
+   Set as an editorial index, not a card grid.
+
+   The first pass here was six rounded cards with an icon in each. That is the
+   default shape everything reaches for, and it makes a page of six ITEMS rather
+   than a page of six ARTICLES — the container ends up carrying the design and
+   the writing carries none of it. The ui-ux-pro-max database independently puts
+   Knowledge Base/Documentation on Minimalism & Swiss Style, whose own tokens say
+   `border-radius: 0`, `shadow: none`, decorations none, hierarchy from type.
+
+   So: no cards, no icons, no radius, no shadows. A numbered index on hairline
+   rules, the way a book sets its table of contents. Titles are DM Serif Display
+   (--fd) — already the brand's display face on the FAQ and landing headings, so
+   this reads as mindGigs rather than as a new theme.
+
+   Namespaced `info-` and imported from InfoPage.jsx, so it ships in that route's
+   lazy chunk rather than on every page load. Same as makemoney.css. */
+
+.info-root {
+  background: #fff;
+  min-height: 100vh;
+  font-family: var(--fb);
+  color: var(--gd);
+}
+
+/* One measure for the whole page. The hero text, the section rules and the
+   index rows all start on the same left edge — that shared edge is most of
+   what makes this read as set rather than assembled. */
+.info-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+/* ── Hero ──
+   Left-aligned, deliberately. A centred headline over a centred sub-line is the
+   most over-used hero on the web and it fights the index below, which is a
+   left-edge document. */
+.info-hero {
+  background: #0F172A;
+  padding: 168px 0 88px;
+}
+
+.info-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--teal);
+  margin-bottom: 28px;
+}
+
+.info-h1 {
+  font-family: var(--fu);
+  font-size: clamp(2.6rem, 7vw, 4.6rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  color: #fff;
+  margin: 0 0 26px;
+}
+
+/* The serif turn. One word set in the display face does more to place this page
+   in the brand than any amount of accent colour would. */
+.info-h1-accent {
+  display: block;
+  font-family: var(--fd);
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: -0.02em;
+  color: var(--teal);
+}
+
+.info-sub {
+  max-width: 46ch;
+  font-size: 1.02rem;
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.6);
+  margin: 0 0 34px;
+}
+
+.info-meta {
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+/* ── Sections ── */
+.info-body {
+  padding: 20px 0 96px;
+}
+
+.info-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 64px 0 8px;
+}
+
+.info-section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gd);
+  white-space: nowrap;
+}
+
+.info-section-note {
+  font-size: 0.8rem;
+  color: var(--mu);
+}
+
+/* ── Index rows ──
+   The rule belongs to the row, not to a container: a continuous hairline down
+   the page is what a set index looks like. The last row closes the list. */
+.info-row {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 0 24px;
+  padding: 30px 0;
+  border-top: 1px solid rgba(15, 23, 42, 0.13);
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 0.16s ease;
+}
+
+.info-list > .info-row:last-child {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.13);
+}
+
+/* Bleeds the hover tint past the text measure so the whole row lights up,
+   rather than a floating band inset from both edges. */
+.info-row-link:hover {
+  background-color: rgba(25, 181, 166, 0.05);
+  box-shadow: -20px 0 0 rgba(25, 181, 166, 0.05), 20px 0 0 rgba(25, 181, 166, 0.05);
+}
+
+.info-row-link:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 4px;
+}
+
+/* ── Number ──
+   Set in the display serif and large enough to be a typographic element rather
+   than a badge. This is the page's only ornament, and it is made of type. */
+.info-num {
+  font-family: var(--fd);
+  font-size: 2.1rem;
+  line-height: 1;
+  color: rgba(15, 23, 42, 0.22);
+  font-variant-numeric: tabular-nums;
+  transition: color 0.16s ease;
+}
+
+.info-row-link:hover .info-num {
+  color: var(--teal);
+}
+
+/* ── Row content ── */
+.info-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.info-cat {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+
+.info-time {
+  font-size: 0.76rem;
+  color: var(--mu);
+  white-space: nowrap;
+}
+
+.info-title {
+  font-family: var(--fd);
+  font-size: clamp(1.35rem, 2.6vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  color: var(--gd);
+  margin: 0 0 10px;
+  transition: color 0.16s ease;
+}
+
+.info-row-link:hover .info-title {
+  color: var(--teal);
+}
+
+.info-desc {
+  max-width: 62ch;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--mu);
+  margin: 0;
+}
+
+/* ── Row CTA ──
+   A text arrow, not an icon: one more glyph in a page made of type. */
+.info-cta {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--teal);
+}
+
+.info-cta-arrow {
+  display: inline-block;
+  transition: transform 0.16s ease;
+}
+
+.info-row-link:hover .info-cta-arrow {
+  transform: translateX(4px);
+}
+
+.info-soon {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(15, 23, 42, 0.35);
+}
+
+/* ── Footer ── */
+.info-footer {
+  border-top: 1px solid rgba(15, 23, 42, 0.13);
+  padding: 30px 0 48px;
+}
+
+.info-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--mu);
+}
+
+.info-footer-links {
+  display: flex;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+
+.info-footer-link {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  color: var(--mu);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+.info-footer-link:hover {
+  color: var(--gd);
+}
+
+.info-footer-link:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
+
+/* ── Responsive ── */
+@media (max-width: 720px) {
+  .info-wrap {
+    padding: 0 22px;
+  }
+
+  .info-hero {
+    padding: 136px 0 64px;
+  }
+
+  /* The number moves above the title rather than shrinking a gutter into
+     uselessness — a 40px column next to wrapping text reads as a mistake. */
+  .info-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 26px 0;
+  }
+
+  .info-num {
+    font-size: 1.5rem;
+    margin-bottom: 10px;
+  }
+
+  .info-row-link:hover {
+    box-shadow: -14px 0 0 rgba(25, 181, 166, 0.05), 14px 0 0 rgba(25, 181, 166, 0.05);
+  }
+
+  .info-row-top {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .info-section-head {
+    padding-top: 48px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .info-row,
+  .info-num,
+  .info-title,
+  .info-cta-arrow {
+    transition: none;
+  }
+
+  .info-row-link:hover .info-cta-arrow {
+    transform: none;
+  }
+}

@@ -18,7 +18,7 @@ export const RESERVED_HANDLES = new Set([
   'public-profile', 'booking', 'expert-dashboard', 'admin-dashboard',
   'affiliate-dashboard', 'client-dashboard',
   // Static routes (STATIC_ROUTES in App.jsx) — a handle here would shadow a page
-  'privacy', 'makemoney',
+  'privacy', 'makemoney', 'info',
   // General reserved words
   'admin', 'api', 'dashboard', 'assets', 'www', 'mindgigs', 'settings',
   'help', 'support', 'terms', 'pricing', 'blog', 'ref',

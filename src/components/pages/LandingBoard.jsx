@@ -711,6 +711,50 @@ export function LandingBoard({ nav, onLogin, experts }) {
         }, 60);
     };
 
+    // Honour a #section in the URL on arrival, so /#lb-faqs works from OFF this
+    // page — the Info page and the other public headers link to FAQs that way,
+    // and a bare hash lands at y=0 behind the fixed navbar (the same reason
+    // scrollToSection exists at all). The browser's own hash scrolling can't do
+    // it: this route is lazy, so the section doesn't exist yet when the hash is
+    // processed. 'auto' rather than 'smooth' — animating a scroll the visitor
+    // didn't initiate, on first paint, just looks like the page is broken.
+    useEffect(() => {
+        const id = window.location.hash.replace('#', '');
+        if (!id) return;
+
+        let cancelled = false;
+        // The moment the visitor scrolls for themselves, stop correcting.
+        // Fighting their input is worse than landing slightly off.
+        const stop = () => { cancelled = true; };
+        window.addEventListener('wheel', stop, { passive: true, once: true });
+        window.addEventListener('touchstart', stop, { passive: true, once: true });
+        window.addEventListener('keydown', stop, { once: true });
+
+        // Re-measured on a decaying schedule rather than scrolled once. Every
+        // section here is static JSX, so the target element exists on the first
+        // frame and a single scroll "succeeds" immediately — against a layout
+        // where the hero images, the expert carousel and the pricing block
+        // haven't painted yet. They then land above the target and push it down,
+        // leaving the visitor stranded near the top of the page.
+        const delays = [80, 160, 300, 500, 800, 1200];
+        const settle = (attempt) => {
+            if (cancelled) return;
+            const el = document.getElementById(id);
+            if (el) {
+                window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 96, behavior: 'auto' });
+            }
+            if (attempt < delays.length) setTimeout(() => settle(attempt + 1), delays[attempt]);
+        };
+        settle(0);
+
+        return () => {
+            cancelled = true;
+            window.removeEventListener('wheel', stop);
+            window.removeEventListener('touchstart', stop);
+            window.removeEventListener('keydown', stop);
+        };
+    }, []);
+
     return (
         <div className="lb-root">
             {/* Navbar */}
@@ -731,13 +775,16 @@ export function LandingBoard({ nav, onLogin, experts }) {
                         <a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')} className="lb-nav-link">Who</a>
                         <a href="#lb-how" onClick={(e) => scrollToSection(e, 'lb-how')} className="lb-nav-link">How</a>
                         <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-nav-link">Affiliates</a>
-                        <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-nav-link">Experts</a>
-                        <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-nav-link">FAQs</a>
                         {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-nav-link">Pricing</a>}
-                        {/* A real page, not a section of this one — a plain href so
-                            it still works middle-clicked or copied, with nav() for
-                            the in-app route. */}
+                        {/* Experts · Make Money · Info · FAQs, in that order, and
+                            in that order everywhere. Make Money and Info are real
+                            pages, not sections of this one — plain hrefs so they
+                            still work middle-clicked or copied, with nav() for the
+                            in-app route. */}
+                        <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-nav-link">Experts</a>
                         <a href="/makemoney" onClick={(e) => { e.preventDefault(); nav('makemoney'); }} className="lb-nav-link">Make Money</a>
+                        <a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }} className="lb-nav-link">Info</a>
+                        <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-nav-link">FAQs</a>
                     </div>
 
                     <div className="lb-nav-actions">
@@ -784,10 +831,11 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                 <a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')} className="lb-mobile-link">Who</a>
                                 <a href="#lb-how" onClick={(e) => scrollToSection(e, 'lb-how')} className="lb-mobile-link">How</a>
                                 <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-mobile-link">Affiliates</a>
-                                <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-mobile-link">Experts</a>
-                                <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-mobile-link">FAQs</a>
                                 {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-mobile-link">Pricing</a>}
+                                <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-mobile-link">Experts</a>
                                 <a href="/makemoney" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('makemoney'); }} className="lb-mobile-link">Make Money</a>
+                                <a href="/info" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('info'); }} className="lb-mobile-link">Info</a>
+                                <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-mobile-link">FAQs</a>
                                 <hr className="lb-divider" />
                                 {isLoggedIn ? (
                                     <button className="lb-btn-join-full" onClick={() => { setIsMenuOpen(false); nav(dashboardRoute); }}>
@@ -1264,6 +1312,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                     a '#' that goes nowhere. */}
                                 <li><a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')}>About Us</a></li>
                                 <li><a href="/makemoney" onClick={(e) => { e.preventDefault(); nav('makemoney'); }}>Make Money</a></li>
+                                <li><a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }}>Info</a></li>
                                 <li><a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')}>Affiliate Program</a></li>
                                 <li><a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')}>FAQs</a></li>
                                 {/* A real mailbox rather than a contact page that doesn't
