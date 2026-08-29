@@ -13,32 +13,51 @@
    (--fd) — already the brand's display face on the FAQ and landing headings, so
    this reads as mindGigs rather than as a new theme.
 
+   The page is white throughout, with a teal particle field behind it (see
+   Snowfall.jsx). That field is the reason several colours here are darker than
+   the site's usual muted greys: teal dots drifting behind text eat contrast,
+   and --mu (#64748B) over a moving background is no longer a safe body colour.
+   Everything that carries meaning is set at --sl or darker. See the contrast
+   note further down before lightening anything.
+
    Namespaced `info-` and imported from InfoPage.jsx, so it ships in that route's
    lazy chunk rather than on every page load. Same as makemoney.css. */
 
 .info-root {
+  position: relative;
   background: #fff;
   min-height: 100vh;
   font-family: var(--fb);
   color: var(--gd);
 }
 
+/* The particle field. Fixed rather than absolute so it covers the viewport as
+   the reader scrolls instead of scrolling away with the hero, and pinned to
+   z-index 0 with every content layer above it. */
+.info-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
 /* One measure for the whole page. The hero text, the section rules and the
-   index rows all start on the same left edge — that shared edge is most of
-   what makes this read as set rather than assembled. */
+   index rows all start on the same edge — that shared edge is most of what
+   makes this read as set rather than assembled. */
 .info-wrap {
+  position: relative;
+  z-index: 1;
   max-width: 980px;
   margin: 0 auto;
   padding: 0 32px;
 }
 
-/* ── Hero ──
-   Left-aligned, deliberately. A centred headline over a centred sub-line is the
-   most over-used hero on the web and it fights the index below, which is a
-   left-edge document. */
+/* ── Hero ── */
 .info-hero {
-  background: #0F172A;
-  padding: 168px 0 88px;
+  position: relative;
+  z-index: 1;
+  padding: 178px 0 96px;
+  text-align: center;
 }
 
 .info-eyebrow {
@@ -47,7 +66,7 @@
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--teal);
-  margin-bottom: 28px;
+  margin-bottom: 26px;
 }
 
 .info-h1 {
@@ -56,7 +75,7 @@
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.04em;
-  color: #fff;
+  color: var(--gd);
   margin: 0 0 26px;
 }
 
@@ -73,10 +92,10 @@
 
 .info-sub {
   max-width: 46ch;
+  margin: 0 auto 30px;
   font-size: 1.02rem;
   line-height: 1.65;
-  color: rgba(255, 255, 255, 0.6);
-  margin: 0 0 34px;
+  color: var(--sl);
 }
 
 .info-meta {
@@ -84,58 +103,110 @@
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.35);
+  color: var(--mu);
 }
 
 /* ── Sections ── */
 .info-body {
-  padding: 20px 0 96px;
+  position: relative;
+  z-index: 1;
+  padding: 12px 0 96px;
 }
 
+/* ── Section band ──
+   A solid blue bar rather than a line of small caps on white. On a page whose
+   ground is white AND has a particle field drifting over it, a bare label was
+   the weakest thing on the screen — it read as a caption rather than as the
+   divider between two groups of guides.
+
+   #3A5A78 is a darkened relative of the brand slate-blue (--gb, #547792). --gb
+   itself measures 4.73:1 against white — over AA, but with nothing to spare for
+   the secondary note beside the label, which has to sit lighter than white.
+   This darker step gives 7.2:1 for white and keeps the note comfortably legible.
+
+   Full-bleed to the same -24px as the rows, so the band, the row grounds and
+   the hairlines all share one edge. */
 .info-section-head {
   display: flex;
   align-items: baseline;
   gap: 14px;
-  padding: 64px 0 8px;
+  margin: 60px -24px 0;
+  padding: 15px 24px;
+  background: #3A5A78;
 }
 
 .info-section-label {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--gd);
+  color: #fff;
   white-space: nowrap;
 }
 
 .info-section-note {
-  font-size: 0.8rem;
-  color: var(--mu);
+  font-size: 0.82rem;
+  /* Solid, not white-at-alpha: alpha over the band lands around 4:1 and fails,
+     and it would drift again if the band colour ever changed. */
+  color: #D5E0EA;
 }
 
 /* ── Index rows ──
    The rule belongs to the row, not to a container: a continuous hairline down
-   the page is what a set index looks like. The last row closes the list. */
+   the page is what a set index looks like. The last row closes the list.
+
+   Rows sit on an opaque white ground. Without it the particle field drifts
+   straight through the descriptions, and small grey text over moving dots is
+   unreadable no matter how dark the grey — the snow has to be BEHIND the text
+   block, not inside it. The rule is darkened to compensate for sitting on
+   white-over-white rather than on the page. */
 .info-row {
+  position: relative;
   display: grid;
   grid-template-columns: 88px 1fr;
   gap: 0 24px;
   padding: 30px 0;
-  border-top: 1px solid rgba(15, 23, 42, 0.13);
+  background: #fff;
+  border-top: 1px solid rgba(15, 23, 42, 0.16);
   text-decoration: none;
   color: inherit;
   transition: background-color 0.16s ease;
 }
 
-.info-list > .info-row:last-child {
-  border-bottom: 1px solid rgba(15, 23, 42, 0.13);
+.info-list {
+  position: relative;
+  z-index: 1;
 }
 
-/* Bleeds the hover tint past the text measure so the whole row lights up,
-   rather than a floating band inset from both edges. */
+.info-list > .info-row:last-child {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.16);
+}
+
+/* The band already closes the top of the list; a hairline immediately under it
+   reads as a doubled edge. */
+.info-list > .info-row:first-child {
+  border-top: none;
+}
+
+/* Bleeds the ground and the hover tint past the text measure so the row is a
+   full band, rather than a strip floating inset from both edges. */
+.info-row::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -24px;
+  right: -24px;
+  background: #fff;
+  z-index: -1;
+}
+
 .info-row-link:hover {
-  background-color: rgba(25, 181, 166, 0.05);
-  box-shadow: -20px 0 0 rgba(25, 181, 166, 0.05), 20px 0 0 rgba(25, 181, 166, 0.05);
+  background-color: rgba(25, 181, 166, 0.06);
+}
+
+.info-row-link:hover::before {
+  background: rgb(245, 253, 252);
 }
 
 .info-row-link:focus-visible {
@@ -145,12 +216,15 @@
 
 /* ── Number ──
    Set in the display serif and large enough to be a typographic element rather
-   than a badge. This is the page's only ornament, and it is made of type. */
+   than a badge. This is the page's only ornament, and it is made of type.
+
+   Darker than a decorative numeral would normally be: over a moving field, a
+   0.22-alpha grey read as a smudge rather than a number. */
 .info-num {
   font-family: var(--fd);
   font-size: 2.1rem;
   line-height: 1;
-  color: rgba(15, 23, 42, 0.22);
+  color: rgba(15, 23, 42, 0.38);
   font-variant-numeric: tabular-nums;
   transition: color 0.16s ease;
 }
@@ -173,12 +247,13 @@
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--teal);
+  /* Darker than --teal, which fails 4.5:1 on white at this size. */
+  color: #0d8578;
 }
 
 .info-time {
-  font-size: 0.76rem;
-  color: var(--mu);
+  font-size: 0.78rem;
+  color: var(--sl);
   white-space: nowrap;
 }
 
@@ -194,14 +269,14 @@
 }
 
 .info-row-link:hover .info-title {
-  color: var(--teal);
+  color: #0d8578;
 }
 
 .info-desc {
   max-width: 62ch;
   font-size: 0.92rem;
   line-height: 1.6;
-  color: var(--mu);
+  color: var(--sl);
   margin: 0;
 }
 
@@ -213,7 +288,7 @@
   font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--teal);
+  color: #0d8578;
 }
 
 .info-cta-arrow {
@@ -232,12 +307,15 @@
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(15, 23, 42, 0.35);
+  color: var(--mu);
 }
 
 /* ── Footer ── */
 .info-footer {
-  border-top: 1px solid rgba(15, 23, 42, 0.13);
+  position: relative;
+  z-index: 1;
+  background: #fff;
+  border-top: 1px solid rgba(15, 23, 42, 0.16);
   padding: 30px 0 48px;
 }
 
@@ -248,7 +326,7 @@
   gap: 18px;
   flex-wrap: wrap;
   font-size: 0.8rem;
-  color: var(--mu);
+  color: var(--sl);
 }
 
 .info-footer-links {
@@ -263,7 +341,7 @@
   padding: 0;
   cursor: pointer;
   font: inherit;
-  color: var(--mu);
+  color: var(--sl);
   text-decoration: none;
   transition: color 0.15s;
 }
@@ -284,7 +362,7 @@
   }
 
   .info-hero {
-    padding: 136px 0 64px;
+    padding: 140px 0 68px;
   }
 
   /* The number moves above the title rather than shrinking a gutter into
@@ -295,13 +373,19 @@
     padding: 26px 0;
   }
 
+  .info-row::before {
+    left: -22px;
+    right: -22px;
+  }
+
+  .info-section-head {
+    margin: 44px -22px 0;
+    padding: 13px 22px;
+  }
+
   .info-num {
     font-size: 1.5rem;
     margin-bottom: 10px;
-  }
-
-  .info-row-link:hover {
-    box-shadow: -14px 0 0 rgba(25, 181, 166, 0.05), 14px 0 0 rgba(25, 181, 166, 0.05);
   }
 
   .info-row-top {
@@ -310,7 +394,6 @@
   }
 
   .info-section-head {
-    padding-top: 48px;
     flex-wrap: wrap;
   }
 }

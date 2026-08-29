@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
+import { Snowfall } from '../common/Snowfall';
 import '../../styles/info.css';
 
 /**
@@ -133,6 +134,12 @@ export function InfoPage({ nav, onLogin }) {
 
   return (
     <div className="info-root">
+      {/* Decoration only — fixed behind everything, aria-hidden, and it never
+          takes a click (see Snowfall.jsx). Fixed rather than absolute so the
+          field covers the viewport as the reader scrolls rather than scrolling
+          away with the hero. */}
+      <div className="info-snow"><Snowfall /></div>
+
       {/* The shared floating navbar, as on the directory and profile pages —
           this is a public page and gets the same way back into the site. */}
       <nav className="lb-nav">
