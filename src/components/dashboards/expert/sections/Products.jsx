@@ -517,65 +517,60 @@ export function Products({ user, expertData, notify }) {
 
       {/* Product Grid */}
       {products.length > 0 ? (
-        <div className="grid-3" style={{ gap: '24px' }}>
+        <div className="offer-grid">
           {products.map((product, i) => (
-            <div key={product.id} className="card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', transition: 'transform 0.2s, box-shadow 0.2s', cursor: 'default' }}
-              onMouseOver={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.1)'; }}
-              onMouseOut={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = ''; }}
-            >
+            <div key={product.id} className="media-card">
               {/* Thumbnail */}
-              <div style={{ height: 130, background: product.imageUrl ? '#eef1f4' : 'linear-gradient(135deg, rgba(26,184,160,0.07), rgba(84,119,146,0.05))', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+              <div className="media-card-media" style={{ height: 130, ...(product.imageUrl ? { background: '#eef1f4' } : null) }}>
                 {product.imageUrl ? (
-                  <img src={product.imageUrl} alt={product.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={product.imageUrl} alt={product.title} />
                 ) : (
                   <ProfIcon icon={product.icon || 'package'} size={48} style={{ pointerEvents: 'none' }} />
                 )}
                 {product.active === false && (
-                  <span style={{ position: 'absolute', top: 10, right: 10, fontSize: '0.65rem', background: 'rgba(0,0,0,0.08)', color: 'var(--sl)', padding: '3px 8px', borderRadius: 20, fontWeight: 700 }}>Inactive</span>
+                  <span className="media-card-tag is-tr" style={{ background: 'rgba(217,119,6,0.12)', color: '#92400E' }}>Inactive</span>
                 )}
                 {product.fileName && (
-                  <span style={{ position: 'absolute', bottom: 10, left: 10, fontSize: '0.65rem', background: 'rgba(26,184,160,0.15)', color: 'var(--teal)', padding: '3px 8px', borderRadius: 20, fontWeight: 700 }}>📁 File attached</span>
+                  <span className="media-card-tag is-bl" style={{ background: '#19B5A6', color: '#fff' }}>📁 File attached</span>
                 )}
               </div>
 
-              <div style={{ padding: 20, flex: 1, display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                  <h3 style={{ fontSize: '0.95rem', fontWeight: '700', color: 'var(--gd)', lineHeight: 1.4, flex: 1 }}>{product.title}</h3>
-                  <div style={{ fontSize: '1.1rem', fontWeight: '800', color: 'var(--gb)', marginLeft: 8, whiteSpace: 'nowrap' }}>
+              <div className="media-card-body">
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+                  <h3 style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: '#0F172A', lineHeight: 1.4 }}>{product.title}</h3>
+                  <div style={{ flexShrink: 0, fontSize: 16, fontWeight: 800, color: '#19B5A6', whiteSpace: 'nowrap' }}>
                     {formatOfferPrice(product.price, user)}
                   </div>
                 </div>
 
-                <p style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: 14, lineHeight: 1.5, flex: 1 }}>
+                <p className="offer-card-desc">
                   {product.description || 'Pre-configured digital asset for your clients.'}
                 </p>
 
                 {/* Sales stat */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'rgba(0,0,0,0.025)', borderRadius: 8, marginBottom: 16 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sales</span>
-                  </div>
-                  <div style={{ fontWeight: 800, color: 'var(--gd)', fontSize: '0.95rem' }}>{product.sales}</div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'rgba(15,23,42,0.04)', borderRadius: 8 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sales</span>
+                  <span style={{ fontWeight: 800, color: '#0F172A', fontSize: 14 }}>{product.sales}</span>
                 </div>
 
                 {/* Action buttons */}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <div className="offer-card-foot">
+                  <div className="offer-card-actions">
+                    <button
+                      className="offer-btn offer-btn-primary"
+                      onClick={() => setEditProduct(product)}
+                    >Edit</button>
+                    <button
+                      className="offer-btn offer-btn-outline"
+                      onClick={() => setStatsProduct(product)}
+                    >Stats</button>
+                  </div>
                   <ReorderArrows
                     onMoveUp={() => handleMove(i, -1)}
                     onMoveDown={() => handleMove(i, 1)}
                     disableUp={i === 0}
                     disableDown={i === products.length - 1}
                   />
-                  <button
-                    className="btn btn-sm btn-gh"
-                    style={{ flex: 1 }}
-                    onClick={() => setEditProduct(product)}
-                  >✏️ Edit</button>
-                  <button
-                    className="btn btn-sm btn-gh"
-                    style={{ flex: 1 }}
-                    onClick={() => setStatsProduct(product)}
-                  >📊 Stats</button>
                 </div>
               </div>
             </div>

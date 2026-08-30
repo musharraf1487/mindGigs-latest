@@ -288,37 +288,36 @@ export function Highlights({ user, expertData, notify }) {
       </div>
 
       {highlights.length > 0 ? (
-        <div className="grid-3" style={{ gap: 24 }}>
+        <div className="offer-grid">
           {highlights.map((highlight, i) => (
-            <div key={highlight.id} className="card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', transition: 'transform 0.2s, box-shadow 0.2s' }}
-              onMouseOver={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.1)'; }}
-              onMouseOut={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = ''; }}
-            >
-              <div style={{ height: 150, background: highlight.imageUrl ? '#eef1f4' : 'linear-gradient(135deg, rgba(26,184,160,0.07), rgba(84,119,146,0.05))', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+            <div key={highlight.id} className="media-card">
+              <div className="media-card-media" style={highlight.imageUrl ? { background: '#eef1f4' } : undefined}>
                 {highlight.imageUrl ? (
-                  <img src={highlight.imageUrl} alt={highlight.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={highlight.imageUrl} alt={highlight.title} />
                 ) : (
                   <Award size={40} color="var(--teal)" />
                 )}
                 {!highlight.active && (
-                  <span style={{ position: 'absolute', top: 10, right: 10, fontSize: '0.65rem', background: 'rgba(0,0,0,0.08)', color: 'var(--sl)', padding: '3px 8px', borderRadius: 20, fontWeight: 700 }}>Inactive</span>
+                  <span className="media-card-tag is-tr" style={{ background: 'rgba(217,119,6,0.12)', color: '#92400E' }}>Inactive</span>
                 )}
               </div>
-              <div style={{ padding: 20, flex: 1, display: 'flex', flexDirection: 'column' }}>
-                <h3 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.4, marginBottom: 8 }}>{highlight.title}</h3>
+              <div className="media-card-body">
+                <h3 style={{ fontSize: 14, fontWeight: 700, color: '#0F172A', lineHeight: 1.4 }}>{highlight.title}</h3>
                 {highlight.link && (
-                  <p style={{ fontSize: '0.78rem', color: 'var(--teal)', marginBottom: 16, lineHeight: 1.5, flex: 1, wordBreak: 'break-all' }}>
+                  <p className="offer-card-desc" style={{ color: '#19B5A6', wordBreak: 'break-all' }}>
                     {highlight.link}
                   </p>
                 )}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 'auto' }}>
+                <div className="offer-card-foot">
+                  <div className="offer-card-actions">
+                    <button className="offer-btn offer-btn-primary" onClick={() => setEditHighlight(highlight)}>Edit</button>
+                  </div>
                   <ReorderArrows
                     onMoveUp={() => handleMove(i, -1)}
                     onMoveDown={() => handleMove(i, 1)}
                     disableUp={i === 0}
                     disableDown={i === highlights.length - 1}
                   />
-                  <button className="btn btn-sm btn-gh" style={{ flex: 1 }} onClick={() => setEditHighlight(highlight)}>✏️ Edit</button>
                 </div>
               </div>
             </div>

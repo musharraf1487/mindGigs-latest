@@ -542,18 +542,31 @@ export function Subscriptions({ user, expertData, notify }) {
             const members = activeMembersFor(sub);
             return (
               <div key={sub.id} className="offer-card">
-                <div className="offer-card-head">
+                {/* The plan thumbnail sits BESIDE the head rather than inside
+                    it: the head aligns title and price on a shared baseline,
+                    and a 44px image in that same flex row drags the baseline
+                    down with it. */}
+                <div className="offer-card-thumbrow">
                   <SubImageThumb imageUrl={sub.imageUrl} size={44} />
-                  <div style={{ minWidth: 0 }}>
-                    <h3 className="offer-card-title">{sub.title}</h3>
+                  <div className="offer-card-main">
+                    <div className="offer-card-head">
+                      <h3 className="offer-card-title">{sub.title}</h3>
+                      {/* Split the way PublicProfile splits it, so the dashboard
+                          and the buyer read the same period off a price stored
+                          as either "199" or "199/mo". */}
+                      <div className="offer-card-price">
+                        {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], user) : '—'}
+                        <span>/month</span>
+                      </div>
+                    </div>
                     <div className="offer-card-meta">
-                      <span className={`tag tag-${sub.active ? 'gr' : 'gh'}`} style={{ fontSize: '0.65rem' }}>
-                        {sub.active ? 'Active' : 'Inactive'}
+                      <span className={sub.active ? 'offer-card-type' : 'offer-card-status'}>
+                        {sub.active ? 'Subscription' : 'Inactive'}
                       </span>
                       {/* Was a bordered box of its own with a 24px icon. It is
                           one number — a chip says it without costing every card
                           a row. */}
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <span className="offer-card-meta-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                         <Users size={12} /> {members} member{members === 1 ? '' : 's'}
                       </span>
                       {/* Still worth stating plainly: this plan's Subscribe
@@ -561,18 +574,11 @@ export function Subscriptions({ user, expertData, notify }) {
                           runs through the platform for it. The URL itself moves
                           to the tooltip — it was wrapping onto three lines. */}
                       {external && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title={external}>
+                        <span className="offer-card-meta-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title={external}>
                           <ExternalLink size={12} /> Sold externally
                         </span>
                       )}
                     </div>
-                  </div>
-                  {/* Split the way PublicProfile splits it, so the dashboard and
-                      the buyer read the same period off a price stored as
-                      either "199" or "199/mo". */}
-                  <div className="offer-card-price">
-                    {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], user) : '—'}
-                    <span>/month</span>
                   </div>
                 </div>
 
@@ -606,7 +612,7 @@ export function Subscriptions({ user, expertData, notify }) {
                     disableDown={i === plans.length - 1}
                   />
                   <div className="offer-card-actions">
-                    <button className="btn btn-sm btn-gh" onClick={() => setEditPlan(sub)}>Edit</button>
+                    <button className="offer-btn offer-btn-primary" onClick={() => setEditPlan(sub)}>Edit</button>
                   </div>
                 </div>
               </div>

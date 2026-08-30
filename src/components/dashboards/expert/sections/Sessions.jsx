@@ -220,18 +220,18 @@ export function Sessions({ user, expertData, notify }) {
             return (
               <div key={s.id} className="offer-card">
                 <div className="offer-card-head">
-                  <div style={{ minWidth: 0 }}>
-                    <h3 className="offer-card-title">{s.title}</h3>
-                    <div className="offer-card-meta">
-                      {s.duration && (
-                        <span className="offer-card-meta-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Clock size={12} /> {s.duration}
-                        </span>
-                      )}
-                      {!s.active && <span className="offer-card-status">Inactive</span>}
-                    </div>
-                  </div>
+                  <h3 className="offer-card-title">{s.title}</h3>
                   <div className="offer-card-price">{formatOfferPrice(s.price, user)}</div>
+                </div>
+
+                <div className="offer-card-meta">
+                  <span className="offer-card-type">Session</span>
+                  {s.duration && (
+                    <span className="offer-card-meta-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Clock size={12} /> {s.duration}
+                    </span>
+                  )}
+                  {!s.active && <span className="offer-card-status">Inactive</span>}
                 </div>
 
                 <div className={`offer-card-desc${desc ? '' : ' is-empty'}`}>
@@ -246,7 +246,7 @@ export function Sessions({ user, expertData, notify }) {
                     disableDown={i === sessions.length - 1}
                   />
                   <div className="offer-card-actions">
-                    <button className="btn btn-sm btn-gh" onClick={() => setEditSession(s)}>Edit</button>
+                    <button className="offer-btn offer-btn-primary" onClick={() => setEditSession(s)}>Edit</button>
                   </div>
                 </div>
               </div>

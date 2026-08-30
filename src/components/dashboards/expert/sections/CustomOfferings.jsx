@@ -408,30 +408,29 @@ export function CustomOfferings({ user, expertData, notify }) {
             return (
               <div key={o.id} className="offer-card">
                 <div className="offer-card-head">
-                  <div style={{ minWidth: 0 }}>
-                    <h3 className="offer-card-title">{o.title}</h3>
-                    <div className="offer-card-meta">
-                      {o.type && <span className="offer-card-type">{o.type}</span>}
-                      {!o.active && <span className="offer-card-status">Inactive</span>}
-                      {/* Every custom offering shows both buttons on the public
-                          profile. It was a line of its own under the
-                          description; as a meta chip it says the same thing
-                          without adding a row to every card. */}
-                      <span>Book a Call · Buy Now</span>
-                      {/* Only when the plan would actually work — an expert can
-                          leave the toggle on and drop the price below the floor,
-                          and the chip must not promise what the profile won't
-                          show. */}
-                      {splits && (
-                        <span className="tag tag-tl" style={{ fontSize: '0.65rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <CalendarClock size={11} /> {plan.plans.join('/')} payments
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  <h3 className="offer-card-title">{o.title}</h3>
                   <div className="offer-card-price">
                     {o.price ? formatOfferPrice(o.price, user) : 'Custom'}
                   </div>
+                </div>
+
+                <div className="offer-card-meta">
+                  {o.type && <span className="offer-card-type">{o.type}</span>}
+                  {!o.active && <span className="offer-card-status">Inactive</span>}
+                  {/* Every custom offering shows both buttons on the public
+                      profile. It was a line of its own under the description;
+                      as a meta chip it says the same thing without adding a
+                      row to every card. */}
+                  <span className="offer-card-meta-text">Book a Call · Buy Now</span>
+                  {/* Only when the plan would actually work — an expert can
+                      leave the toggle on and drop the price below the floor,
+                      and the chip must not promise what the profile won't
+                      show. */}
+                  {splits && (
+                    <span className="tag tag-tl" style={{ fontSize: '0.65rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <CalendarClock size={11} /> {plan.plans.join('/')} payments
+                    </span>
+                  )}
                 </div>
 
                 <div className={`offer-card-desc${desc ? '' : ' is-empty'}`}>
@@ -446,7 +445,7 @@ export function CustomOfferings({ user, expertData, notify }) {
                     disableDown={i === offerings.length - 1}
                   />
                   <div className="offer-card-actions">
-                    <button className="btn btn-sm btn-gh" onClick={() => setEditOffering(o)}>Edit</button>
+                    <button className="offer-btn offer-btn-primary" onClick={() => setEditOffering(o)}>Edit</button>
                   </div>
                 </div>
               </div>

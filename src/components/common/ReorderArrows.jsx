@@ -7,8 +7,8 @@ import { ChevronUp, ChevronDown } from 'lucide-react';
 // public profile renders, so this is the single source of truth for display order.
 export function ReorderArrows({ onMoveUp, onMoveDown, disableUp, disableDown }) {
   const btnStyle = (disabled) => ({
-    width: 34,
-    height: 34,
+    width: 30,
+    height: 30,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -21,7 +21,7 @@ export function ReorderArrows({ onMoveUp, onMoveDown, disableUp, disableDown }) 
   });
 
   return (
-    <div style={{ display: 'flex', gap: 6 }}>
+    <div className="reorder-arrows" style={{ display: 'flex', gap: 6 }}>
       <button
         type="button"
         title="Move up"
@@ -29,7 +29,7 @@ export function ReorderArrows({ onMoveUp, onMoveDown, disableUp, disableDown }) 
         disabled={disableUp}
         style={btnStyle(disableUp)}
       >
-        <ChevronUp size={18} strokeWidth={2.5} />
+        <ChevronUp size={16} strokeWidth={2.5} />
       </button>
       <button
         type="button"
@@ -38,7 +38,7 @@ export function ReorderArrows({ onMoveUp, onMoveDown, disableUp, disableDown }) 
         disabled={disableDown}
         style={btnStyle(disableDown)}
       >
-        <ChevronDown size={18} strokeWidth={2.5} />
+        <ChevronDown size={16} strokeWidth={2.5} />
       </button>
     </div>
   );

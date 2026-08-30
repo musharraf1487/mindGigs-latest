@@ -726,64 +726,62 @@ export function Books({ user, expertData, notify }) {
       </div>
 
       {books.length > 0 ? (
-        <div className="grid-3" style={{ gap: 24 }}>
+        <div className="offer-grid">
           {books.map((book, i) => (
-            <div key={book.id} className="card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', transition: 'transform 0.2s, box-shadow 0.2s' }}
-              onMouseOver={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.1)'; }}
-              onMouseOut={(e) => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = ''; }}
-            >
-              <div style={{ height: 150, background: book.coverUrl ? '#eef1f4' : 'linear-gradient(135deg, rgba(26,184,160,0.07), rgba(84,119,146,0.05))', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+            <div key={book.id} className="media-card">
+              <div className="media-card-media" style={book.coverUrl ? { background: '#eef1f4' } : undefined}>
                 {book.coverUrl ? (
-                  <img src={book.coverUrl} alt={book.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={book.coverUrl} alt={book.title} />
                 ) : (
                   <BookOpen size={40} color="var(--teal)" />
                 )}
                 {!book.active && (
-                  <span style={{ position: 'absolute', top: 10, right: 10, fontSize: '0.65rem', background: 'rgba(0,0,0,0.08)', color: 'var(--sl)', padding: '3px 8px', borderRadius: 20, fontWeight: 700 }}>Inactive</span>
+                  <span className="media-card-tag is-tr" style={{ background: 'rgba(217,119,6,0.12)', color: '#92400E' }}>Inactive</span>
                 )}
-                <span style={{ position: 'absolute', bottom: 10, left: 10, fontSize: '0.65rem', background: 'rgba(0,0,0,0.55)', color: '#fff', padding: '3px 8px', borderRadius: 20, fontWeight: 700 }}>{book.format}</span>
+                <span className="media-card-tag is-bl" style={{ background: 'rgba(0,0,0,0.55)', color: '#fff' }}>{book.format}</span>
               </div>
-              <div style={{ padding: 20, flex: 1, display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-                  <h3 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.4, flex: 1 }}>{book.title}</h3>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--gb)', marginLeft: 8, whiteSpace: 'nowrap' }}>
+              <div className="media-card-body">
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+                  <h3 style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: '#0F172A', lineHeight: 1.4 }}>{book.title}</h3>
+                  <div style={{ flexShrink: 0, fontSize: 16, fontWeight: 800, color: '#19B5A6', whiteSpace: 'nowrap' }}>
                     {formatOfferPrice(book.price, user)}
                   </div>
                 </div>
-                {book.author && <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginBottom: 8 }}>by {book.author}</div>}
+                {book.author && <div style={{ fontSize: 12, color: 'var(--mu)' }}>by {book.author}</div>}
                 {/* Buy Now with no PDF behind it takes money and delivers
                     nothing, and a listing carried over from the delivery-link
                     era is exactly that — so it's called out on the card rather
                     than left to be discovered inside the editor. */}
                 {getBookPurchaseFlags(book).buyNow && (
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, alignSelf: 'flex-start', fontSize: '0.68rem', fontWeight: 700, padding: '3px 9px', borderRadius: 20, marginBottom: 8,
-                    background: book.filePath ? 'rgba(26,184,160,0.1)' : 'rgba(232,68,68,0.08)',
-                    color: book.filePath ? 'var(--teal)' : '#e84444' }}
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, alignSelf: 'flex-start', fontSize: 11, fontWeight: 600, letterSpacing: '0.02em', padding: '3px 10px', borderRadius: 99,
+                    background: book.filePath ? '#19B5A6' : 'rgba(232,68,68,0.1)',
+                    color: book.filePath ? '#fff' : '#C81E1E' }}
                   >
                     <FileText size={11} />
                     {book.filePath ? 'PDF attached' : 'No PDF — add one'}
                   </div>
                 )}
-                <p style={{ fontSize: '0.8rem', color: 'var(--sl)', marginBottom: 16, lineHeight: 1.5, flex: 1 }}>
+                <p className="offer-card-desc">
                   {book.tagline || 'No tagline provided.'}
                 </p>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <div className="offer-card-foot">
+                  <div className="offer-card-actions">
+                    <button className="offer-btn offer-btn-primary" onClick={() => setEditBook(book)}>Edit</button>
+                    <button
+                      className="offer-btn offer-btn-outline offer-btn-icon"
+                      title="QR code for this book"
+                      aria-label={`QR code for ${book.title}`}
+                      onClick={() => openQR(book)}
+                    >
+                      <QrCode size={15} />
+                    </button>
+                  </div>
                   <ReorderArrows
                     onMoveUp={() => handleMove(i, -1)}
                     onMoveDown={() => handleMove(i, 1)}
                     disableUp={i === 0}
                     disableDown={i === books.length - 1}
                   />
-                  <button className="btn btn-sm btn-gh" style={{ flex: 1 }} onClick={() => setEditBook(book)}>✏️ Edit</button>
-                  <button
-                    className="btn btn-sm btn-gh"
-                    title="QR code for this book"
-                    aria-label={`QR code for ${book.title}`}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 10px' }}
-                    onClick={() => openQR(book)}
-                  >
-                    <QrCode size={15} />
-                  </button>
                 </div>
               </div>
             </div>

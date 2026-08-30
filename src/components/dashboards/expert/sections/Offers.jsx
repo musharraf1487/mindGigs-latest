@@ -348,18 +348,22 @@ export function Offers({ user, notify }) {
             const desc = toPlainText(offer.desc);
             return (
               <div key={offer.id} className="offer-card">
+                {/* Title and price share a row and a baseline; the type pill
+                    gets its own beneath them. Nesting the pill under the title
+                    inside a left column, as this did, meant a card whose title
+                    wrapped to two lines pushed its pill a row lower than its
+                    neighbour's. */}
                 <div className="offer-card-head">
-                  <div style={{ minWidth: 0 }}>
-                    <h3 className="offer-card-title">{offer.title}</h3>
-                    <div className="offer-card-meta">
-                      <span className="offer-card-type">
-                        {offer.category}
-                      </span>
-                      {offer.duration && <span className="offer-card-meta-text">{offer.duration}</span>}
-                      {!offer.active && <span className="offer-card-status">Inactive</span>}
-                    </div>
-                  </div>
+                  <h3 className="offer-card-title">{offer.title}</h3>
                   <div className="offer-card-price">{formatOfferPrice(offer.price, user)}</div>
+                </div>
+
+                <div className="offer-card-meta">
+                  <span className="offer-card-type">
+                    {offer.category}
+                  </span>
+                  {offer.duration && <span className="offer-card-meta-text">{offer.duration}</span>}
+                  {!offer.active && <span className="offer-card-status">Inactive</span>}
                 </div>
 
                 <div className={`offer-card-desc${desc ? '' : ' is-empty'}`}>
@@ -368,8 +372,8 @@ export function Offers({ user, notify }) {
 
                 <div className="offer-card-foot">
                   <div className="offer-card-actions">
-                    <button className="btn btn-sm btn-gh" onClick={() => setEditOffer({ offer })}>Edit</button>
-                    <button className="btn btn-sm offer-card-danger" onClick={() => setDeleteOffer({ offer })}>Delete</button>
+                    <button className="offer-btn offer-btn-primary" onClick={() => setEditOffer({ offer })}>Edit</button>
+                    <button className="offer-btn offer-btn-outline" onClick={() => setDeleteOffer({ offer })}>Delete</button>
                   </div>
                 </div>
               </div>

@@ -453,66 +453,70 @@
 
 /* ── SELLING SECTION CARDS ──────────────────────────────────────────────────
    One card anatomy for every "things I sell" list: Offers, 1:1 Sessions,
-   Subscriptions and Custom Offerings.
+   Subscriptions and Custom Offerings — and, for the shell and the action
+   buttons only, the image-led lists too (Books, Products, Highlights, see
+   .media-card below). The whole dashboard now reads as one system.
 
-   Those four had grown three different layouts between them — a rigid 3-up
-   grid, a 2-up grid, and two full-width stacked rows with a vertical rail of
-   controls down the right. Sitting next to each other in one sidebar they read
-   as four unrelated screens, and the row layouts spent a 1200px content column
-   on a three-word title and a price.
+   The anatomy, top to bottom:
+     Row 1  title + price, sharing a baseline
+     Row 2  type pill
+     Row 3  clamped plain-text description, flex:1
+     Row 4  actions, bottom-LEFT
 
-   The rules that keep them even:
+   The rules that keep a grid of them even:
      • auto-fill grid, so the column count follows the space instead of being
-       fixed at 2 or 3 and leaving gaps when the sidebar collapses;
-     • the description is CLAMPED (see .offer-card-desc) — an unclamped
-       rich-text pitch is what made every card a different height;
-     • the footer is pushed to the bottom with margin-top:auto, so the action
-       row lines up across a whole row of cards whatever the body holds.
-
-   Books, Products and Highlights already used a card grid and are untouched;
-   this brings the other four into line with them. */
+       fixed and leaving gaps when the sidebar collapses;
+     • the title is clamped to two lines and RESERVES both of them
+       (min-height: 2.8em) — a one-line title beside a two-line one used to
+       shunt its pill and description up by a row;
+     • the description is CLAMPED — an unclamped rich-text pitch is what made
+       every card a different height;
+     • the description takes flex:1, so the action row sits on the bottom edge
+       of every card in a row whatever the body holds. */
 .offer-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
 }
 
 .offer-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 22px 24px;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--rmd);
-  /* Flat at rest. The old resting drop shadow under every card in a dense grid
-     read as visual noise once there were more than a few; the border alone
-     separates them, and the shadow now means "you're on this one". */
-  box-shadow: none;
-  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+  padding: 20px;
+  background: #ffffff;
+  border-radius: 16px;
+  /* Borderless: a soft resting shadow separates the card from the page tint
+     on its own, and reads quieter than a hairline in a dense grid. */
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.07);
+  transition: background-color 0.22s, box-shadow 0.22s, transform 0.18s;
 }
 
-/* Deliberately no translateY here. The card itself has no click handler — only
-   Edit and Delete do — and a card that rises under the cursor promises a target
-   that isn't there. The border and shadow still confirm which card you're on. */
 .offer-card:hover {
-  box-shadow: var(--sg);
-  border-color: rgba(25, 181, 166, 0.35);
+  background: #c8f0ed;
+  box-shadow: 0 8px 32px rgba(25, 181, 166, 0.16);
+  transform: translateY(-2px);
 }
 
+/* ── Row 1: title + price ── */
 .offer-card-head {
   display: flex;
-  align-items: flex-start;
+  /* baseline, not flex-start: the price then sits on the same line as the
+     FIRST line of the title whether that title wraps or not. */
+  align-items: baseline;
+  justify-content: space-between;
   gap: 12px;
 }
 
 .offer-card-title {
-  font-family: var(--fu);
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--gd);
-  line-height: 1.35;
+  flex: 1;
+  min-width: 0;
   margin: 0;
+  font-family: var(--fu);
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.4;
   overflow-wrap: anywhere;
   /* Two lines, then ellipsis. Plan titles in particular run to a full sentence
      ("Become a Published Author – Private WhatsApp Group") and one of those
@@ -521,47 +525,61 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  /* Reserves the second line so the pill row starts at the same height on
+     every card in the row, short title or long. */
+  min-height: 2.8em;
 }
 
-/* Always top-right, in every section — it was bottom-right in two of them and
-   under the title in the others. */
 .offer-card-price {
-  margin-left: auto;
   flex-shrink: 0;
   font-family: var(--fu);
-  font-size: 1.05rem;
-  font-weight: 700;
-  /* --gb is the interactive slate-blue. A price is a value, not a control, and
-     at this weight it was the second-most link-like thing on the card. */
-  color: var(--gd);
+  font-size: 16px;
+  font-weight: 800;
+  color: #19B5A6;
   line-height: 1.3;
   white-space: nowrap;
   text-align: right;
 }
 
+/* The "/month" under a subscription price. */
 .offer-card-price span {
   display: block;
-  font-size: 0.66rem;
+  font-size: 11px;
   font-weight: 600;
   color: var(--mu);
   margin-top: 1px;
 }
 
+/* Subscriptions carry a plan thumbnail. It sits BESIDE the head rather than
+   inside it, so the baseline shared by the title and the price is not thrown
+   off by a 44px image in the same flex row. */
+.offer-card-thumbrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.offer-card-thumbrow > .offer-card-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.offer-card-thumbrow .offer-card-meta {
+  margin-top: 8px;
+}
+
+/* ── Row 2: type pill and any other chips ── */
 .offer-card-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
-  font-size: 0.78rem;
+  font-size: 12px;
   color: var(--mu);
 }
 
-/* Chips sit at 12px, not the 10.4px they were inline-styled to — body text
-   below 12px is the documented floor, and these are the labels doing the most
-   work beside a clamped title. Both are nowrap: a two-line pill in a one-line
-   row is the compact-label failure, and neither value is long enough to need
-   truncating. */
+/* Both nowrap: a two-line pill in a one-line row is the compact-label failure,
+   and neither value is long enough to need truncating. */
 .offer-card-type,
 .offer-card-status {
   display: inline-flex;
@@ -569,22 +587,26 @@
   flex-shrink: 0;
   white-space: nowrap;
   font-family: var(--fu);
-  font-size: 0.75rem;
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   padding: 3px 10px;
-  border-radius: 100px;
+  border-radius: 99px;
 }
 
+/* The type — Session / Subscription / Product — is the one label that decides
+   which part of the public profile the card lands on, so it carries the brand
+   colour rather than the grey everything else in the row uses. */
 .offer-card-type {
-  background: rgba(15, 23, 42, 0.05);
-  color: var(--sl);
+  background: #19B5A6;
+  color: #ffffff;
 }
 
 /* "Inactive" used to render as .tag-gh — a class that was never defined — so it
    came out as plain body text, indistinguishable from the duration beside it.
-   Same pill as the category, one shade warmer. */
+   Same pill as the type, one shade warmer. */
 .offer-card-status {
-  background: rgba(217, 119, 6, 0.1);
+  background: rgba(217, 119, 6, 0.12);
   color: #92400E;
 }
 
@@ -594,14 +616,20 @@
   white-space: nowrap;
 }
 
-/* Three lines of plain prose. The sections feed this toPlainText() rather than
+/* ── Row 3: description ──
+   Three lines of plain prose. The sections feed this toPlainText() rather than
    the rendered rich text: headings, bullets and blockquotes inside a preview
    card add height without adding information, and the markers themselves must
    not show. The formatting is still live in the editor and on the profile. */
 .offer-card-desc {
-  font-size: 0.82rem;
-  color: var(--sl);
-  line-height: 1.55;
+  /* Deliberately NOT flex:1. A -webkit-box that is stretched taller than its
+     clamp renders the truncating ellipsis on line three AND then draws line
+     four underneath it — the clamp caps the ellipsis, not the box. The action
+     row is pinned to the bottom edge by margin-top:auto on .offer-card-foot
+     instead, which does the same job without inflating this box. */
+  font-size: 13px;
+  color: #4B5E6D;
+  line-height: 1.6;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -623,8 +651,8 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.78rem;
-  color: var(--sl);
+  font-size: 12px;
+  color: #4B5E6D;
 }
 
 .offer-card-list li {
@@ -642,53 +670,153 @@
   white-space: nowrap;
 }
 
+/* ── Row 4: actions ──
+   Bottom-LEFT, and with no rule above them. The divider was drawing a line
+   under a two-word description on half the cards in a grid; the gap does the
+   separating, and the row reads as part of the card rather than a footer
+   bolted to it. */
 .offer-card-foot {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: auto;
-  padding-top: 14px;
-  border-top: 1px solid rgba(15, 23, 42, 0.04);
+  padding-top: 4px;
 }
 
 .offer-card-actions {
-  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-/* Quiet at rest, red once aimed at. Delete was the highest-contrast element on
-   every card — permanently shouting the one action an expert almost never
-   wants, next to an outlined Edit they use constantly. It already routes
-   through DeleteConfirmModal, so the button carries no risk that its resting
-   colour has to warn about; the warning belongs at the moment of intent. */
-.offer-card-danger {
-  background: transparent;
-  color: var(--mu);
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  border-radius: var(--rsm);
+/* Reordering is a maintenance control, not one of the card's two actions, so
+   it goes to the far side and leaves the left edge to Edit/Delete. */
+.offer-card-foot .reorder-arrows {
+  margin-left: auto;
+}
+
+/* ── Card action buttons ──
+   Deliberately NOT .btn: the global button is a 24px-padded pill sized for
+   page-level actions, and two of them inside a 280px card is most of the
+   card. These are their own small, square-cornered pair, shared with the
+   image-led cards below so every list in the dashboard ends the same way. */
+.offer-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 8px;
+  border: none;
+  font-family: var(--fu);
+  font-size: 12px;
   font-weight: 600;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  line-height: 1.6;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
 }
 
-.offer-card-danger:hover,
-.offer-card-danger:focus-visible {
-  background: rgba(232, 68, 68, 0.1);
-  border-color: rgba(232, 68, 68, 0.28);
-  color: #C81E1E;
-}
-
-/* Both card actions: a real target height, and a focus ring that survives the
-   custom background above. */
-.offer-card-actions .btn {
-  min-height: 34px;
-}
-
-.offer-card-actions .btn:focus-visible {
+.offer-btn:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: 2px;
 }
+
+.offer-btn-primary {
+  background: #0F172A;
+  color: #ffffff;
+}
+
+.offer-btn-primary:hover {
+  background: #1a2d45;
+}
+
+/* Delete and other secondary actions. Quiet at rest, and outlined rather than
+   red: it already routes through a confirm modal, so the button carries no
+   risk that its resting colour has to warn about. The white ground is also
+   what keeps it legible once the card washes teal on hover. */
+.offer-btn-outline {
+  background: #ffffff;
+  color: #0F172A;
+  border: 1.5px solid #0F172A;
+}
+
+.offer-btn-outline:hover {
+  background: #f5f5f5;
+}
+
+.offer-btn-icon {
+  padding: 5px 9px;
+}
+
+.offer-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── IMAGE-LED CARDS (Books, Products, Highlights) ──────────────────────────
+   Same shell and same action buttons as .offer-card, but the body sits under
+   a cover image instead of starting at the top edge, so the padding lives on
+   .media-card-body rather than the card. These three were carrying the shell
+   as inline styles plus a pair of onMouseOver/onMouseOut handlers that wrote
+   transform and boxShadow by hand — three copies of a hover that CSS does. */
+.media-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.07);
+  transition: background-color 0.22s, box-shadow 0.22s, transform 0.18s;
+}
+
+.media-card:hover {
+  background: #c8f0ed;
+  box-shadow: 0 8px 32px rgba(25, 181, 166, 0.16);
+  transform: translateY(-2px);
+}
+
+.media-card-media {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 150px;
+  background: linear-gradient(135deg, rgba(26, 184, 160, 0.07), rgba(84, 119, 146, 0.05));
+}
+
+.media-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  padding: 20px;
+}
+
+/* Corner labels over the cover — "Inactive", the file format, "File attached". */
+.media-card-tag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-family: var(--fu);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.media-card-tag.is-tl { top: 10px; left: 10px; }
+.media-card-tag.is-tr { top: 10px; right: 10px; }
+.media-card-tag.is-bl { bottom: 10px; left: 10px; }
 
 /* Shared empty state — the four sections had four different paddings for it. */
 .offer-empty {
