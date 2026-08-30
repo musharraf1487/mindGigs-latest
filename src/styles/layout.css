@@ -131,19 +131,52 @@
 }
 
 .sidebar-nav {
-  /* 15px at the top, not 16px: the group rows below carry 14px of their own
-     vertical padding, and the pair together set the gap under the logo divider
-     — 15 + 14 + half a line lands the first heading's centre 37px below it. */
-  padding: 15px 12px 16px;
+  /* No top padding of its own: .nav-dash-label sits first and brings its own,
+     and its rule is what separates the header block from the groups. */
+  padding: 0 12px 16px;
   flex: 1;
+}
+
+/* The collapsed rail drops the title row, so it has to put the spacing back —
+   without this the first icon button sits flush against the logo divider. */
+.dash-layout.is-collapsed .sidebar-nav {
+  padding-top: 12px;
+}
+
+/* ── The rail's title row ──
+   An inert caption above the group headings — no hover, no handler, no pointer
+   cursor. It names what the rail is; the groups below are what you click. It
+   carries the only type in the nav that isn't uppercase, which is most of what
+   separates a title from the list it heads. */
+.nav-dash-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Bled to the panel edges by the negative margin so the rule under it spans
+     the full rail like the logo divider above; the 24px left padding then puts
+     the icon on the same line as the group headings' text. */
+  padding: 15px 12px 14px 24px;
+  margin: 0 -12px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-family: var(--fu);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.72);
+  cursor: default;
+}
+
+.nav-dash-label .nav-dash-icon {
+  flex-shrink: 0;
+  color: var(--teal);
 }
 
 .nav-group-label {
   font-family: var(--fu);
   /* Matched to .nav-group-toggle below — the two kinds of heading sit in the
      same list and have to read as the same rank. */
-  font-size: 0.625rem;
-  font-weight: 700;
+  font-size: 0.6875rem;
+  font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   /* Group headings carry the brand teal; the items beneath stay soft white,
@@ -182,19 +215,22 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  /* 14px vertical + a 14px line = a 52px pitch once the group margin and the
+  /* 13px vertical + a 15px line = a 52px pitch once the group margin and the
      transparent border are counted. The right side is deliberately tighter than
      the left: it only has to clear the chevron, which reads best sitting near
      the rail's edge rather than tucked in level with the text. The hit area is
      the full row either way — the button is width:100%. */
-  padding: 14px 2px 14px 12px;
+  padding: 13px 2px 13px 12px;
   border: 1px solid transparent;
   border-radius: var(--rsm);
   background: none;
   cursor: pointer;
   font-family: var(--fu);
-  font-size: 0.625rem;
-  font-weight: 700;
+  font-size: 0.6875rem;
+  /* 600, not 700. At this size with .14em of tracking, bold thickened the
+     strokes enough that the letters started to close up against the spacing
+     rather than read with it. */
+  font-weight: 600;
   letter-spacing: 0.14em;
   line-height: 1.4;
   text-transform: uppercase;

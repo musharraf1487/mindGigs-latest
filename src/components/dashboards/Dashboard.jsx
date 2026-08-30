@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  LayoutDashboard, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
+  LayoutDashboard, LayoutGrid, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
   Sparkles, DollarSign, LogOut, Search, User as UserIcon, Bell, CreditCard,
   Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp, ChevronDown, Link2, History,
   UserRound, ExternalLink,
@@ -223,6 +223,19 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
       </div>
 
       <nav className="sidebar-nav">
+        {/* Deliberately inert — a div, not a button, with no hover state and no
+            handler. It titles the rail rather than navigating it: every real
+            destination is a .nav-item inside a group below, and a row that
+            lights up under the cursor but goes nowhere is worse than one that
+            plainly doesn't. Hidden in the collapsed rail, where a lone
+            non-interactive icon among nine buttons would read as a broken one. */}
+        {!collapsed && (
+          <div className="nav-dash-label">
+            <LayoutGrid size={15} className="nav-dash-icon" />
+            <span>Dashboard</span>
+          </div>
+        )}
+
         {/* Index over the groups that actually have items on this account, not
             over GROUPS — otherwise the collapsed rail draws its separator
             above the first group whenever an earlier one was filtered out. */}
