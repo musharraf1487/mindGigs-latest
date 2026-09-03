@@ -1,245 +1,344 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useAuth } from '../../../../context/AuthContext';
 import {
-  getSubscriberStats, getSubscribers, getNewsletters,
-  saveDraft, deleteDraft, removeSubscriber, sendNewsletter,
+  getSubscribers, subscriberStats, watchNewsletters,
+  saveDraft, deleteDraft, sendNewsletter, sendTestNewsletter,
+  scheduleNewsletter, unscheduleNewsletter,
 } from '../../../../services/newsletterService';
 import { storage } from '../../../../config/storage';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { blocksToPlainText, legacyBodyToBlocks, EMAIL_DEFAULTS } from '../../../../utils/newsletterRenderer';
-import { starterBlocks, hasContent, wordCount } from '../../../../utils/newsletterBlocks';
+import { starterBlocks, hasContent, wordCount, duplicateBlock } from '../../../../utils/newsletterBlocks';
 import {
-  Send, Users, Clock, FileText, Eye, Trash2,
+  Send, Users, Mail, Eye, ArrowLeft, ArrowRight, Loader2, CalendarClock, CalendarX, Check,
 } from 'lucide-react';
 import { BroadcastComposer } from './newsletter/BroadcastComposer';
 import { EmailPreview } from './newsletter/EmailPreview';
+import { BroadcastList, formatWhen } from './newsletter/BroadcastList';
+import { SubscribersPanel } from './newsletter/SubscribersPanel';
+import { ReviewStep } from './newsletter/ReviewStep';
 
 /**
- * Newsletter — compose, subscribers, history.
+ * Newsletter — broadcasts, subscribers, and the composer.
  *
- * The send itself is a Cloud Function (sendNewsletter): it needs the Gmail
- * service-account credentials and it walks the whole subscriber list, neither
- * of which belongs in a browser. Everything here is the composing half.
+ * Three screens inside one dashboard section, Kit-shaped:
+ *   list    — Broadcasts (drafts / scheduled / sent) and Subscribers tabs
+ *   compose — the block composer, autosaving into one draft
+ *   review  — recipients, inbox preview, and Send now / Schedule
  *
- * Mail goes out as "{Expert Name} via mindGigs" <newsletter@mindgigs.com> with
- * Reply-To set to the expert's own address — one authenticated sending domain
- * for deliverability, replies still land with the expert.
+ * The send itself is a Cloud Function: it holds the Gmail credentials and
+ * walks the list in resumable chunks, and a scheduled function picks up
+ * anything due or unfinished (see functions/index.js: sendNewsletter,
+ * dispatchNewsletters). The list here is a live listener, so a run in
+ * progress advances its own row. Mail goes out as "{Expert Name} via
+ * mindGigs" <newsletter@mindgigs.com> with Reply-To set to the expert.
  */
+
+const AUTOSAVE_MS = 2500;
+
+/** Statuses the browser may still write to. Mirrors the update rule. */
+const EDITABLE = ['draft', 'scheduled', 'failed'];
+
+/** Firestore's permission error, read as the thing that actually happened. */
+const explain = (err, fallback) => (
+  /permission|insufficient/i.test(err?.message || '') ? 'That broadcast already started sending.' : (err?.message || fallback)
+);
+
+const emptyDraft = (name) => ({
+  subject: '',
+  previewText: '',
+  blocks: starterBlocks(name),
+  email: { ...EMAIL_DEFAULTS },
+});
+
+/** The composer document for a stored newsletter (legacy body → blocks). */
+function draftFromDoc(nl, name) {
+  const blocks = Array.isArray(nl.blocks) && nl.blocks.length
+    ? nl.blocks
+    : legacyBodyToBlocks(nl.body, nl.imageUrl);
+  return {
+    subject: nl.subject || '',
+    previewText: nl.previewText || '',
+    blocks: blocks.length ? blocks : starterBlocks(name),
+    email: { ...EMAIL_DEFAULTS, ...(nl.email || {}) },
+  };
+}
+
 export function Newsletter({ user, notify }) {
   const { currentUser } = useAuth();
-  const [tab, setTab] = useState('compose');
-  const [stats, setStats] = useState({ total: 0, active: 0, unsubscribed: 0, bounced: 0 });
-  const [subscribers, setSubscribers] = useState([]);
+  const uid = currentUser?.uid;
+
+  const [view, setView] = useState('list');          // 'list' | 'compose' | 'review'
+  const [tab, setTab] = useState('broadcasts');      // list view only
   const [newsletters, setNewsletters] = useState([]);
+  const [subscribers, setSubscribers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
 
   // Compose state — one draft document, exactly the shape the renderer takes.
-  const [draft, setDraft] = useState(() => ({
-    subject: '',
-    previewText: '',
-    blocks: starterBlocks(user?.name),
-    email: { ...EMAIL_DEFAULTS },
-  }));
+  const [draft, setDraft] = useState(() => emptyDraft(user?.name));
   const [draftId, setDraftId] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [saveState, setSaveState] = useState('idle'); // idle | dirty | saving | saved | error
+  const [lastSavedAt, setLastSavedAt] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const [sendResult, setSendResult] = useState(null);
-  const [showConfirm, setShowConfirm] = useState(false);
+
+  const stats = useMemo(() => subscriberStats(subscribers), [subscribers]);
+  const openDoc = useMemo(() => newsletters.find((n) => n.id === draftId) || null, [newsletters, draftId]);
+  // Read from a ref inside the save so a doc the dispatcher just picked up
+  // (scheduled → queued while the expert was typing) is seen for what it is.
+  const openDocRef = useRef(null);
+  openDocRef.current = openDoc;
+  const locked = !!openDoc && !EDITABLE.includes(openDoc.status);
+
+  /* ── data ──────────────────────────────────────────────────────────────── */
+
+  const loadSubscribers = useCallback(async () => {
+    if (!uid) return;
+    try {
+      setSubscribers(await getSubscribers(uid));
+    } catch (err) {
+      console.error('Failed to load subscribers:', err);
+      notify('Could not load your subscribers.', 'error');
+    }
+  }, [uid, notify]);
 
   useEffect(() => {
-    if (!currentUser?.uid) return;
-    loadData();
-    // loadData closes over currentUser.uid only, which is what this depends on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.uid]);
-
-  async function loadData() {
-    if (!currentUser?.uid) return;
-    setLoading(true);
-    try {
-      const [s, subs, nl] = await Promise.all([
-        getSubscriberStats(currentUser.uid),
-        getSubscribers(currentUser.uid),
-        getNewsletters(currentUser.uid),
-      ]);
-      setStats(s);
-      setSubscribers(subs);
-      setNewsletters(nl);
-    } catch (err) {
-      console.error('Failed to load newsletter data:', err);
-      notify('Could not load your newsletter data.', 'error');
-    } finally {
+    if (!uid) return undefined;
+    let first = true;
+    const stop = watchNewsletters(uid, (list) => {
+      setNewsletters(list);
+      if (first) { first = false; setLoading(false); }
+    }, () => {
+      notify('Could not load your newsletters.', 'error');
       setLoading(false);
-    }
-  }
+    });
+    loadSubscribers();
+    return stop;
+  }, [uid, loadSubscribers, notify]);
 
-  /**
-   * Image sections upload straight from the composer, into the same
-   * `newsletters/{uid}/` path the old single-image field used. Returns the URL
-   * the block stores — the composer merges it into whichever section asked.
-   */
-  const uploadImage = useCallback(async (file) => {
-    const storageRef = ref(storage, `newsletters/${currentUser.uid}/${Date.now()}-${file.name}`);
-    await uploadBytes(storageRef, file);
-    return getDownloadURL(storageRef);
-  }, [currentUser?.uid]);
+  /* ── saving ────────────────────────────────────────────────────────────── */
 
-  /** The denormalized expert fields every newsletter doc carries. */
-  const draftPayload = () => ({
-    id: draftId,
-    expertId: currentUser.uid,
+  const draftPayload = useCallback((d, id) => ({
+    id,
+    keepScheduled: openDocRef.current?.id === id && openDocRef.current?.status === 'scheduled',
+    expertId: uid,
     expertName: user?.name || '',
-    expertEmail: user?.email || currentUser.email || '',
+    expertEmail: user?.email || currentUser?.email || '',
     expertHandle: user?.handle || '',
     expertImage: user?.image || null,
     expertHeadline: user?.headline || null,
-    subject: (draft.subject || '').trim(),
-    previewText: (draft.previewText || '').trim(),
-    blocks: draft.blocks,
-    email: draft.email,
+    subject: (d.subject || '').trim(),
+    previewText: (d.previewText || '').trim(),
+    blocks: d.blocks,
+    email: d.email,
     // A plain-text mirror of the sections — see saveDraft for why it is kept.
-    body: blocksToPlainText(draft.blocks),
-  });
+    body: blocksToPlainText(d.blocks),
+  }), [uid, user, currentUser?.email]);
 
-  const resetCompose = () => {
-    setDraft({
-      subject: '',
-      previewText: '',
-      blocks: starterBlocks(user?.name),
-      email: { ...EMAIL_DEFAULTS },
-    });
-    setDraftId(null);
-  };
+  // The save pipeline. One in flight at a time; a change that lands mid-save
+  // is picked up by the next tick rather than racing to create a second doc.
+  const lastSavedJson = useRef('');
+  const savingRef = useRef(false);
+  // The stored doc's ID, readable from inside an async save without waiting
+  // for React to re-render. Kept in step with `draftId` by hand wherever that
+  // changes, rather than reassigned every render, so a save that has just
+  // created the doc can't be undone by a render that still holds null.
+  const draftIdRef = useRef(null);
 
-  const handleSaveDraft = async () => {
-    setSaving(true);
+  const persist = useCallback(async (d) => {
+    const json = JSON.stringify(d);
+    // Wait out a save already in flight, then write only if this is newer
+    // than what it wrote — never a second addDoc for the same draft.
+    while (savingRef.current) await new Promise((r) => setTimeout(r, 60));
+    if (json === lastSavedJson.current) return draftIdRef.current;
+    savingRef.current = true;
+    setSaveState('saving');
     try {
-      const id = await saveDraft(draftPayload());
+      const id = await saveDraft(draftPayload(d, draftIdRef.current));
+      draftIdRef.current = id;
       setDraftId(id);
-      await loadData();
-      notify('Draft saved.', 'success');
+      lastSavedJson.current = json;
+      setLastSavedAt(new Date());
+      setSaveState('saved');
+      return id;
     } catch (err) {
       console.error('Failed to save draft:', err);
-      notify('Could not save your draft.', 'error');
+      setSaveState('error');
+      throw err;
     } finally {
-      setSaving(false);
+      savingRef.current = false;
     }
+  }, [draftPayload]);
+
+  // Autosave: a couple of seconds after the last keystroke, once there is
+  // something worth keeping. A brand-new empty draft is never written.
+  useEffect(() => {
+    if (view !== 'compose' || locked) return undefined;
+    const json = JSON.stringify(draft);
+    if (json === lastSavedJson.current) return undefined;
+    if (!draft.subject.trim() && !hasContent(draft.blocks)) return undefined;
+    setSaveState('dirty');
+    const t = setTimeout(() => { persist(draft).catch(() => {}); }, AUTOSAVE_MS);
+    return () => clearTimeout(t);
+  }, [draft, view, persist, locked]);
+
+  /** Flush before anything that reads the stored doc (send, test, schedule). */
+  const flush = () => persist(draft);
+
+  /* ── navigation ────────────────────────────────────────────────────────── */
+
+  const openNew = () => {
+    setDraft(emptyDraft(user?.name));
+    setDraftId(null);
+    draftIdRef.current = null;
+    lastSavedJson.current = '';
+    setSaveState('idle');
+    setLastSavedAt(null);
+    setView('compose');
   };
 
-  const handleSend = async () => {
-    if (!draft.subject.trim() || !hasContent(draft.blocks)) {
-      notify('A subject and at least one section with something in it are required.', 'error');
-      return;
-    }
-    if (stats.active === 0) {
-      notify('No active subscribers yet.', 'warn');
-      return;
-    }
+  const openExisting = (nl) => {
+    const d = draftFromDoc(nl, user?.name);
+    setDraft(d);
+    setDraftId(nl.id);
+    draftIdRef.current = nl.id;
+    // Treat what is on disk as saved so opening a draft doesn't rewrite it.
+    lastSavedJson.current = JSON.stringify(d);
+    setSaveState('saved');
+    setLastSavedAt(nl.updatedAt ? new Date(nl.updatedAt) : null);
+    setView('compose');
+  };
 
-    setSending(true);
-    setSendResult(null);
-    setShowConfirm(false);
+  const backToList = () => {
+    setView('list');
+    setShowPreview(false);
+  };
 
+  /* ── actions ───────────────────────────────────────────────────────────── */
+
+  const uploadImage = useCallback(async (file) => {
+    const storageRef = ref(storage, `newsletters/${uid}/${Date.now()}-${file.name}`);
+    await uploadBytes(storageRef, file);
+    return getDownloadURL(storageRef);
+  }, [uid]);
+
+  const readyToSend = () => {
+    if (!draft.subject.trim()) { notify('Give it a subject line first.', 'warn'); return false; }
+    if (!hasContent(draft.blocks)) { notify('Add at least one section with something in it.', 'warn'); return false; }
+    return true;
+  };
+
+  const goReview = () => {
+    if (!readyToSend()) return;
+    flush().catch(() => notify('Could not save your draft.', 'error'));
+    setView('review');
+  };
+
+  const handleSendNow = async () => {
+    if (stats.active === 0) { notify('No active subscribers yet.', 'warn'); return; }
+    setBusy(true);
     try {
-      // Saved first, always: the send is driven off the stored doc, so what
-      // goes out is exactly what the history will show.
-      const id = await saveDraft(draftPayload());
+      const id = await flush();
       const result = await sendNewsletter(id);
-
-      setSendResult(result);
-      const missed = (result.bounced || 0) + (result.failed || 0);
-      notify(
-        missed > 0
+      if (result.done) {
+        const missed = (result.bounced || 0) + (result.failed || 0);
+        notify(missed > 0
           ? `Sent to ${result.delivered} subscribers — ${missed} didn't go through.`
-          : `Sent to ${result.delivered} subscribers.`,
-        missed > 0 ? 'warn' : 'success',
-      );
-      resetCompose();
-      await loadData();
+          : `Sent to ${result.delivered} subscribers.`, missed > 0 ? 'warn' : 'success');
+      } else {
+        notify(`Sending started — ${result.processed} of ${result.total} so far. It carries on in the background.`, 'success');
+      }
+      backToList();
     } catch (err) {
       console.error('Failed to send newsletter:', err);
-      setSendResult({ error: err.message });
       notify(err.message || 'Failed to send newsletter.', 'error');
-      // A partial send still updated the doc server-side — reload so the
-      // history and counters reflect whatever actually went out.
-      loadData();
     } finally {
-      setSending(false);
+      setBusy(false);
     }
   };
 
-  /**
-   * Reopens a stored newsletter in the composer.
-   *
-   * One written before the block editor has only `body` and `imageUrl`, so it
-   * is converted to sections on the way in. The stored doc is left alone until
-   * the expert saves — a draft they merely looked at is not rewritten into a
-   * format the old renderer couldn't read.
-   */
-  const loadDraft = (nl) => {
-    const blocks = Array.isArray(nl.blocks) && nl.blocks.length
-      ? nl.blocks
-      : legacyBodyToBlocks(nl.body, nl.imageUrl);
-    setDraft({
-      subject: nl.subject || '',
-      previewText: nl.previewText || '',
-      blocks: blocks.length ? blocks : starterBlocks(user?.name),
-      email: { ...EMAIL_DEFAULTS, ...(nl.email || {}) },
-    });
-    setDraftId(nl.id);
-    setSendResult(null);
-    setTab('compose');
-  };
-
-  const handleRemoveSubscriber = async (subId) => {
+  const handleSchedule = async (instant, timeZone) => {
+    setBusy(true);
     try {
-      await removeSubscriber(subId);
-      notify('Subscriber removed.', 'success');
-      loadData();
+      const id = await flush();
+      await scheduleNewsletter(id, instant, timeZone);
+      notify(`Scheduled for ${formatWhen(instant.toISOString(), { withTime: true, timeZone })}.`, 'success');
+      backToList();
     } catch (err) {
-      console.error('Failed to remove subscriber:', err);
-      notify('Could not remove that subscriber.', 'error');
+      console.error('Failed to schedule newsletter:', err);
+      notify(explain(err, 'Could not schedule that.'), 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleDeleteDraft = async (id) => {
+  const handleUnschedule = async (nl) => {
+    setBusyId(nl.id);
     try {
-      await deleteDraft(id);
-      if (draftId === id) resetCompose();
-      notify('Draft deleted.', 'success');
-      loadData();
+      await unscheduleNewsletter(nl.id);
+      notify('Back to drafts.', 'success');
     } catch (err) {
-      console.error('Failed to delete draft:', err);
-      notify('Could not delete that draft.', 'error');
+      notify(explain(err, 'Could not unschedule that.'), 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const formatDate = (iso) => {
-    if (!iso) return '—';
-    return new Date(iso).toLocaleDateString('en-US', {
-      month: 'short', day: 'numeric', year: 'numeric',
-    });
+  const handleSendTest = async () => {
+    if (!readyToSend()) return;
+    setBusy(true);
+    try {
+      const id = await flush();
+      const r = await sendTestNewsletter(id);
+      notify(`Test sent to ${r.to}.`, 'success');
+    } catch (err) {
+      notify(err.message || 'Could not send the test.', 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  /**
-   * Can this row be reopened in the composer?
-   *
-   * A send in flight can't be — but a doc left in 'sending' by a function that
-   * timed out and never reached its own error handler has to be, or it's stuck
-   * there forever. Matches NEWSLETTER_STALE_SEND_MS in functions/index.js,
-   * which is what actually permits the retry.
-   */
-  const isEditable = (nl) => {
-    if (nl.status === 'sent') return false;
-    if (nl.status !== 'sending') return true;
-    const startedAt = Date.parse(nl.sendStartedAt || '');
-    return !Number.isFinite(startedAt) || Date.now() - startedAt > 30 * 60 * 1000;
+  const handleDuplicate = async (nl) => {
+    const d = draftFromDoc(nl, user?.name);
+    const copy = {
+      ...d,
+      subject: d.subject ? `Copy of ${d.subject}` : '',
+      blocks: d.blocks.map(duplicateBlock),
+    };
+    setBusyId(nl.id);
+    try {
+      const id = await saveDraft(draftPayload(copy, null));
+      setDraft(copy);
+      setDraftId(id);
+      draftIdRef.current = id;
+      lastSavedJson.current = JSON.stringify(copy);
+      setSaveState('saved');
+      setLastSavedAt(new Date());
+      setView('compose');
+    } catch (err) {
+      notify('Could not duplicate that.', 'error');
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const words = wordCount(draft.blocks);
+  const handleDelete = async (nl) => {
+    setBusyId(nl.id);
+    try {
+      await deleteDraft(nl.id);
+      if (draftId === nl.id) { setDraftId(null); draftIdRef.current = null; }
+      notify('Deleted.', 'success');
+    } catch (err) {
+      notify('Could not delete that.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
-  /** What the preview and the send both read. */
+  /* ── derived ───────────────────────────────────────────────────────────── */
+
+  const expert = { ...user, email: user?.email || currentUser?.email };
   const previewDoc = {
     ...draft,
     expertName: user?.name || '',
@@ -247,6 +346,17 @@ export function Newsletter({ user, notify }) {
     expertImage: user?.image || null,
     expertHeadline: user?.headline || null,
   };
+  const words = wordCount(draft.blocks);
+  const sentCount = newsletters.filter((n) => n.status === 'sent').length;
+  const scheduledCount = newsletters.filter((n) => n.status === 'scheduled').length;
+
+  const saveLabel = {
+    idle: '',
+    dirty: 'Unsaved changes',
+    saving: 'Saving…',
+    saved: lastSavedAt ? `Saved ${lastSavedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Saved',
+    error: 'Couldn\'t save — check your connection',
+  }[saveState];
 
   if (loading) {
     return (
@@ -256,34 +366,125 @@ export function Newsletter({ user, notify }) {
     );
   }
 
+  /* ── review ────────────────────────────────────────────────────────────── */
+
+  if (view === 'review') {
+    return (
+      <ReviewStep
+        draft={draft}
+        expert={expert}
+        recipients={stats.active}
+        scheduled={openDoc?.status === 'scheduled' ? openDoc : null}
+        onBack={() => setView('compose')}
+        onSendNow={handleSendNow}
+        onSchedule={handleSchedule}
+        onSendTest={handleSendTest}
+        busy={busy}
+      />
+    );
+  }
+
+  /* ── compose ───────────────────────────────────────────────────────────── */
+
+  if (view === 'compose') {
+    const isScheduled = openDoc?.status === 'scheduled';
+    return (
+      <>
+        {showPreview && (
+          <EmailPreview newsletter={previewDoc} expert={expert} onClose={() => setShowPreview(false)} />
+        )}
+
+        <div className="nlx-bar">
+          <button type="button" className="btn btn-gh btn-sm" onClick={backToList} style={{ display: 'inline-flex', gap: 6 }}>
+            <ArrowLeft size={15} /> Broadcasts
+          </button>
+          <span className={`nlx-save is-${saveState}`}>
+            {saveState === 'saving' && <Loader2 size={12} className="nlb-spin" />}
+            {saveState === 'saved' && <Check size={12} />}
+            {saveLabel}
+          </span>
+          <span className="nlx-words">{words} words</span>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="btn btn-gh btn-sm" onClick={() => setShowPreview(true)} style={{ display: 'inline-flex', gap: 6 }}>
+            <Eye size={14} /> Preview
+          </button>
+          <button type="button" className="btn btn-gh btn-sm" onClick={handleSendTest} disabled={busy} style={{ display: 'inline-flex', gap: 6 }}>
+            <Mail size={14} /> Test
+          </button>
+          <button type="button" className="btn btn-gr btn-sm" onClick={goReview} disabled={busy || locked} style={{ display: 'inline-flex', gap: 6 }}>
+            Continue <ArrowRight size={14} />
+          </button>
+        </div>
+
+        {locked && (
+          <div className="nlx-banner is-locked">
+            <Send size={15} />
+            <span>
+              This broadcast {openDoc.status === 'sent' ? 'has been sent' : 'is being sent'} — edits here won't be saved.
+            </span>
+            <button type="button" className="nlc-linkbtn" onClick={() => handleDuplicate(openDoc)} disabled={busyId === openDoc.id}>
+              Duplicate into a new draft
+            </button>
+          </div>
+        )}
+
+        {isScheduled && (
+          <div className="nlx-banner">
+            <CalendarClock size={15} />
+            <span>
+              Scheduled for <strong>{formatWhen(openDoc.scheduledFor, { withTime: true, timeZone: openDoc.scheduledTimezone || undefined })}</strong>.
+              Edits save into the scheduled version.
+            </span>
+            <button type="button" className="nlc-linkbtn" onClick={() => handleUnschedule(openDoc)} disabled={busyId === openDoc.id}>
+              <CalendarX size={13} /> Unschedule
+            </button>
+          </div>
+        )}
+
+        {/* Sending-as: a fact about the account, not something the builder changes. */}
+        <div className="nlx-from">
+          <div className="nlx-avatar">
+            {user?.image
+              ? <img src={user.image} alt="" />
+              : <span>{(user?.name || 'E')[0]}</span>}
+          </div>
+          <span style={{ fontWeight: 600, color: 'var(--gd)' }}>{user?.name} via mindGigs</span>
+          <span style={{ color: 'var(--mu)' }}>newsletter@mindgigs.com · replies go to {expert.email}</span>
+        </div>
+
+        <BroadcastComposer
+          value={draft}
+          onChange={setDraft}
+          onPreview={() => setShowPreview(true)}
+          onUploadImage={uploadImage}
+          notify={notify}
+        />
+      </>
+    );
+  }
+
+  /* ── list ──────────────────────────────────────────────────────────────── */
+
   return (
     <>
-      {/* The preview renders the REAL email HTML in a sandboxed iframe — the
-          same string the Cloud Function mails. See EmailPreview.jsx. */}
-      {showPreview && (
-        <EmailPreview
-          newsletter={previewDoc}
-          expert={{ ...user, email: user?.email || currentUser?.email }}
-          onClose={() => setShowPreview(false)}
-        />
-      )}
-
-      {/* Header */}
-      <div style={{ marginBottom: 30 }}>
-        <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Newsletter</h2>
-        <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>
-          Write and send newsletters to your subscribers. Emails go out as
-          {' '}"{user?.name} via mindGigs", with replies coming back to you.
-        </p>
+      <div className="nlx-head">
+        <div>
+          <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Newsletter</h2>
+          <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>
+            Plain, personal emails to the people who asked to hear from you — sent as "{user?.name} via mindGigs", replies back to you.
+          </p>
+        </div>
+        <button type="button" className="btn btn-gr" onClick={openNew} style={{ display: 'inline-flex', gap: 8 }}>
+          <Send size={16} /> New broadcast
+        </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid-4" style={{ gap: 16, marginBottom: 28 }}>
+      <div className="grid-4" style={{ gap: 16, marginBottom: 24 }}>
         {[
-          { label: 'Total Subscribers', val: stats.total, color: 'var(--gd)' },
-          { label: 'Active', val: stats.active, color: 'var(--teal)' },
+          { label: 'Active subscribers', val: stats.active, color: 'var(--teal)' },
+          { label: 'Broadcasts sent', val: sentCount, color: 'var(--gd)' },
+          { label: 'Scheduled', val: scheduledCount, color: '#2563EB' },
           { label: 'Unsubscribed', val: stats.unsubscribed, color: 'var(--mu)' },
-          { label: 'Bounced', val: stats.bounced, color: '#e84444' },
         ].map((s) => (
           <div key={s.label} className="stat-card">
             <div className="stat-label">{s.label}</div>
@@ -292,296 +493,37 @@ export function Newsletter({ user, notify }) {
         ))}
       </div>
 
-      {/* Tabs */}
-      <div style={{
-        display: 'flex', gap: 4, marginBottom: 24, background: 'rgba(0,0,0,0.03)',
-        padding: 4, borderRadius: 10, width: 'fit-content', flexWrap: 'wrap',
-      }}>
+      <div className="nlx-tabs">
         {[
-          { id: 'compose', label: 'Compose', icon: FileText },
+          { id: 'broadcasts', label: 'Broadcasts', icon: Mail },
           { id: 'subscribers', label: 'Subscribers', icon: Users },
-          { id: 'history', label: 'Sent', icon: Clock },
         ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 6,
-              padding: '8px 16px', borderRadius: 8,
-              fontSize: '0.82rem', fontWeight: 600,
-              background: tab === t.id ? '#fff' : 'transparent',
-              color: tab === t.id ? 'var(--gd)' : 'var(--mu)',
-              border: 'none', cursor: 'pointer',
-              boxShadow: tab === t.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <t.icon size={15} />
-            {t.label}
+          <button key={t.id} type="button" className={`nlx-tab${tab === t.id ? ' is-active' : ''}`} onClick={() => setTab(t.id)}>
+            <t.icon size={15} /> {t.label}
           </button>
         ))}
       </div>
 
-      {/* ─── COMPOSE ─── */}
-      {tab === 'compose' && (
-        <>
-          {/* Sending-as sits outside the composer card: it is a fact about the
-              account, not something the builder can change. */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
-            <div style={{
-              width: 30, height: 30, borderRadius: '50%', overflow: 'hidden',
-              background: 'var(--teal)', display: 'flex', alignItems: 'center',
-              justifyContent: 'center', flexShrink: 0,
-            }}>
-              {user?.image ? (
-                <img src={user.image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                <span style={{ color: '#fff', fontWeight: 600, fontSize: '0.8rem' }}>
-                  {(user?.name || 'E')[0]}
-                </span>
-              )}
-            </div>
-            <span style={{ fontWeight: 600, color: 'var(--gd)', fontSize: '0.85rem' }}>
-              {user?.name} via mindGigs
-            </span>
-            <span style={{ color: 'var(--mu)', fontSize: '0.76rem' }}>newsletter@mindgigs.com</span>
-            <span style={{ color: 'var(--mu)', fontSize: '0.76rem', marginLeft: 'auto' }}>
-              {words} words{draftId ? ' · draft saved' : ''}
-            </span>
-          </div>
-
-          <BroadcastComposer
-            value={draft}
-            onChange={setDraft}
-            onPreview={() => setShowPreview(true)}
-            onUploadImage={uploadImage}
-            notify={notify}
-          />
-
-        <div className="card" style={{ padding: 20, marginTop: 20 }}>
-          {/* Actions */}
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              className="btn btn-gh"
-              onClick={() => setShowPreview(true)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <Eye size={16} /> Preview
-            </button>
-            <button
-              className="btn btn-gh"
-              onClick={handleSaveDraft}
-              disabled={saving || sending || !draft.subject.trim()}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <FileText size={16} /> {saving ? 'Saving…' : 'Save Draft'}
-            </button>
-            <button
-              className="btn btn-gr"
-              onClick={() => setShowConfirm(true)}
-              disabled={sending || saving || !draft.subject.trim() || !hasContent(draft.blocks) || stats.active === 0}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}
-            >
-              <Send size={16} />
-              {sending ? 'Sending…' : `Send to ${stats.active} subscribers`}
-            </button>
-          </div>
-
-          {/* Send confirmation */}
-          {showConfirm && (
-            <div style={{
-              marginTop: 20, padding: 20, background: 'rgba(25,181,166,0.04)',
-              border: '1px solid rgba(25,181,166,0.15)', borderRadius: 10,
-            }}>
-              <p style={{ fontSize: '0.9rem', color: 'var(--gd)', fontWeight: 600, marginBottom: 12 }}>
-                Send this newsletter to {stats.active} active subscribers?
-              </p>
-              <p style={{ fontSize: '0.82rem', color: 'var(--mu)', marginBottom: 16 }}>
-                Subject: "{draft.subject}" — this can't be undone once it goes out.
-              </p>
-              <div style={{ display: 'flex', gap: 10 }}>
-                <button className="btn btn-gh btn-sm" onClick={() => setShowConfirm(false)} disabled={sending}>
-                  Cancel
-                </button>
-                <button className="btn btn-gr btn-sm" onClick={handleSend} disabled={sending}>
-                  {sending ? 'Sending…' : 'Yes, Send Now'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Result. A run that delivered nothing comes back as an error from
-              the function, so it can never reach the tick below. Anything that
-              partly failed is reported in amber rather than dressed up as a
-              clean success. */}
-          {sendResult && !sendResult.error && (() => {
-            const imperfect = (sendResult.bounced || 0) + (sendResult.failed || 0) > 0;
-            return (
-              <div style={{
-                marginTop: 20, padding: 16, borderRadius: 8,
-                background: imperfect ? 'rgba(255,155,81,0.08)' : 'rgba(25,181,166,0.06)',
-                border: `1px solid ${imperfect ? 'rgba(255,155,81,0.25)' : 'rgba(25,181,166,0.15)'}`,
-              }}>
-                <p style={{ fontSize: '0.88rem', fontWeight: 600, color: imperfect ? '#b45309' : 'var(--teal)' }}>
-                  {imperfect
-                    ? `Sent to ${sendResult.delivered} of ${sendResult.total} subscribers`
-                    : '✓ Newsletter sent'}
-                </p>
-                <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 4 }}>
-                  Delivered: {sendResult.delivered} · Bounced: {sendResult.bounced} · Failed: {sendResult.failed}
-                </p>
-              </div>
-            );
-          })()}
-          {sendResult?.error && (
-            <div style={{
-              marginTop: 20, padding: 16, background: 'rgba(232,68,68,0.06)',
-              border: '1px solid rgba(232,68,68,0.15)', borderRadius: 8,
-              fontSize: '0.82rem', color: '#e84444',
-            }}>
-              {sendResult.error}
-            </div>
-          )}
-          </div>
-        </>
+      {tab === 'broadcasts' && (
+        <BroadcastList
+          newsletters={newsletters}
+          onNew={openNew}
+          onEdit={openExisting}
+          onDuplicate={handleDuplicate}
+          onDelete={handleDelete}
+          onUnschedule={handleUnschedule}
+          busyId={busyId}
+        />
       )}
 
-      {/* ─── SUBSCRIBERS ─── */}
       {tab === 'subscribers' && (
-        <div className="card">
-          <div style={{
-            padding: '20px 24px', borderBottom: '1px solid rgba(0,0,0,0.05)',
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)' }}>
-              Subscribers ({stats.active} active)
-            </h3>
-          </div>
-          <div style={{ padding: '0 24px' }}>
-            {subscribers.length === 0 ? (
-              <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--mu)', fontSize: '0.88rem' }}>
-                No subscribers yet. Share your profile to grow your audience.
-              </div>
-            ) : (
-              subscribers.map((sub, i) => (
-                <div
-                  key={sub.id}
-                  style={{
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                    gap: 12, padding: '14px 0', flexWrap: 'wrap',
-                    borderBottom: i < subscribers.length - 1 ? '1px solid rgba(0,0,0,0.04)' : 'none',
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--gd)', overflowWrap: 'anywhere' }}>
-                      {sub.email}
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 2 }}>
-                      {formatDate(sub.subscribedAt)} · {sub.source}
-                      {sub.name ? ` · ${sub.name}` : ''}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{
-                      fontSize: '0.72rem', fontWeight: 600, padding: '3px 10px', borderRadius: 99,
-                      color: sub.status === 'active' ? 'var(--teal)'
-                        : sub.status === 'bounced' ? '#e84444' : 'var(--mu)',
-                      background: sub.status === 'active' ? 'rgba(25,181,166,0.08)'
-                        : sub.status === 'bounced' ? 'rgba(232,68,68,0.08)' : 'rgba(0,0,0,0.04)',
-                    }}>
-                      {sub.status}
-                    </span>
-                    {sub.status === 'active' && (
-                      <button
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--mu)', padding: 4 }}
-                        onClick={() => handleRemoveSubscriber(sub.id)}
-                        title="Remove subscriber"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ─── HISTORY ─── */}
-      {/* Drafts live here too — the compose tab holds one at a time, so this is
-          the only way back into an earlier one. */}
-      {tab === 'history' && (
-        <div className="card">
-          <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)' }}>
-              Newsletters
-            </h3>
-          </div>
-          <div style={{ padding: '0 24px' }}>
-            {newsletters.length === 0 ? (
-              <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--mu)', fontSize: '0.88rem' }}>
-                Nothing here yet — write your first newsletter in the Compose tab.
-              </div>
-            ) : (
-              newsletters.map((nl, i) => (
-                <div
-                  key={nl.id}
-                  style={{
-                    padding: '16px 0', display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'center', gap: 16, flexWrap: 'wrap',
-                    borderBottom: i < newsletters.length - 1 ? '1px solid rgba(0,0,0,0.04)' : 'none',
-                  }}
-                >
-                  <div style={{ flex: 1, minWidth: 200 }}>
-                    <div style={{ fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem' }}>
-                      {nl.subject}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 4 }}>
-                      {nl.status === 'sent'
-                        ? `Sent ${formatDate(nl.sentAt)} · ${nl.delivered} delivered`
-                        : nl.status === 'draft'
-                          ? `Draft · ${formatDate(nl.createdAt)}`
-                          : `${nl.status} · ${formatDate(nl.createdAt)}`}
-                      {nl.bounced > 0 && ` · ${nl.bounced} bounced`}
-                      {nl.failed > 0 && ` · ${nl.failed} failed`}
-                    </div>
-                    {nl.status === 'failed' && nl.lastError && (
-                      <div style={{ fontSize: '0.72rem', color: '#e84444', marginTop: 4, overflowWrap: 'anywhere' }}>
-                        {nl.lastError}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {isEditable(nl) && (
-                      <>
-                        <button className="btn btn-gh btn-sm" onClick={() => loadDraft(nl)}>
-                          Edit
-                        </button>
-                        <button
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#e84444', padding: 4 }}
-                          onClick={() => handleDeleteDraft(nl.id)}
-                          title="Delete draft"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </>
-                    )}
-                    <span style={{
-                      fontSize: '0.72rem', fontWeight: 600, padding: '4px 10px', borderRadius: 99,
-                      background: nl.status === 'sent' ? 'rgba(25,181,166,0.08)'
-                        : nl.status === 'draft' ? 'rgba(0,0,0,0.04)' : 'rgba(232,68,68,0.08)',
-                      color: nl.status === 'sent' ? 'var(--teal)'
-                        : nl.status === 'draft' ? 'var(--mu)' : '#e84444',
-                    }}>
-                      {nl.status}
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        <SubscribersPanel
+          expertId={uid}
+          subscribers={subscribers}
+          stats={stats}
+          onChanged={loadSubscribers}
+          notify={notify}
+        />
       )}
     </>
   );

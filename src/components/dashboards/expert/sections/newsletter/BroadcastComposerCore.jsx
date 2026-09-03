@@ -8,10 +8,10 @@ import {
   Bold, Italic, Underline, Strikethrough, AlignLeft, AlignCenter, AlignRight, AlignJustify,
   Undo2, Redo2, Link2, Link2Off, AtSign, Eye, Maximize2, Minimize2, Pilcrow, Type,
   Droplet, PenLine, ChevronUp, ChevronDown, Copy, Trash2, Plus, Image as ImageIcon,
-  MousePointerClick, Minus, MoveVertical, List, ListOrdered, Quote,
+  MousePointerClick, Minus, MoveVertical, List, ListOrdered, Quote, Play, Video as VideoIcon,
 } from 'lucide-react';
 import {
-  TEXT_BLOCK_DEFAULTS, MERGE_TAGS, normalizeEmail, fontStack, safeColor,
+  TEXT_BLOCK_DEFAULTS, MERGE_TAGS, normalizeEmail, fontStack, safeColor, parseVideoUrl,
 } from '../../../../../utils/newsletterRenderer';
 import { createBlock, duplicateBlock, moveBlock, insertBlock, BLOCK_LABELS } from '../../../../../utils/newsletterBlocks';
 import { safeExternalUrl } from '../../../../../utils/externalUrl';
@@ -41,6 +41,7 @@ const SECTION_TYPES = [
   { type: 'heading', label: 'Heading', Icon: Type },
   { type: 'image', label: 'Image', Icon: ImageIcon },
   { type: 'button', label: 'Button', Icon: MousePointerClick },
+  { type: 'video', label: 'Video', Icon: VideoIcon },
   { type: 'divider', label: 'Divider', Icon: Minus },
   { type: 'spacer', label: 'Spacer', Icon: MoveVertical },
 ];
@@ -284,6 +285,72 @@ function ImageSection({ block, onPick }) {
   );
 }
 
+/**
+ * A video section on the canvas.
+ *
+ * Email cannot play video, so what is mailed is the still linking to the
+ * player (see renderVideoBlock). The canvas draws a play badge over the still
+ * so the expert can tell a video from a picture at a glance; the preview shows
+ * the honest mailed version, badge-free.
+ */
+function VideoSection({ block, email, onChange }) {
+  const video = parseVideoUrl(block.url);
+  const still = block.thumbnailUrl || (video && video.thumbnailUrl) || '';
+  const pad = `${block.paddingY ?? 10}px ${block.paddingX ?? 32}px`;
+
+  if (!video) {
+    return (
+      <div style={{ padding: pad }}>
+        <div style={{ border: '1px dashed #D1D5DB', borderRadius: 8, background: '#FAFAFA', padding: '20px 16px', textAlign: 'center' }}>
+          <VideoIcon size={20} style={{ display: 'block', margin: '0 auto 8px', color: '#6B7280' }} />
+          <input
+            className="nlc-input"
+            value={block.url || ''}
+            onChange={(e) => onChange({ ...block, url: e.target.value })}
+            onMouseDown={(e) => e.stopPropagation()}
+            placeholder="Paste a YouTube, Vimeo or Loom link"
+            style={{ maxWidth: 420, margin: '0 auto', textAlign: 'center' }}
+          />
+          <div style={{ fontSize: '0.72rem', color: '#9CA3AF', marginTop: 8 }}>
+            Sent as a clickable thumbnail — inboxes don't play video.
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: pad, textAlign: block.align || 'center' }}>
+      <div style={{ position: 'relative', display: 'inline-block', width: `${block.width || 100}%`, maxWidth: '100%' }}>
+        {still ? (
+          <img
+            src={still}
+            alt={block.title || ''}
+            style={{ width: '100%', display: 'block', borderRadius: block.radius ?? 8, background: '#0F172A', minHeight: 80 }}
+          />
+        ) : (
+          <div style={{
+            width: '100%', aspectRatio: '16 / 9', borderRadius: block.radius ?? 8, background: '#0F172A',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9CA3AF', fontSize: '0.78rem',
+          }}>
+            No thumbnail yet — upload one in the panel
+          </div>
+        )}
+        <span style={{
+          position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+          width: 56, height: 56, borderRadius: '50%', background: 'rgba(15,23,42,0.75)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none',
+        }}>
+          <Play size={22} color="#fff" fill="#fff" style={{ marginLeft: 3 }} />
+        </span>
+      </div>
+      <div style={{ marginTop: 10, fontSize: 14, fontWeight: 600, color: safeColor(email.linkColor, '#1AB8A0') }}>
+        ▶&nbsp; {block.title || `Watch on ${video.label}`}
+      </div>
+    </div>
+  );
+}
+
 function ButtonSection({ block, email }) {
   return (
     <div style={{ padding: `${block.paddingY ?? 12}px ${block.paddingX ?? 32}px`, textAlign: block.align || 'center' }}>
@@ -365,6 +432,8 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
   const [expanded, setExpanded] = useState(false);
   const [uploadingFor, setUploadingFor] = useState(null);
   const fileInputRef = useRef(null);
+  // { id, field } — which block asked for a file, and which field the URL
+  // lands in ('url' for an image section, 'thumbnailUrl' for a video's still).
   const pendingImageBlock = useRef(null);
 
   // Always points at the draft as of the last render, so an async result can be
@@ -396,24 +465,25 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
   };
 
   /* Images upload to the same storage path the old single-image field used. */
-  const pickImageFor = useCallback((blockId) => {
-    pendingImageBlock.current = blockId;
+  const pickImageFor = useCallback((blockId, field = 'url') => {
+    pendingImageBlock.current = { id: blockId, field };
     fileInputRef.current?.click();
   }, []);
 
   const handleFile = async (e) => {
     const file = e.target.files?.[0];
-    const blockId = pendingImageBlock.current;
+    const pending = pendingImageBlock.current;
     // Cleared immediately so picking the same file twice still fires a change.
     e.target.value = '';
-    if (!file || !blockId) return;
+    if (!file || !pending) return;
+    const { id: blockId, field } = pending;
     setUploadingFor(blockId);
     try {
       const url = await onUploadImage(file);
       const current = valueRef.current;
       onChange({
         ...current,
-        blocks: (current.blocks || []).map((b) => (b.id === blockId ? { ...b, url } : b)),
+        blocks: (current.blocks || []).map((b) => (b.id === blockId ? { ...b, [field]: url } : b)),
       });
     } catch (err) {
       console.error('Newsletter image upload failed:', err);
@@ -548,6 +618,7 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
                   )}
                   {block.type === 'image' && <ImageSection block={block} onPick={() => pickImageFor(block.id)} />}
                   {block.type === 'button' && <ButtonSection block={block} email={email} />}
+                  {block.type === 'video' && <VideoSection block={block} email={email} onChange={patchBlock} />}
                   {block.type === 'divider' && <DividerSection block={block} />}
                   {block.type === 'spacer' && <SpacerSection block={block} />}
                 </div>
@@ -571,7 +642,7 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
         onBlockChange={patchBlock}
         onEmailChange={(patch) => onChange({ ...value, email: { ...email, ...patch } })}
         onSelectEmail={() => selectSection(null)}
-        onPickImage={() => selected && pickImageFor(selected.id)}
+        onPickImage={() => selected && pickImageFor(selected.id, selected.type === 'video' ? 'thumbnailUrl' : 'url')}
         uploadingImage={!!uploadingFor}
         variant={variant}
       />

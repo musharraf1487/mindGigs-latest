@@ -15,12 +15,13 @@
  * an explicit override.
  */
 
-import { TEXT_BLOCK_DEFAULTS, EMAIL_DEFAULTS, blocksToPlainText } from './newsletterRenderer';
+import { TEXT_BLOCK_DEFAULTS, EMAIL_DEFAULTS, blocksToPlainText, hasRenderableContent } from './newsletterRenderer';
 
 export const BLOCK_LABELS = {
   text: 'Text',
   image: 'Image',
   button: 'Button',
+  video: 'Video',
   divider: 'Divider',
   spacer: 'Spacer',
 };
@@ -57,6 +58,11 @@ export function createBlock(type, seed = {}) {
         id, type: 'button', label: 'Read more', href: '', background: EMAIL_DEFAULTS.accentColor,
         color: '#FFFFFF', radius: 8, align: 'center', fontSize: 15, paddingV: 14, paddingH: 32, paddingY: 12, paddingX: 32,
       };
+    case 'video':
+      // Mailed as a linked thumbnail — see renderVideoBlock. `thumbnailUrl` is
+      // an expert-uploaded still for providers with no guessable one (Vimeo,
+      // Loom); YouTube's is derived from the link at render time.
+      return { id, type: 'video', url: '', thumbnailUrl: '', title: '', width: 100, radius: 8, align: 'center', paddingY: 10, paddingX: 32 };
     case 'divider':
       return { id, type: 'divider', color: '#E5E7EB', thickness: 1, width: 100, paddingY: 12, paddingX: 32 };
     case 'spacer':
@@ -67,14 +73,19 @@ export function createBlock(type, seed = {}) {
   }
 }
 
-/** A starting document for someone who has never written one. */
-export function starterBlocks(expertName) {
+/**
+ * A starting document for someone who has never written one.
+ *
+ * Deliberately just a greeting and an empty paragraph: the default template is
+ * plain, and a plain email that opens with a headline and ends on a button
+ * reads as marketing, which is the one thing it is trying not to be. The
+ * expert's name is in the From: line already.
+ */
+export function starterBlocks(expertName) { // eslint-disable-line no-unused-vars
   return [
-    createBlock('heading', { text: 'A headline worth opening' }),
-    createBlock('text', { text: `Hi {{first_name}}, here's what I've been working on.` }),
-    createBlock('divider'),
-    createBlock('button'),
-  ].map((b, i) => (i === 3 ? { ...b, label: `More from ${(expertName || '').split(' ')[0] || 'me'}` } : b));
+    createBlock('text', { text: 'Hi {{first_name}},' }),
+    createBlock('text'),
+  ];
 }
 
 export function duplicateBlock(block) {
@@ -107,14 +118,9 @@ export function insertBlock(blocks, block, index) {
  * a block array.
  */
 export function hasContent(blocks) {
-  if (!Array.isArray(blocks)) return false;
-  return blocks.some((b) => {
-    if (!b) return false;
-    if (b.type === 'text') return blocksToPlainText([b]).trim().length > 0;
-    if (b.type === 'image') return !!b.url;
-    if (b.type === 'button') return !!b.label;
-    return false; // a divider or a spacer alone is not content
-  });
+  // One definition, shared with the Cloud Function through the renderer, so
+  // the dashboard and the sender can never disagree about what "empty" is.
+  return hasRenderableContent(blocks);
 }
 
 export function wordCount(blocks) {

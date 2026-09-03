@@ -274,24 +274,39 @@ service cloud.firestore {
         resource.data.expertId == request.auth.uid;
     }
 
-    // Newsletters — drafts and send reports, private to their author.
+    // Newsletters — drafts, schedules and send reports, private to their author.
     //
     // `expertId` is pinned on create and frozen on update: it decides whose
-    // subscriber list sendNewsletter mails, so a doc created with someone
-    // else's id would be an invitation to send as them (sendNewsletter checks
-    // ownership again server-side — this is the other half of that lock).
+    // subscriber list gets mailed, so a doc created with someone else's id
+    // would be an invitation to send as them (the functions check ownership
+    // again server-side — this is the other half of that lock).
     //
-    // The counters and `sentAt` are written exclusively by sendNewsletter via
-    // the Admin SDK; nothing stops an author overwriting their own report from
-    // a console, which only misleads themselves.
+    // `status` is the other guarded field. The browser may only ever write
+    // 'draft' or 'scheduled'; 'queued', 'sending', 'sent' and 'failed' belong
+    // to the Cloud Functions. That matters more than it used to: a scheduled
+    // function now mails anything it finds 'queued', so a client that could
+    // write that word would have a way to start a send that skips every check
+    // in sendNewsletter (impersonation, content, subscriber count). And a doc
+    // mid-send or already sent can't be edited or deleted out from under the
+    // worker — a 'sent' one can still be deleted from the history.
+    //
+    // The counters, cursor and `sentAt` are written by the functions via the
+    // Admin SDK; an author overwriting their own report from a console only
+    // misleads themselves.
     match /newsletters/{id} {
       allow read: if request.auth != null &&
         resource.data.expertId == request.auth.uid;
       allow create: if request.auth != null &&
-        request.resource.data.expertId == request.auth.uid;
-      allow update, delete: if request.auth != null &&
+        request.resource.data.expertId == request.auth.uid &&
+        request.resource.data.status in ['draft', 'scheduled'];
+      allow update: if request.auth != null &&
         resource.data.expertId == request.auth.uid &&
-        request.resource.data.expertId == resource.data.expertId;
+        request.resource.data.expertId == resource.data.expertId &&
+        resource.data.status in ['draft', 'scheduled', 'failed'] &&
+        request.resource.data.status in ['draft', 'scheduled'];
+      allow delete: if request.auth != null &&
+        resource.data.expertId == request.auth.uid &&
+        resource.data.status in ['draft', 'scheduled', 'failed', 'sent'];
     }
 
     // Blog posts — the one authored collection with a PUBLIC read.
