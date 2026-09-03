@@ -66,21 +66,57 @@ const FONT_LABELS = {
 
 const CONTENT_WIDTHS = [520, 560, 600, 680];
 
-/** Email-level settings — the "Email" step of the settings breadcrumb. */
+/**
+ * Email-level settings — the "Email" step of the settings breadcrumb.
+ *
+ * The default is the PLAIN template (2026-09-03): white page, no brand bar,
+ * no author card, no booking button, no rounded card — the mail reads like a
+ * note from a person, which is what lands in Primary rather than Promotions.
+ * Pictures, videos and buttons the expert adds inside the body still render;
+ * "plain" is about the chrome around their words, not their content.
+ *
+ * `normalizeEmail` reads every show* flag as `=== true`, so a document that
+ * predates this default (which stored the flags explicitly) keeps the designed
+ * look it was written with, and a document with no flags at all is plain.
+ */
 const EMAIL_DEFAULTS = {
-  pageBackground: '#F4F4F5',
+  template: 'plain',
+  pageBackground: '#FFFFFF',
   cardBackground: '#FFFFFF',
   contentWidth: 600,
   fontFamily: 'system',
-  textColor: '#334155',
+  textColor: '#1F2937',
   linkColor: BRAND_TEAL,
   accentColor: BRAND_TEAL,
-  showBrandBar: true,
-  showAuthor: true,
-  showSubjectHeading: true,
-  showCta: true,
+  showBrandBar: false,
+  showAuthor: false,
+  showSubjectHeading: false,
+  showCta: false,
   ctaLabel: '',
-  cornerRadius: 12,
+  cornerRadius: 0,
+};
+
+/**
+ * The two looks the Email panel offers as one switch. Each is a patch over the
+ * current settings, so colours and width the expert already picked survive.
+ */
+const EMAIL_TEMPLATES = {
+  plain: {
+    label: 'Plain',
+    hint: 'Looks like a personal email. No header, no card — just your words, pictures and videos.',
+    patch: {
+      template: 'plain', pageBackground: '#FFFFFF', cardBackground: '#FFFFFF', cornerRadius: 0,
+      showBrandBar: false, showAuthor: false, showSubjectHeading: false, showCta: false,
+    },
+  },
+  designed: {
+    label: 'Designed',
+    hint: 'A branded card with your name and photo, the subject as a heading and a booking button at the end.',
+    patch: {
+      template: 'designed', pageBackground: '#F4F4F5', cardBackground: '#FFFFFF', cornerRadius: 12,
+      showBrandBar: true, showAuthor: true, showSubjectHeading: true, showCta: true,
+    },
+  },
 };
 
 /** Block-level defaults — the "Section" step. */
@@ -110,6 +146,75 @@ const MERGE_TAGS = [
   { token: '{{name}}', label: 'Full name' },
   { token: '{{email}}', label: 'Email address' },
 ];
+
+// ─── video links ──────────────────────────────────────────────────────────────
+
+/**
+ * Where a pasted video link points, and the still we can show for it.
+ *
+ * Email clients do not play video — Gmail, Outlook and Apple Mail all strip
+ * <video> and <iframe> — so a video section is mailed as its thumbnail linking
+ * out to the player, with a "Watch" line underneath. YouTube publishes a
+ * predictable thumbnail URL; Vimeo and Loom do not, so those need the expert to
+ * upload a still (or the section falls back to a plain watch link). The blog
+ * renderer, which runs in a real browser, embeds the player from `embedUrl`.
+ *
+ * Returns null for anything that isn't http(s) — the same rule as safeHref.
+ */
+function parseVideoUrl(url) {
+  const raw = String(url ?? '').trim();
+  if (!/^https?:\/\//i.test(raw)) return null;
+  let u;
+  try { u = new URL(raw); } catch (err) { return null; }
+  const host = u.hostname.replace(/^www\.|^m\./, '').toLowerCase();
+  const idOk = (v) => /^[A-Za-z0-9_-]{6,64}$/.test(v || '');
+
+  if (host === 'youtu.be' || host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    let id = '';
+    if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (u.pathname === '/watch') id = u.searchParams.get('v') || '';
+    else {
+      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]+)/);
+      id = m ? m[1] : '';
+    }
+    if (!idOk(id)) return null;
+    return {
+      provider: 'youtube',
+      id,
+      watchUrl: `https://www.youtube.com/watch?v=${id}`,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${id}`,
+      thumbnailUrl: `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
+      label: 'YouTube',
+    };
+  }
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    const m = u.pathname.match(/(\d{6,12})/);
+    if (!m) return null;
+    return {
+      provider: 'vimeo',
+      id: m[1],
+      watchUrl: `https://vimeo.com/${m[1]}`,
+      embedUrl: `https://player.vimeo.com/video/${m[1]}`,
+      thumbnailUrl: '',
+      label: 'Vimeo',
+    };
+  }
+  if (host === 'loom.com') {
+    const m = u.pathname.match(/^\/(?:share|embed)\/([a-f0-9]{16,40})/i);
+    if (!m) return null;
+    return {
+      provider: 'loom',
+      id: m[1],
+      watchUrl: `https://www.loom.com/share/${m[1]}`,
+      embedUrl: `https://www.loom.com/embed/${m[1]}`,
+      thumbnailUrl: '',
+      label: 'Loom',
+    };
+  }
+  // Any other https link is still a video the expert can point at — it just
+  // has no player we know how to embed and no thumbnail we can guess.
+  return { provider: 'link', id: '', watchUrl: raw, embedUrl: '', thumbnailUrl: '', label: 'video' };
+}
 
 // ─── primitives ───────────────────────────────────────────────────────────────
 
@@ -165,6 +270,7 @@ function safeAlign(value, fallback = 'left') {
 function normalizeEmail(email) {
   const e = email || {};
   return {
+    template: e.template === 'designed' ? 'designed' : 'plain',
     pageBackground: safeColor(e.pageBackground, EMAIL_DEFAULTS.pageBackground),
     cardBackground: safeColor(e.cardBackground, EMAIL_DEFAULTS.cardBackground),
     contentWidth: clampInt(e.contentWidth, 480, 720, EMAIL_DEFAULTS.contentWidth),
@@ -172,10 +278,11 @@ function normalizeEmail(email) {
     textColor: safeColor(e.textColor, EMAIL_DEFAULTS.textColor),
     linkColor: safeColor(e.linkColor, EMAIL_DEFAULTS.linkColor),
     accentColor: safeColor(e.accentColor, EMAIL_DEFAULTS.accentColor),
-    showBrandBar: e.showBrandBar !== false,
-    showAuthor: e.showAuthor !== false,
-    showSubjectHeading: e.showSubjectHeading !== false,
-    showCta: e.showCta !== false,
+    // `=== true`, not `!== false`: a flag that was never written means plain.
+    showBrandBar: e.showBrandBar === true,
+    showAuthor: e.showAuthor === true,
+    showSubjectHeading: e.showSubjectHeading === true,
+    showCta: e.showCta === true,
     ctaLabel: String(e.ctaLabel || '').slice(0, 60),
     cornerRadius: clampInt(e.cornerRadius, 0, 24, EMAIL_DEFAULTS.cornerRadius),
   };
@@ -397,6 +504,44 @@ function renderButtonBlock(block, email) {
   );
 }
 
+/**
+ * A video, as email can carry it: the still, linked to the player, and a
+ * "Watch" line beneath. No overlay play button — an absolutely positioned
+ * badge is exactly the CSS Outlook drops, and a thumbnail with a caption is
+ * understood by every client. The composer canvas draws the badge for the
+ * expert's benefit; the preview shows the honest version.
+ */
+function renderVideoBlock(block, email) {
+  const b = block || {};
+  const video = parseVideoUrl(b.url);
+  if (!video) return '';
+  const href = safeHref(video.watchUrl);
+  const still = safeHref(b.thumbnailUrl) || safeHref(video.thumbnailUrl);
+  const width = clampInt(b.width, 10, 100, 100);
+  const radius = clampInt(b.radius, 0, 32, 8);
+  const align = safeAlign(b.align, 'center');
+  const title = escapeHtml(String(b.title || '').slice(0, 120));
+  const caption = title || `Watch on ${escapeHtml(video.label)}`;
+
+  const link = (inner, extra) => `<a href="${href}" target="_blank" rel="noopener noreferrer" style="${extra}">${inner}</a>`;
+  let inner = '';
+  if (still) {
+    inner += link(
+      `<img src="${still}" alt="${title || 'Video'}" `
+        + `style="width:${width}%;max-width:100%;height:auto;border-radius:${radius}px;display:inline-block;border:0;">`,
+      'text-decoration:none;',
+    );
+  }
+  inner += `<div style="margin-top:${still ? 10 : 0}px;font-size:14px;line-height:1.5;">`
+    + link(`&#9654;&nbsp; ${caption}`, `color:${email.linkColor};font-weight:600;text-decoration:none;`)
+    + `</div>`;
+
+  return cell(
+    inner,
+    `padding:${clampInt(b.paddingY, 0, 80, 10)}px ${clampInt(b.paddingX, 0, 80, 32)}px;text-align:${align};`,
+  );
+}
+
 function renderDividerBlock(block) {
   const b = block || {};
   const color = safeColor(b.color, '#E5E7EB');
@@ -424,6 +569,7 @@ function renderBlocks(blocks, emailSettings) {
       case 'text': html += renderTextBlock(block, email); break;
       case 'image': html += renderImageBlock(block, email); break;
       case 'button': html += renderButtonBlock(block, email); break;
+      case 'video': html += renderVideoBlock(block, email); break;
       case 'divider': html += renderDividerBlock(block); break;
       case 'spacer': html += renderSpacerBlock(block); break;
       default: break;
@@ -549,7 +695,7 @@ function renderNewsletterEmail(nl, ctx) {
 <body style="margin:0;padding:0;background:${email.pageBackground};font-family:${fontStack(email.fontFamily)};">
 ${preheader(doc.previewText)}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${email.pageBackground};">
-<tr><td align="center" style="padding:32px 12px;">
+<tr><td align="center" style="padding:${email.template === 'plain' ? '20px 12px' : '32px 12px'};">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${email.contentWidth}" style="width:${email.contentWidth}px;max-width:100%;background:${email.cardBackground};border-radius:${email.cornerRadius}px;overflow:hidden;">
 ${email.showBrandBar ? brandBar(email) : ''}
 ${email.showAuthor ? authorRow(doc, email) : ''}
@@ -566,6 +712,120 @@ ${footer}
 </html>`;
 
   return applyMergeTags(html, options.merge);
+}
+
+// ─── content checks ───────────────────────────────────────────────────────────
+
+/**
+ * Is there anything in this document a subscriber would actually see?
+ *
+ * Shared by the composer (gates Send) and the Cloud Function (refuses to mail
+ * an empty newsletter) so the two can never disagree about what "empty" means.
+ * A divider or a spacer on its own is layout, not content.
+ */
+function hasRenderableContent(blocks) {
+  if (!Array.isArray(blocks)) return false;
+  return blocks.some((b) => {
+    if (!b || typeof b !== 'object') return false;
+    if (b.type === 'text') return blocksToPlainText([b]).trim().length > 0;
+    if (b.type === 'image') return !!safeHref(b.url);
+    if (b.type === 'video') return !!parseVideoUrl(b.url);
+    if (b.type === 'button') return !!String(b.label || '').trim();
+    return false;
+  });
+}
+
+// ─── the text/plain part ──────────────────────────────────────────────────────
+
+/** One ProseMirror node → readable text, links kept as "label (url)". */
+function nodeToText(node) {
+  if (!node || typeof node !== 'object') return '';
+  if (node.type === 'text') {
+    const text = String(node.text || '');
+    const link = (node.marks || []).find((m) => m && m.type === 'link');
+    const href = link && safeHref(link.attrs && link.attrs.href);
+    // safeHref escapes for HTML; this is plain text, so unescape the one
+    // character that pattern can change.
+    return href && href.replace(/&amp;/g, '&') !== text ? `${text} (${href.replace(/&amp;/g, '&')})` : text;
+  }
+  if (node.type === 'hardBreak') return '\n';
+  const kids = Array.isArray(node.content) ? node.content : [];
+  if (node.type === 'bulletList' || node.type === 'orderedList') {
+    return kids.map((li, i) => {
+      const bullet = node.type === 'bulletList' ? '- ' : `${i + 1}. `;
+      return `${bullet}${(li.content || []).map(nodeToText).join('\n').trim()}`;
+    }).join('\n');
+  }
+  if (node.type === 'blockquote') {
+    return kids.map(nodeToText).join('\n').split('\n').map((l) => `> ${l}`).join('\n');
+  }
+  return kids.map(nodeToText).join('');
+}
+
+/**
+ * The same newsletter as plain text — the second half of a multipart/
+ * alternative message.
+ *
+ * A text part is what "simple" mail carries: spam filters score an HTML-only
+ * bulk message down, text-only clients and watch faces show this, and it is
+ * what a reader with images off gets. Images become their link, buttons
+ * become "Label: url", a video becomes its watch link.
+ *
+ * Merge tags are filled raw — this is not markup.
+ */
+function renderNewsletterText(nl, ctx) {
+  const doc = nl || {};
+  const options = ctx || {};
+  const blocks = Array.isArray(doc.blocks) && doc.blocks.length
+    ? doc.blocks
+    : legacyBodyToBlocks(doc.body, doc.imageUrl);
+  const email = normalizeEmail(doc.email);
+  const out = [];
+
+  if (email.showSubjectHeading && doc.subject) out.push(String(doc.subject).toUpperCase(), '');
+
+  for (const b of blocks) {
+    if (!b || typeof b !== 'object') continue;
+    switch (b.type) {
+      case 'text': {
+        const paragraphs = ((b.doc && b.doc.content) || []).map(nodeToText).map((t) => t.trim()).filter(Boolean);
+        if (paragraphs.length) out.push(paragraphs.join('\n\n'), '');
+        break;
+      }
+      case 'image': {
+        const src = String(b.url || '').trim();
+        if (/^https?:\/\//i.test(src)) out.push(`[${b.alt ? String(b.alt) : 'Image'}] ${b.href && safeHref(b.href) ? String(b.href).trim() : src}`, '');
+        break;
+      }
+      case 'video': {
+        const v = parseVideoUrl(b.url);
+        if (v) out.push(`\u25B6 ${b.title ? String(b.title) : `Watch on ${v.label}`}: ${v.watchUrl}`, '');
+        break;
+      }
+      case 'button': {
+        const label = String(b.label || '').trim();
+        const href = safeHref(b.href) ? String(b.href).trim() : '';
+        if (label) out.push(href ? `${label}: ${href}` : label, '');
+        break;
+      }
+      case 'divider': out.push('----------', ''); break;
+      default: break;
+    }
+  }
+
+  const profile = /^https?:\/\//i.test(String(options.profileUrl || '')) ? String(options.profileUrl) : '';
+  if (email.showCta && profile) {
+    const firstName = String(doc.expertName || '').split(' ')[0] || 'them';
+    out.push(`${email.ctaLabel || `Book a session with ${firstName}`}: ${profile}`, '');
+  }
+
+  out.push('--');
+  out.push(`You received this because you subscribed to ${doc.expertName || 'this expert'}'s newsletter on mindGigs.`);
+  const unsub = String(options.unsubscribeUrl || '');
+  if (/^https?:\/\//i.test(unsub)) out.push(`Unsubscribe: ${unsub}`);
+  out.push('mindgigs.com');
+
+  return applyMergeTags(out.join('\n').replace(/\n{3,}/g, '\n\n'), options.merge, { raw: true });
 }
 
 // ─── legacy drafts ────────────────────────────────────────────────────────────
@@ -639,6 +899,7 @@ function blocksToPlainText(blocks) {
     if (!block) continue;
     if (block.type === 'text') { walk(block.doc && block.doc.content); out.push('\n'); }
     else if (block.type === 'button' && block.label) out.push(`${block.label}\n`);
+    else if (block.type === 'video' && block.title) out.push(`${block.title}\n`);
   }
   return out.join(' ').replace(/[ \t]+/g, ' ').trim();
 }
@@ -646,6 +907,7 @@ function blocksToPlainText(blocks) {
 module.exports = {
   CONTENT_WIDTHS,
   EMAIL_DEFAULTS,
+  EMAIL_TEMPLATES,
   FONT_LABELS,
   FONT_STACKS,
   FONT_WEIGHTS,
@@ -656,10 +918,13 @@ module.exports = {
   clampInt,
   escapeHtml,
   fontStack,
+  hasRenderableContent,
   legacyBodyToBlocks,
   normalizeEmail,
+  parseVideoUrl,
   renderBlocks,
   renderNewsletterEmail,
+  renderNewsletterText,
   renderNodes,
   safeAlign,
   safeColor,

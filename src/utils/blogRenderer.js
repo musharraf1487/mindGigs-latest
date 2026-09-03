@@ -28,6 +28,7 @@ import {
   clampInt,
   escapeHtml,
   fontStack,
+  parseVideoUrl,
   renderNodes,
   safeAlign,
   safeColor,
@@ -143,6 +144,39 @@ function buttonBlock(block, style) {
   return `<p class="mg-post-cta" style="margin:0;text-align:${align};">${inner}</p>`;
 }
 
+/**
+ * A video on the web can be the real player. YouTube, Vimeo and Loom embed
+ * from the URL parseVideoUrl derives (never the expert's raw string — an
+ * iframe src is the one place a crafted URL would run code on our page);
+ * anything else becomes a linked still or a watch link, exactly as in the mail.
+ */
+function videoBlock(block, style) {
+  const b = block || {};
+  const video = parseVideoUrl(b.url);
+  if (!video) return '';
+  const width = clampInt(b.width, 10, 100, 100);
+  const radius = clampInt(b.radius, 0, 32, 8);
+  const align = safeAlign(b.align, 'center');
+  const title = escapeHtml(String(b.title || '').slice(0, 120));
+  const watch = safeHref(video.watchUrl);
+
+  let media;
+  const embed = safeHref(video.embedUrl);
+  if (embed) {
+    // 16:9 box via padding-top so the iframe scales with the column.
+    media = `<div style="position:relative;width:${width}%;max-width:100%;margin:0 auto;padding-top:${(9 / 16 * width).toFixed(2)}%;border-radius:${radius}px;overflow:hidden;background:#000;">`
+      + `<iframe src="${embed}" title="${title || 'Video'}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen`
+      + ` style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe></div>`;
+  } else {
+    const still = safeHref(b.thumbnailUrl);
+    media = still
+      ? `<a href="${watch}" target="_blank" rel="noopener noreferrer"><img src="${still}" alt="${title || 'Video'}" loading="lazy" decoding="async" style="width:${width}%;max-width:100%;height:auto;border-radius:${radius}px;"></a>`
+      : '';
+  }
+  const caption = `<div style="margin-top:8px;font-size:14px;"><a href="${watch}" target="_blank" rel="noopener noreferrer" style="color:${style.linkColor};font-weight:600;text-decoration:none;">&#9654;&nbsp; ${title || `Watch on ${escapeHtml(video.label)}`}</a></div>`;
+  return `<figure class="mg-post-video" style="margin:0;text-align:${align};">${media}${caption}</figure>`;
+}
+
 function dividerBlock(block) {
   const b = block || {};
   const color = safeColor(b.color, '#E5E7EB');
@@ -176,6 +210,7 @@ export function renderPostBlocks(blocks, postStyle) {
       case 'text': inner = textBlock(block, style); break;
       case 'image': inner = imageBlock(block); break;
       case 'button': inner = buttonBlock(block, style); break;
+      case 'video': inner = videoBlock(block, style); break;
       case 'divider': inner = dividerBlock(block); break;
       case 'spacer': inner = spacerBlock(block); break;
       default: break;

@@ -106,6 +106,21 @@ const fixtures = [
       { id: 's', type: 'spacer', height: 40 },
     ],
   }],
+  ['video block', {
+    ...base,
+    blocks: [
+      { id: 'v1', type: 'video', url: 'https://youtu.be/dQw4w9WgXcQ?t=3', title: 'A short walkthrough', width: 90 },
+      { id: 'v2', type: 'video', url: 'https://vimeo.com/123456789', thumbnailUrl: 'https://cdn.example.com/still.jpg' },
+      { id: 'v3', type: 'video', url: 'https://www.loom.com/share/0123456789abcdef0123456789abcdef' },
+      { id: 'v4', type: 'video', url: 'javascript:alert(1)' },
+      { id: 'v5', type: 'video', url: 'https://www.youtube.com/watch?v=<script>' },
+    ],
+  }],
+  ['designed template', {
+    ...base,
+    email: { template: 'designed', showBrandBar: true, showAuthor: true, showSubjectHeading: true, showCta: true, ctaLabel: 'Book me' },
+    blocks: [textBlock([para(t('Designed.'))])],
+  }],
   ['merge tags', { ...base, subject: 'Hi {{first_name}}', blocks: [textBlock([para(t('Hi {{first_name}}, at {{email}}. Unknown {{nope}} stays.'))])] }],
   ['legacy body only', { ...base, blocks: [], body: 'Line **one**\n*two* and [a link](https://example.com)\nplain', imageUrl: 'https://cdn.example.com/legacy.png' }],
   ['empty document', { ...base, blocks: [] }],
@@ -138,6 +153,12 @@ for (const [name, doc] of fixtures) {
   eq(`identical output — ${name}`, a, b);
 }
 
+// ─── 2b. the text/plain part agrees too ───────────────────────────────────────
+
+for (const [name, doc] of fixtures) {
+  eq(`identical text part — ${name}`, esm.renderNewsletterText(doc, ctx), cjs.renderNewsletterText(doc, ctx));
+}
+
 // ─── 3. what the HTML actually says ───────────────────────────────────────────
 
 const render = (doc, options = ctx) => esm.renderNewsletterEmail(doc, options);
@@ -164,7 +185,71 @@ const render = (doc, options = ctx) => esm.renderNewsletterEmail(doc, options);
 }
 
 {
-  const html = render(fixtures[4][1]);
+  // Plain is the default: nothing but the expert's own sections and the footer.
+  const html = render(fixtures[0][1]);
+  ok('plain default: no brand bar', !html.includes('>mindGigs</span>'), html);
+  ok('plain default: no author row', !html.includes('Alexis Wolfe</div>'));
+  ok('plain default: no subject heading', !html.includes('<h1'));
+  ok('plain default: no booking button', !html.includes('Book a Session'));
+  ok('plain default: white page', html.includes('background:#FFFFFF'));
+  ok('footer unsubscribe still present', html.includes('href="https://example.com/unsub?id=abc"'));
+  const designed = render(fixtures.find(([n]) => n === 'designed template')[1]);
+  ok('designed: brand bar back', designed.includes('>mindGigs</span>'));
+  ok('designed: author row back', designed.includes('Alexis Wolfe</div>'));
+  ok('designed: subject heading back', designed.includes('<h1'));
+  ok('designed: custom booking label', designed.includes('>Book me</a>'));
+  // An old doc that stored the flags explicitly keeps its look.
+  const legacyStyled = render({ ...base, email: { showBrandBar: true, showAuthor: false, showSubjectHeading: true, showCta: false }, blocks: [textBlock([para(t('x'))])] });
+  ok('explicit true flags still honoured', legacyStyled.includes('>mindGigs</span>') && legacyStyled.includes('<h1') && !legacyStyled.includes('Book a Session'));
+}
+
+{
+  const html = render(fixtures.find(([n]) => n === 'video block')[1]);
+  ok('youtube: thumbnail derived from the id', html.includes('src="https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg"'), html);
+  ok('youtube: links to the watch page, not the raw url', html.includes('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"') && !html.includes('?t=3'));
+  ok('youtube: caption is the title', html.includes('A short walkthrough</a>'));
+  ok('youtube: width honoured', html.includes('width:90%'));
+  ok('vimeo: uploaded still used', html.includes('src="https://cdn.example.com/still.jpg"'));
+  ok('vimeo: default caption', html.includes('Watch on Vimeo</a>'));
+  ok('loom: no still, watch link only', html.includes('href="https://www.loom.com/share/0123456789abcdef0123456789abcdef"') && !html.includes('loom.com/sessions'));
+  ok('javascript: video url emits nothing', !html.includes('alert(1)'));
+  ok('crafted youtube id is refused', !html.includes('<script') && !html.includes('watch?v=%3C') && !html.includes('watch?v=<'));
+  ok('no iframe in the email, ever', !/<iframe/i.test(html));
+
+  const v = esm.parseVideoUrl('https://www.youtube.com/shorts/abcDEF12345');
+  ok('parseVideoUrl: shorts', v && v.id === 'abcDEF12345' && v.embedUrl.includes('youtube-nocookie.com/embed/abcDEF12345'));
+  ok('parseVideoUrl: non-http refused', esm.parseVideoUrl('ftp://youtube.com/watch?v=abcDEF12345') === null);
+  ok('parseVideoUrl: unknown host becomes a plain link', esm.parseVideoUrl('https://example.com/my.mp4')?.provider === 'link');
+}
+
+{
+  const text = esm.renderNewsletterText(fixtures.find(([n]) => n === 'all block types')[1], ctx);
+  ok('text part: paragraph', text.includes('Intro'), text);
+  ok('text part: image as link', text.includes('[A "quoted" alt] https://example.com'));
+  ok('text part: button as label: url', text.includes('Read it: https://example.com/post'));
+  ok('text part: divider', text.includes('----------'));
+  ok('text part: unsubscribe url', text.includes('Unsubscribe: https://example.com/unsub?id=abc'));
+  ok('text part: no html', !/<[a-z]+[\s>]/i.test(text), text);
+  const merged = esm.renderNewsletterText(fixtures.find(([n]) => n === 'merge tags')[1], ctx);
+  ok('text part: merge tags raw', merged.includes('Hi Sam, at sam@example.com') && merged.includes('{{nope}}'), merged);
+  const marks = esm.renderNewsletterText(fixtures[1][1], ctx);
+  ok('text part: link keeps its url', marks.includes('link (https://example.com/a?b=1&c=2)'), marks);
+  const hostile = esm.renderNewsletterText(fixtures.find(([n]) => n === 'hostile input')[1], ctx);
+  ok('text part: javascript link is not emitted as a url', !hostile.includes('(javascript:'), hostile);
+}
+
+{
+  ok('hasRenderableContent: empty', esm.hasRenderableContent([]) === false);
+  ok('hasRenderableContent: divider only', esm.hasRenderableContent([{ type: 'divider' }, { type: 'spacer' }]) === false);
+  ok('hasRenderableContent: blank text', esm.hasRenderableContent([textBlock([para()])]) === false);
+  ok('hasRenderableContent: text', esm.hasRenderableContent([textBlock([para(t('hi'))])]) === true);
+  ok('hasRenderableContent: image needs a real url', esm.hasRenderableContent([{ type: 'image', url: 'javascript:x' }]) === false);
+  ok('hasRenderableContent: video', esm.hasRenderableContent([{ type: 'video', url: 'https://youtu.be/dQw4w9WgXcQ' }]) === true);
+  ok('hasRenderableContent: same answer from the functions copy', cjs.hasRenderableContent([{ type: 'video', url: 'https://youtu.be/dQw4w9WgXcQ' }]) === true);
+}
+
+{
+  const html = render(fixtures.find(([n]) => n === 'merge tags')[1]);
   ok('merge tag filled in body', html.includes('Hi Sam,'), html.slice(html.indexOf('Hi ') - 40, html.indexOf('Hi ') + 60));
   ok('email merge tag filled', html.includes('sam@example.com'));
   ok('unknown merge tag left literal', html.includes('{{nope}}'));
@@ -173,7 +258,7 @@ const render = (doc, options = ctx) => esm.renderNewsletterEmail(doc, options);
 }
 
 {
-  const html = render(fixtures[5][1]);
+  const html = render(fixtures.find(([n]) => n === 'legacy body only')[1]);
   ok('legacy bold converted', html.includes('<strong>one</strong>'), html);
   ok('legacy italic converted', html.includes('<em>two</em>'));
   ok('legacy link converted', html.includes('href="https://example.com"'));
@@ -181,7 +266,7 @@ const render = (doc, options = ctx) => esm.renderNewsletterEmail(doc, options);
 }
 
 {
-  const html = render(fixtures[7][1]);
+  const html = render(fixtures.find(([n]) => n === 'hostile input')[1]);
   ok('no script tag survives anywhere', !/<script/i.test(html), html.match(/.{0,80}<script.{0,80}/i)?.[0]);
   ok('no javascript: href survives', !/href="javascript:/i.test(html));
   ok('no data: href survives', !/href="data:/i.test(html));

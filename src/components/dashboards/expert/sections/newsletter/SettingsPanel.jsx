@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, AlignLeft, AlignCenter, AlignRight, AlignJustify } from 'lucide-react';
 import {
-  FONT_LABELS, FONT_WEIGHTS, CONTENT_WIDTHS, EMAIL_DEFAULTS, TEXT_BLOCK_DEFAULTS, safeColor,
+  FONT_LABELS, FONT_WEIGHTS, CONTENT_WIDTHS, EMAIL_DEFAULTS, EMAIL_TEMPLATES, TEXT_BLOCK_DEFAULTS,
+  safeColor, parseVideoUrl,
 } from '../../../../../utils/newsletterRenderer';
 import { BLOCK_LABELS } from '../../../../../utils/newsletterBlocks';
 
@@ -292,6 +293,53 @@ function ButtonSettings({ block, set }) {
   );
 }
 
+function VideoSettings({ block, set, onPickFile, uploading }) {
+  const video = parseVideoUrl(block.url);
+  const derived = video && video.thumbnailUrl;
+  return (
+    <>
+      <Field
+        label="Video link"
+        hint={block.url && !video ? 'That needs to be an http(s) link.' : 'YouTube, Vimeo or Loom. Inboxes can\'t play video, so it goes out as a clickable thumbnail.'}
+      >
+        <input className="nlc-input" value={block.url || ''} onChange={(e) => set({ url: e.target.value })} placeholder="https://youtu.be/…" />
+      </Field>
+      <Field label="Caption" hint="The line under the thumbnail. Empty shows “Watch on YouTube”.">
+        <input className="nlc-input" value={block.title || ''} onChange={(e) => set({ title: e.target.value })} maxLength={120} placeholder="e.g. My 5-minute walkthrough" />
+      </Field>
+      <Field
+        label="Thumbnail"
+        hint={derived && !block.thumbnailUrl
+          ? 'Using the video\'s own thumbnail. Upload one to override it.'
+          : (!derived && !block.thumbnailUrl ? 'This provider has no public thumbnail — upload a still or the email shows a watch link only.' : null)}
+      >
+        <button type="button" className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={onPickFile} disabled={uploading}>
+          {uploading ? 'Uploading…' : block.thumbnailUrl ? 'Replace thumbnail' : 'Upload thumbnail'}
+        </button>
+        {block.thumbnailUrl && (
+          <button type="button" className="nlc-linkbtn" onClick={() => set({ thumbnailUrl: '' })}>
+            {derived ? 'Use the video\'s own thumbnail' : 'Remove thumbnail'}
+          </button>
+        )}
+      </Field>
+      <Field label="Width">
+        <SliderField value={block.width} onChange={(v) => set({ width: v })} min={20} max={100} unit="%" fallback={100} />
+      </Field>
+      <Advanced>
+        <Field label="Alignment">
+          <AlignField value={block.align || 'center'} onChange={(v) => set({ align: v })} withJustify={false} />
+        </Field>
+        <Field label="Corner radius">
+          <SliderField value={block.radius} onChange={(v) => set({ radius: v })} min={0} max={32} fallback={8} />
+        </Field>
+        <Field label="Padding (vertical)">
+          <SliderField value={block.paddingY} onChange={(v) => set({ paddingY: v })} min={0} max={64} fallback={10} />
+        </Field>
+      </Advanced>
+    </>
+  );
+}
+
 function DividerSettings({ block, set }) {
   return (
     <>
@@ -321,9 +369,24 @@ function SpacerSettings({ block, set }) {
   );
 }
 
-function EmailSettings({ email, set }) {
+function EmailSettings({ email, set, variant }) {
+  const template = EMAIL_TEMPLATES[email.template] ? email.template : 'plain';
   return (
     <>
+      {/* One switch for the chrome. Plain is the default: a mail that looks like
+          a person wrote it. Every flag it sets is still individually reachable
+          under Advanced, so "plain but with my photo" is a two-click change. */}
+      {variant !== 'post' && (
+        <Field label="Style" hint={EMAIL_TEMPLATES[template].hint}>
+          <div className="nlc-seg">
+            {Object.entries(EMAIL_TEMPLATES).map(([key, t]) => (
+              <button key={key} type="button" className={template === key ? 'is-active' : ''} onClick={() => set(t.patch)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </Field>
+      )}
       <Field label="Default font">
         <select className="nlc-select" value={email.fontFamily} onChange={(e) => set({ fontFamily: e.target.value })}>
           {Object.entries(FONT_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -406,10 +469,11 @@ export function SettingsPanel({
         )}
       </nav>
 
-      {!block && <EmailSettings email={email} set={onEmailChange} />}
+      {!block && <EmailSettings email={email} set={onEmailChange} variant={variant} />}
       {block?.type === 'text' && <TextSettings block={block} set={set} email={email} variant={variant} />}
       {block?.type === 'image' && <ImageSettings block={block} set={set} onPickFile={onPickImage} uploading={uploadingImage} />}
       {block?.type === 'button' && <ButtonSettings block={block} set={set} />}
+      {block?.type === 'video' && <VideoSettings block={block} set={set} onPickFile={onPickImage} uploading={uploadingImage} />}
       {block?.type === 'divider' && <DividerSettings block={block} set={set} />}
       {block?.type === 'spacer' && <SpacerSettings block={block} set={set} />}
     </aside>
