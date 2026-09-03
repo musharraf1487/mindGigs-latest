@@ -17,6 +17,10 @@ import { EmailPreview } from './newsletter/EmailPreview';
 import { BroadcastList, formatWhen } from './newsletter/BroadcastList';
 import { SubscribersPanel } from './newsletter/SubscribersPanel';
 import { ReviewStep } from './newsletter/ReviewStep';
+// Imported HERE, not only by the composer: the list, tabs and review step use
+// these classes, and the composer chunk (which also imports this file) is
+// lazy — before it loads, the list would render with no styles at all.
+import '../../../../styles/newsletter.css';
 
 /**
  * Newsletter — broadcasts, subscribers, and the composer.
