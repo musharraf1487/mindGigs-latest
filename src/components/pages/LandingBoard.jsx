@@ -776,14 +776,14 @@ export function LandingBoard({ nav, onLogin, experts }) {
                         <a href="#lb-how" onClick={(e) => scrollToSection(e, 'lb-how')} className="lb-nav-link">How</a>
                         <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-nav-link">Affiliates</a>
                         {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-nav-link">Pricing</a>}
-                        {/* Experts · Make Money · Info · FAQs, in that order, and
-                            in that order everywhere. Make Money and Info are real
+                        {/* Experts · Make Money · Help · FAQs, in that order, and
+                            in that order everywhere. Make Money and Help are real
                             pages, not sections of this one — plain hrefs so they
                             still work middle-clicked or copied, with nav() for the
                             in-app route. */}
                         <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-nav-link">Experts</a>
                         <a href="/makemoney" onClick={(e) => { e.preventDefault(); nav('makemoney'); }} className="lb-nav-link">Make Money</a>
-                        <a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }} className="lb-nav-link">Info</a>
+                        <a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }} className="lb-nav-link">Help</a>
                         <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-nav-link">FAQs</a>
                     </div>
 
@@ -834,7 +834,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                 {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-mobile-link">Pricing</a>}
                                 <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-mobile-link">Experts</a>
                                 <a href="/makemoney" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('makemoney'); }} className="lb-mobile-link">Make Money</a>
-                                <a href="/info" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('info'); }} className="lb-mobile-link">Info</a>
+                                <a href="/info" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('info'); }} className="lb-mobile-link">Help</a>
                                 <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-mobile-link">FAQs</a>
                                 <hr className="lb-divider" />
                                 {isLoggedIn ? (
@@ -1312,7 +1312,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                     a '#' that goes nowhere. */}
                                 <li><a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')}>About Us</a></li>
                                 <li><a href="/makemoney" onClick={(e) => { e.preventDefault(); nav('makemoney'); }}>Make Money</a></li>
-                                <li><a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }}>Info</a></li>
+                                <li><a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }}>Help</a></li>
                                 <li><a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')}>Affiliate Program</a></li>
                                 <li><a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')}>FAQs</a></li>
                                 {/* A real mailbox rather than a contact page that doesn't

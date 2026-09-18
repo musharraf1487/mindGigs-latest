@@ -12,11 +12,11 @@ import '../../styles/info.css';
  * containers. The reasoning — and what the first card-grid pass got wrong — is
  * in the header of info.css.
  *
- * ARTICLES ARE NOT WRITTEN YET. Every entry carries `href: null`, and an entry
- * without one renders as a plain <div> reading "Coming soon" instead of a link,
- * because a row that looks clickable and does nothing is worse than one that
- * says it isn't ready. Publishing is a one-line change: set `href` and the row
- * becomes a real <a>, with no markup or styling to touch.
+ * Guides are PDFs in public/guides/, opened in a new tab. An entry with
+ * `href: null` renders as a plain <div> reading "Coming soon" instead of a
+ * link, because a row that looks clickable and does nothing is worse than one
+ * that says it isn't ready. Publishing is a one-line change: drop the PDF in
+ * public/guides/ and set `href`, and the row becomes a real <a>.
  */
 
 const SECTIONS = [
@@ -30,7 +30,7 @@ const SECTIONS = [
         title: 'How to create your profile & sell your knowledge and services',
         desc: 'Five steps from signup to your first paid session — profile, verification, pricing, catalog, and going live.',
         readTime: '6 min read',
-        href: null,
+        href: '/guides/how-to-create-your-profile-and-sell-your-knowledge.pdf',
       },
       {
         num: '02',
@@ -38,7 +38,7 @@ const SECTIONS = [
         title: 'How to buy as a client',
         desc: 'Find a verified expert, book a slot, and meet face to face — the whole flow in four steps.',
         readTime: '4 min read',
-        href: null,
+        href: '/guides/how-to-buy-as-a-client.pdf',
       },
       {
         num: '03',
@@ -46,7 +46,7 @@ const SECTIONS = [
         title: 'How to earn as an affiliate',
         desc: 'Get your personal code, share it anywhere, and earn 7.5% on every sale it drives — plus lifetime earnings on experts you onboard.',
         readTime: '5 min read',
-        href: null,
+        href: '/guides/how-to-earn-as-an-affiliate.pdf',
       },
     ],
   },
@@ -68,7 +68,7 @@ const SECTIONS = [
         title: 'Selling and bundling your book',
         desc: 'Sell your book straight from your profile, or bundle it with a session so readers can ask you directly.',
         readTime: '4 min read',
-        href: null,
+        href: '/guides/selling-and-bundling-your-book.pdf',
       },
       {
         num: '06',
@@ -76,7 +76,7 @@ const SECTIONS = [
         title: 'Getting the most from the Brief',
         desc: 'What the weekly mindGigs newsletter covers and why 12,400 readers open it.',
         readTime: '2 min read',
-        href: null,
+        href: '/guides/getting-the-most-from-the-brief.pdf',
       },
     ],
   },
@@ -111,7 +111,7 @@ function IndexRow({ article }) {
         <h3 className="info-title">{title}</h3>
         <p className="info-desc">{desc}</p>
         {href
-          ? <span className="info-cta">Read article <span className="info-cta-arrow">&rarr;</span></span>
+          ? <span className="info-cta">Open guide (PDF) <span className="info-cta-arrow">&#8599;</span></span>
           : <span className="info-soon">Coming soon</span>}
       </div>
     </>
@@ -120,9 +120,16 @@ function IndexRow({ article }) {
   if (!href) return <div className="info-row">{inner}</div>;
 
   return (
-    // Title + category + length, because "Read article" six times over tells a
+    // Title + category + length, because "Open guide" six times over tells a
     // screen-reader user running a link list nothing at all.
-    <a className="info-row info-row-link" href={href} aria-label={`${title} — ${category}, ${readTime}`}>
+    // New tab: a PDF replacing the page loses the reader's place in the index.
+    <a
+      className="info-row info-row-link"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${title} — ${category}, ${readTime}, PDF, opens in a new tab`}
+    >
       {inner}
     </a>
   );
@@ -158,7 +165,7 @@ export function InfoPage({ nav, onLogin }) {
             <button onClick={() => nav('makemoney')} className="lb-nav-link" style={NAV_LINK_BTN}>Make Money</button>
             {/* Current page — a label, not a control, so nobody tabs to a link
                 that goes where they already are. */}
-            <span className="lb-nav-link" style={{ opacity: 1, color: 'var(--teal)', fontWeight: 700 }} aria-current="page">Info</span>
+            <span className="lb-nav-link" style={{ opacity: 1, color: 'var(--teal)', fontWeight: 700 }} aria-current="page">Help</span>
             {/* A section of the home page, not a page — a real href so it works
                 middle-clicked and copied. LandingBoard scrolls to the hash on
                 mount, which is what makes the anchor survive the navigation. */}

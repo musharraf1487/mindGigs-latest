@@ -88,7 +88,7 @@
 
   # Don't redirect static assets (images, js, css) — a crawler fetching the
   # og:image itself must get the real file, not an HTML document.
-  RewriteCond %{REQUEST_URI} !\.(js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2|woff|json|webmanifest|txt|xml|map)$ [NC]
+  RewriteCond %{REQUEST_URI} !\.(js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2|woff|json|webmanifest|txt|xml|map|pdf)$ [NC]
 
   # Proxy to Cloud Function with the original path.
   # R=302, not 301: a permanent redirect would be cached by intermediaries
