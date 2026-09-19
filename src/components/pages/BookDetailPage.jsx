@@ -6,6 +6,7 @@ import { initiateProductPayment, confirmFreeProduct } from '../../services/strip
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
 import { slugify } from '../../utils/slug';
+import { spaClick, profilePath } from '../../utils/spaLink';
 import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef } from '../../utils/book';
 import { BookDownloadModal } from '../common/BookDownloadModal';
 import { OrderSummaryModal } from './PublicProfile';
@@ -182,12 +183,13 @@ export function BookDetailPage({ nav, notify, expert, book }) {
       )}
       <div style={{ maxWidth: 880, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 32 }}>
-          <div
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)' }}
-            onClick={() => nav('public-profile')}
+          <a
+            href={profilePath(expert)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', textDecoration: 'none' }}
+            onClick={spaClick(() => nav('public-profile'))}
           >
             <ArrowLeft size={18} /> Back to {expert?.name ? `${expert.name}'s Profile` : 'Profile'}
-          </div>
+          </a>
           <button className="btn btn-gh btn-sm" onClick={handleShare} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Share2 size={14} /> Share
           </button>

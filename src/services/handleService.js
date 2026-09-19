@@ -12,25 +12,11 @@
 import { doc, getDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
-export const RESERVED_HANDLES = new Set([
-  // App.jsx page names — must never be shadowed by a user handle
-  'home', 'landingboard', 'login', 'signup', 'onboarding', 'experts',
-  'public-profile', 'booking', 'expert-dashboard', 'admin-dashboard',
-  'affiliate-dashboard', 'client-dashboard',
-  // Static routes (STATIC_ROUTES in App.jsx) — a handle here would shadow a page
-  'privacy', 'makemoney', 'info',
-  // General reserved words
-  'admin', 'api', 'dashboard', 'assets', 'www', 'mindgigs', 'settings',
-  'help', 'support', 'terms', 'pricing', 'blog', 'ref',
-]);
+// Pure constants live in utils/handles.js so the server-side prerender bundle
+// can import them without the Firebase client SDK.
+import { RESERVED_HANDLES, normalizeHandle } from '../utils/handles';
 
-export function normalizeHandle(raw) {
-  return String(raw || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
+export { RESERVED_HANDLES, normalizeHandle };
 
 export function validateHandleFormat(rawHandle) {
   const handle = normalizeHandle(rawHandle);

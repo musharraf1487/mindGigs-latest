@@ -13,6 +13,8 @@
  *   adminImpersonateUser   — called by the Admin Dashboard, mints a "log in as this user" token
  *   endImpersonation       — hands a borrowed session back to the admin who started it
  *   ogProxy                — serves Open Graph tags to social crawlers (see public/.htaccess)
+ *   prerender              — server-rendered head + body for every public page (see public/api/page.php)
+ *   sitemap                — live sitemap.xml (see public/api/sitemap.php)
  *   getBookDownload        — hands a verified buyer their book PDF (see below)
  *   subscribeToNewsletter  — public signup for an expert's newsletter (no login)
  *   sendNewsletter         — starts mailing a saved newsletter to that expert's list via Gmail
@@ -4300,6 +4302,101 @@ ${isDocument
   // pasted into, and none of this data changes minute to minute.
   res.set('Cache-Control', 'public, max-age=300');
   return res.status(200).send(html);
+});
+
+// ─── prerender / sitemap ──────────────────────────────────────────────────────
+//
+// The server-rendered first paint of every public page, and the live sitemap.
+//
+// public/api/page.php calls `prerender` for each page request, splices the
+// returned head and body into index.html and serves that to every visitor —
+// browsers and crawlers alike, no User-Agent check. The HTML itself is built by
+// src/ssr/prerender.js, bundled into functions/generated/ by
+// `npm run build:prerender` so it shares the app's own seo builders rather than
+// a copy of them. See that file for why this exists.
+//
+// This function is only the data layer: the `store` below, backed by the Admin
+// SDK. Its lookups mirror the app's (and ogLookupExpert's) rules exactly —
+// registry first, keyed on isExpert, hidden by profileActive === false.
+//
+// The expert roster is held in instance memory for a minute. Every page needs it
+// (directory, related experts, footer categories) and it's one query over a few
+// dozen docs, but it would otherwise run on every request. page.php caches the
+// finished HTML on top of that, so a warm cache never reaches this at all.
+const prerenderLib = require('./generated/prerender');
+
+const ROSTER_TTL_MS = 60 * 1000;
+let rosterCache = { at: 0, experts: null };
+
+async function publicExperts() {
+  if (rosterCache.experts && Date.now() - rosterCache.at < ROSTER_TTL_MS) return rosterCache.experts;
+  const snap = await db.collection('users').where('isExpert', '==', true).get();
+  const experts = snap.docs
+    .map((d) => d.data())
+    .filter((e) => e.profileActive !== false && e.handle);
+  rosterCache = { at: Date.now(), experts };
+  return experts;
+}
+
+const prerenderStore = {
+  listExperts: publicExperts,
+  async findExpert(handle) {
+    const handleSnap = await db.collection('handles').doc(handle).get();
+    let data = null;
+    if (handleSnap.exists && handleSnap.data().uid) {
+      const userSnap = await db.collection('users').doc(handleSnap.data().uid).get();
+      if (userSnap.exists) data = userSnap.data();
+    }
+    if (!data) {
+      const q = await db.collection('users').where('handle', '==', handle).limit(1).get();
+      if (!q.empty) data = q.docs[0].data();
+    }
+    // Missing means the handle is free: nobody holds it. That is the only case
+    // that becomes a 404 — a transient read error throws instead, and the
+    // caller falls back to the plain shell rather than de-indexing a real page.
+    if (!data) return { state: 'missing' };
+    const isSeller = data.isExpert === true || data.role === 'expert';
+    if (!isSeller || data.profileActive === false) return { state: 'hidden' };
+    return { state: 'public', expert: data };
+  },
+  listPosts: (handle) => ogLookupPosts(handle, 50),
+  findPost: ogLookupPost,
+};
+
+exports.prerender = onRequest({ memory: '512MiB', concurrency: 40 }, async (req, res) => {
+  const path = String(req.query.path || '').slice(0, 300);
+  try {
+    const page = await prerenderLib.prerenderPath(path, prerenderStore);
+    res.set('Cache-Control', 'public, max-age=300');
+    return res.status(200).json(page);
+  } catch (err) {
+    console.error('[prerender] Error for', path, err);
+    // 503 tells page.php "no answer" — it serves its stale copy or the plain
+    // shell. Never a made-up 404: that would de-index a healthy URL.
+    return res.status(503).json({ error: 'unavailable' });
+  }
+});
+
+exports.sitemap = onRequest({ memory: '512MiB' }, async (req, res) => {
+  try {
+    const [experts, postsSnap] = await Promise.all([
+      publicExperts(),
+      db.collection('blogPosts').where('status', '==', 'published').get(),
+    ]);
+    const postsByHandle = new Map();
+    for (const d of postsSnap.docs) {
+      const p = d.data();
+      if (!p.handle || !p.slug) continue;
+      if (!postsByHandle.has(p.handle)) postsByHandle.set(p.handle, []);
+      postsByHandle.get(p.handle).push(p);
+    }
+    res.set('Content-Type', 'application/xml; charset=utf-8');
+    res.set('Cache-Control', 'public, max-age=3600');
+    return res.status(200).send(prerenderLib.renderSitemap(experts, postsByHandle));
+  } catch (err) {
+    console.error('[sitemap] Error:', err);
+    return res.status(503).send('unavailable');
+  }
 });
 
 // ─── refreshFxRates ───────────────────────────────────────────────────────────

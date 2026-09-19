@@ -128,11 +128,12 @@ Vanity URLs are resolved client-side in `App.jsx`:
 `/{handle}/blog` — checked, nobody has one. `RESERVED_HANDLES` in
 `services/handleService.js` is the list of first segments an expert can't claim.
 
-Social crawlers get a redirect to the `ogProxy` function for real Open Graph
-tags. Search crawlers hitting a blog URL get server-rendered HTML instead, via
-an internal rewrite to `public/api/blog.php` — a redirect would make Google
-index the article on `cloudfunctions.net`. Both rules are in
-`public/.htaccess`.
+Every page is served with its content already in the HTML: the `.htaccess`
+catch-all goes to `public/api/page.php`, which fills `index.html`'s head and
+`#root` from the `prerender` Cloud Function (`src/ssr/prerender.js`) — same HTML
+for every visitor, no User-Agent check. `/sitemap.xml` is live too, via
+`public/api/sitemap.php`. See `docs-vault/prerender.md`. Social crawlers still
+get a redirect to the `ogProxy` function (`public/.htaccess`).
 
 ## Money
 

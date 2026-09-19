@@ -49,6 +49,7 @@ import 'swiper/css/navigation';
 import 'swiper/css/free-mode';
 import 'swiper/css/scrollbar';
 import { toPlainText } from '../../utils/richTextSyntax';
+import { spaClick, profilePath } from '../../utils/spaLink';
 
 /* ── Animated Network Canvas Background ── */
 function NetworkCanvas() {
@@ -1215,7 +1216,16 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                                 color: 'var(--text-main)', marginBottom: 4,
                                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                                             }}>
-                                                {expert.name}
+                                                {/* The name is a real link so Google can reach
+                                                    the profile — the card's onClick is invisible
+                                                    to a crawler. See utils/spaLink.js. */}
+                                                <a
+                                                    href={profilePath(expert)}
+                                                    onClick={spaClick(() => nav('public-profile', { expertId: expert.id, expert: expert }))}
+                                                    style={{ color: 'inherit', textDecoration: 'none' }}
+                                                >
+                                                    {expert.name}
+                                                </a>
                                                 {expert.isVerified && <VerifiedBadge size={16} />}
                                             </h3>
                                             <p style={{

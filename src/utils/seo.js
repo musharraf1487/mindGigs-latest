@@ -8,8 +8,11 @@
  * profiles and 25 book pages all competing under "mindGigs - Expert
  * Consultation Platform" is worth fixing before anything else.
  *
- * Googlebot renders JavaScript, so setting these from the client is enough —
- * no server rendering and, deliberately, no User-Agent sniffing. The `ogProxy`
+ * Since 2026-09 these same builders also run on the SERVER: src/ssr/prerender.js
+ * calls them to write each page's head into the HTML before any JavaScript
+ * runs (see public/api/page.php), and this module then re-applies them after
+ * mount. Still, deliberately, no User-Agent sniffing — everyone gets the same
+ * HTML. The `ogProxy`
  * Cloud Function exists for social crawlers that DON'T run JS (see
  * functions/index.js and the bot rules in public/.htaccess); search crawlers
  * are served the same rendered document every visitor gets.
@@ -782,7 +785,7 @@ function directoryLd(categoryName, experts, canonical) {
  * innerHTML round-trip, a future prerender step). < is valid JSON and
  * parses back to "<", so consumers see the original string.
  */
-function serializeLd(graph) {
+export function serializeLd(graph) {
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')

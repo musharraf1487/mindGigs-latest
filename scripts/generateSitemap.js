@@ -1,6 +1,11 @@
 /**
  * MindGigs – Sitemap generator
  * ============================
+ * SUPERSEDED for the live site (2026-09-19): /sitemap.xml is now generated on
+ * request by the `sitemap` Cloud Function via public/api/sitemap.php — see
+ * docs-vault/prerender.md. This script now only refreshes public/sitemap.xml,
+ * which page.php serves as a last-resort fallback if the function is down.
+ *
  * Writes public/sitemap.xml from the live Firestore expert list.
  *
  * This has to be generated rather than hand-written because the crawlable URL
