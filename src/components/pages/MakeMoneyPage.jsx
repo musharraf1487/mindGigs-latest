@@ -142,7 +142,7 @@ export function MakeMoneyPage({ nav }) {
             Home
           </button>
           <button className="mm-topbar-link" onClick={() => nav('experts')}>Find an Expert</button>
-          <button className="mm-topbar-link" onClick={() => nav('info')}>Info</button>
+          <button className="mm-topbar-link" onClick={() => nav('info')}>Help</button>
           <button className="mm-btn mm-btn-sm" onClick={startEarning}>
             {currentUser ? 'Dashboard' : 'Sign Up Free'}
           </button>

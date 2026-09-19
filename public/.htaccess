@@ -17,6 +17,28 @@
   </IfModule>
 </FilesMatch>
 
+# ── Expert-requested link redirects ──────────────────
+# Short links an expert hands out under their own vanity path that should go
+# somewhere off-site instead of rendering their profile. Done here rather than
+# in App.jsx so the visitor never downloads the SPA bundle just to be sent
+# away, and so link previews (WhatsApp, LinkedIn) resolve against the real
+# destination — which is why this sits ABOVE the crawler rules below.
+#
+# R=302, not 301: these are the expert's links and the target can change on
+# request. A 301 would be cached by browsers and keep sending people to the
+# old destination long after the rule here was updated.
+#
+# One RewriteRule per link. Trailing slash is optional, matching is
+# case-insensitive to match how the SPA treats handles.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Amir Anzur — 30- and 60-minute bookings go to his Google Calendar
+  # appointment pages
+  RewriteRule ^amiranzur/30/?$ https://calendar.app.google/2z2WraR3secDvdCW9 [R=302,L,NC]
+  RewriteRule ^amiranzur/60/?$ https://calendar.app.google/swFrZjATn6p311jH6 [R=302,L,NC]
+</IfModule>
+
 # ── Server-side rendering of blog pages for SEARCH crawlers ──
 # Separate from the social-crawler rule below, and deliberately so.
 #
@@ -66,7 +88,7 @@
 
   # Don't redirect static assets (images, js, css) — a crawler fetching the
   # og:image itself must get the real file, not an HTML document.
-  RewriteCond %{REQUEST_URI} !\.(js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2|woff|json|webmanifest|txt|xml|map)$ [NC]
+  RewriteCond %{REQUEST_URI} !\.(js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2|woff|json|webmanifest|txt|xml|map|pdf)$ [NC]
 
   # Proxy to Cloud Function with the original path.
   # R=302, not 301: a permanent redirect would be cached by intermediaries
