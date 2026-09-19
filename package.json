@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:prerender": "vite build --config vite.prerender.config.js",
     "preview": "vite preview",
     "test:richtext": "node --import ./scripts/lib/registerResolver.mjs scripts/richTextSyntax.test.mjs",
     "sync:newsletter": "node scripts/syncNewsletterRenderer.mjs",
@@ -13,7 +14,8 @@
     "test:timezone": "node --import ./scripts/lib/registerResolver.mjs scripts/timezone.test.mjs",
     "test:blog": "node --import ./scripts/lib/registerResolver.mjs scripts/blog.test.mjs",
     "test:referral": "node scripts/referral.test.mjs",
-    "test:installments": "node --import ./scripts/lib/registerResolver.mjs scripts/installments.test.mjs"
+    "test:installments": "node --import ./scripts/lib/registerResolver.mjs scripts/installments.test.mjs",
+    "test:prerender": "node scripts/prerender.test.mjs"
   },
   "dependencies": {
     "@tiptap/extension-text-align": "^3.29.2",

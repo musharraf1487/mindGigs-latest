@@ -39,36 +39,6 @@
   RewriteRule ^amiranzur/60/?$ https://calendar.app.google/swFrZjATn6p311jH6 [R=302,L,NC]
 </IfModule>
 
-# ── Server-side rendering of blog pages for SEARCH crawlers ──
-# Separate from the social-crawler rule below, and deliberately so.
-#
-# That rule REDIRECTS (R=302) to the Cloud Function, which is fine for Facebook
-# and WhatsApp — they read og: tags off wherever they land. A search crawler
-# would instead conclude the content lives on cloudfunctions.net and index it
-# there, under a URL nobody can share and with none of this domain's authority.
-#
-# So these rewrite INTERNALLY (no R flag) to api/blog.php, which fetches the
-# same function server-side and echoes it. The crawler sees 200 at the real
-# address. This is Google's documented dynamic-rendering pattern; it is not
-# cloaking, because the HTML blog.php returns is produced by the same renderer
-# the browser page uses.
-#
-# Scoped to /{handle}/blog paths ONLY. Every other URL keeps rendering through
-# the SPA exactly as before — profiles already index fine that way, and putting
-# the whole site behind a pre-render would be a large, risky change to make as
-# a side effect of adding a blog.
-#
-# MUST stay above the SPA catch-all at the bottom of this file.
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-
-  RewriteCond %{HTTP_USER_AGENT} Googlebot|Google-InspectionTool|Storebot-Google|bingbot|Slurp|DuckDuckBot|Applebot|YandexBot|Baiduspider|PetalBot [NC]
-  RewriteRule ^([A-Za-z0-9_-]+)/blog/?$ /api/blog.php?path=$1/blog [L]
-
-  RewriteCond %{HTTP_USER_AGENT} Googlebot|Google-InspectionTool|Storebot-Google|bingbot|Slurp|DuckDuckBot|Applebot|YandexBot|Baiduspider|PetalBot [NC]
-  RewriteRule ^([A-Za-z0-9_-]+)/blog/([A-Za-z0-9-]+)/?$ /api/blog.php?path=$1/blog/$2 [L]
-</IfModule>
-
 # ── OG Proxy for social media crawlers ───────────────
 # mindGigs is a client-rendered SPA, so every URL serves the same index.html
 # with the same generic meta tags. Social crawlers don't run JavaScript, so a
@@ -115,6 +85,19 @@
   RewriteEngine On
   RewriteCond %{HTTP_HOST} ^mindgigs\.com$ [NC]
   RewriteRule ^(.*)$ https://www.mindgigs.com/$1 [R=301,L,QSA]
+</IfModule>
+
+# ── Live sitemap ─────────────────────────────────────
+# Internal rewrite (no R flag): Google fetches /sitemap.xml and gets a 200 at
+# that address. api/sitemap.php builds it from live Firestore data via the
+# `sitemap` Cloud Function, so a new expert is listed within the hour instead
+# of whenever someone next hand-runs scripts/generateSitemap.js. The static
+# sitemap.xml shipped in dist/ is only its last-resort fallback.
+#
+# Below the apex redirect, so mindgigs.com/sitemap.xml 301s to www first.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^sitemap\.xml$ api/sitemap.php [L]
 </IfModule>
 
 # ── Browser Caching ──────────────────────────────────
@@ -184,7 +167,20 @@
 </IfModule>
 
 # ── SPA Routing (must be last) ───────────────────────
+# Every URL that isn't a real file goes to api/page.php, which serves
+# index.html with that page's content, title, canonical and structured data
+# already in it (see the header of that file and src/ssr/prerender.js). It
+# used to go to index.html directly — the same empty <div id="root"> and a
+# homepage canonical for every page, which is why Google left 100+ URLs in
+# "Discovered – currently not indexed".
+#
+# Same response for every visitor, browser or crawler: no User-Agent
+# condition here, and there must never be one. This replaced the old
+# Googlebot-only rule for blog pages, which page.php now covers for everyone.
+#
+# If page.php can't get a pre-render it serves plain index.html, so the site
+# degrades to exactly its old behaviour rather than breaking.
 Options -MultiViews
 RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^ index.html [QSA,L]
+RewriteRule ^ api/page.php [QSA,L]

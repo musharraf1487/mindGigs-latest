@@ -26,6 +26,8 @@ import { getStoredReferralCode, trackExpertVisit, buildPromoLink } from '../../s
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { safeExternalUrl } from '../../utils/externalUrl';
+import { spaClick, profilePath } from '../../utils/spaLink';
+import { slugify } from '../../utils/slug';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
 import { ApproxPrice } from '../common/ApproxPrice';
@@ -1538,12 +1540,15 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
                   <div>
-                    <div
-                      onClick={() => handleOpenBook(b)}
-                      style={{ fontFamily: 'var(--fu)', fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.3, cursor: 'pointer' }}
+                    {/* A link so the book page is reachable by crawling —
+                        the same /{handle}/{slug} App.jsx resolves. */}
+                    <a
+                      href={profilePath(expert) && slugify(b.title) ? `${profilePath(expert)}/${slugify(b.title)}` : undefined}
+                      onClick={spaClick(() => handleOpenBook(b))}
+                      style={{ display: 'block', textDecoration: 'none', fontFamily: 'var(--fu)', fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.3, cursor: 'pointer' }}
                     >
                       {b.title}
-                    </div>
+                    </a>
                     {b.author && (
                       <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 3 }}>by {b.author}</div>
                     )}

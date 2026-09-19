@@ -3,6 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- ssr-head -->
+  <!-- Everything down to /ssr-head is REPLACED per page by public/api/page.php
+       with that page's own title, description, canonical, robots, OG and
+       JSON-LD (built by src/ssr/prerender.js). What's written here is only
+       the fallback for when no pre-render is available. Keep both markers
+       exactly as written — page.php finds them by string match. -->
   <title>mindGigs - Expert Consultation Platform</title>
   <meta name="description" content="mindGigs connects you with verified experts for 1:1 consultations, coaching, and mentorship. Book a session, subscribe to a plan, or buy digital products — all on one platform.">
   <meta name="theme-color" content="#19b5a6">
@@ -41,6 +47,7 @@
   <meta name="twitter:title" content="mindGigs — Book a Brilliant Mind" />
   <meta name="twitter:description" content="Skip the guesswork. Book 1-on-1 video sessions with verified experts." />
   <meta name="twitter:image" content="https://www.mindgigs.com/images/og-default.svg" />
+  <!-- /ssr-head -->
 
   <!-- Google tag (gtag.js). Moved below the meta block so the head opens with
        the tags crawlers care about — several stop parsing after a byte budget

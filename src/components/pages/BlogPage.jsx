@@ -8,6 +8,7 @@ import { renderPostBlocks } from '../../utils/blogRenderer';
 import { wordCount } from '../../utils/newsletterBlocks';
 import { getPublishedPosts, getPublishedPost } from '../../services/blogService';
 import { trackExpertVisit } from '../../services/referralService';
+import { spaClick, profilePath } from '../../utils/spaLink';
 
 /**
  * The public blog — an index at /{handle}/blog and one post at
@@ -69,15 +70,16 @@ function BlogTopBar({ expert, nav, notify, shareUrl, shareLabel }) {
       padding: '14px clamp(14px, 4vw, 28px)', borderBottom: '1px solid rgba(0,0,0,0.06)',
       background: '#fff', position: 'sticky', top: 0, zIndex: 30,
     }}>
-      <div
-        onClick={() => nav('public-profile', { expertId: expert?.id || expert?.uid, expert })}
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', minWidth: 0 }}
+      <a
+        href={profilePath(expert)}
+        onClick={spaClick(() => nav('public-profile', { expertId: expert?.id || expert?.uid, expert }))}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', minWidth: 0, textDecoration: 'none' }}
       >
         <ArrowLeft size={17} />
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {expert?.name ? `${expert.name}'s Profile` : 'Profile'}
         </span>
-      </div>
+      </a>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexShrink: 0 }}>
         <button
           className="btn btn-gh btn-sm"
@@ -210,7 +212,15 @@ export function BlogPage({ nav, notify, expert }) {
                 }}
               >
                 <h2 style={{ fontFamily: 'var(--fu)', fontSize: '1.28rem', fontWeight: 700, color: 'var(--gd)', margin: '0 0 8px', lineHeight: 1.3 }}>
-                  {p.title}
+                  {/* A real link so each post is reachable by crawling; the
+                      article's own onClick still handles clicks elsewhere. */}
+                  <a
+                    href={profilePath(expert) && /^[a-z0-9-]+$/.test(p.slug || '') ? `${profilePath(expert)}/blog/${p.slug}` : undefined}
+                    onClick={spaClick(() => nav('blog-post', { expertId: expert?.id || expert?.uid, expert, post: p }))}
+                    style={{ color: 'inherit', textDecoration: 'none' }}
+                  >
+                    {p.title}
+                  </a>
                 </h2>
                 {p.excerpt && (
                   <p style={{ fontSize: '0.95rem', color: 'var(--sl)', margin: '0 0 10px', lineHeight: 1.6 }}>{p.excerpt}</p>

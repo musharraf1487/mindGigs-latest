@@ -3,7 +3,8 @@ import { ArrowRight, Zap, Star, BarChart2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
 import { VerifiedBadge } from '../common/VerifiedBadge';
-import { EXPERT_CATEGORIES, normalizeCategory } from '../../data/categories';
+import { EXPERT_CATEGORIES, normalizeCategory, categorySlug } from '../../data/categories';
+import { spaClick, profilePath } from '../../utils/spaLink';
 import { ChipScroller } from '../common/ChipScroller';
 import { toPlainText } from '../../utils/richTextSyntax';
 
@@ -193,12 +194,16 @@ function ExpertGridCard({ expert, nav }) {
 
             {/* Check Profile Button */}
             <div style={{ padding: '10px 18px 18px' }}>
-                <button
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        nav('public-profile', { expertId: expert.id, expert: expert });
-                    }}
+                {/* A link, not a button: the href is what lets Google reach
+                    the profile at all — see utils/spaLink.js. */}
+                <a
+                    href={profilePath(expert)}
+                    onClick={spaClick(() => nav('public-profile', { expertId: expert.id, expert: expert }))}
                     style={{
+                        display: 'block',
+                        textAlign: 'center',
+                        textDecoration: 'none',
+                        boxSizing: 'border-box',
                         width: '100%',
                         padding: '10px 0',
                         borderRadius: '12px',
@@ -224,7 +229,7 @@ function ExpertGridCard({ expert, nav }) {
                     }}
                 >
                     Check Profile
-                </button>
+                </a>
             </div>
         </div>
     );
@@ -537,11 +542,15 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCa
                             {categories.map((cat) => {
                                 const isActive = activeCategory === cat;
                                 return (
-                                    <button
+                                    // Links so each category page is reachable
+                                    // by crawling, not only via the sitemap.
+                                    <a
                                         key={cat}
+                                        href={cat === 'All' ? '/experts' : `/experts/${categorySlug(cat)}`}
                                         data-active={isActive || undefined}
-                                        onClick={() => selectCategory(cat)}
+                                        onClick={spaClick(() => selectCategory(cat))}
                                         style={{
+                                            display: 'inline-block', textDecoration: 'none',
                                             padding: '9px 20px', borderRadius: '999px',
                                             whiteSpace: 'nowrap',
                                             background: isActive ? '#19b5a6' : 'white',
@@ -557,7 +566,7 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCa
                                         onMouseLeave={(e) => { if (!isActive) { e.currentTarget.style.color = '#5a6a7a'; e.currentTarget.style.borderColor = 'rgba(0,0,0,0.12)'; } }}
                                     >
                                         {cat}
-                                    </button>
+                                    </a>
                                 );
                             })}
                         </ChipScroller>
