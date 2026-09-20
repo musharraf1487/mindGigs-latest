@@ -283,6 +283,7 @@ export default function App() {
   // menu ("Affiliate", "Settings"); null means "whatever the dashboard defaults
   // to", which is Overview.
   const [dashboardSection, setDashboardSection] = useState(() => window.history.state?.dashboardSection ?? null);
+  const [dashboardTargetUser, setDashboardTargetUser] = useState(() => window.history.state?.dashboardTargetUser ?? null);
   // True when an existing buyer is walking the onboarding wizard to become a
   // seller, as opposed to a fresh expert signup finishing setup.
   const [becomingExpert, setBecomingExpert] = useState(() => window.history.state?.becomingExpert ?? false);
@@ -476,6 +477,7 @@ export default function App() {
       }
       if (s.signupRole !== undefined) setSignupRole(s.signupRole);
       if (s.dashboardSection !== undefined) setDashboardSection(s.dashboardSection);
+      if (s.dashboardTargetUser !== undefined) setDashboardTargetUser(s.dashboardTargetUser);
       if (s.becomingExpert !== undefined) setBecomingExpert(s.becomingExpert);
       if (s.signupExpertId !== undefined) setSignupExpertId(s.signupExpertId);
       if (s.category !== undefined) setActiveCategory(s.category);
@@ -815,6 +817,7 @@ export default function App() {
     // Overview rather than silently reopening the last deep-linked section.
     if (p === 'dashboard') setDashboardSection(ctx?.section ?? null);
     else setDashboardSection(null);
+    setDashboardTargetUser(p === 'dashboard' ? (ctx?.targetUser ?? null) : null);
     // An existing buyer converting to a seller. OnboardingPage uses this to
     // know it's editing an account that already exists rather than finishing a
     // fresh expert signup.
@@ -878,6 +881,7 @@ export default function App() {
       signupRole: p === 'signup' ? (ctx?.role ?? null) : signupRole,
       signupExpertId: p === 'signup' ? (ctx?.expertId ?? null) : signupExpertId,
       dashboardSection: p === 'dashboard' ? (ctx?.section ?? null) : null,
+      dashboardTargetUser: p === 'dashboard' ? (ctx?.targetUser ?? null) : null,
       becomingExpert: p === 'onboarding' ? !!ctx?.becomingExpert : false,
       activeSession: p === 'booking' ? (ctx?.session || activeSession) : null,
       activeBook: p === 'book-detail' ? (ctx?.book || activeBook) : null,
@@ -997,7 +1001,7 @@ export default function App() {
           <BlogPostPage nav={nav} notify={notify} expert={resolvedExpert} post={activePost} slug={activePostSlug} />
         )}
         {page === 'dashboard' && userData && userData.role !== 'admin' && (
-          <Dashboard user={userData} nav={nav} logout={logout} notify={notify} initialSection={dashboardSection} />
+          <Dashboard user={userData} nav={nav} logout={logout} notify={notify} initialSection={dashboardSection} targetUser={dashboardTargetUser} />
         )}
         {page === 'admin-dashboard' && userData?.role === 'admin' && <AdminDashboard user={userData} nav={nav} logout={logout} notify={notify} />}
         {page === 'privacy' && <PrivacyPolicy nav={nav} />}

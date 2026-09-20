@@ -14,6 +14,7 @@ import {
   Copy,
   Download,
   X,
+  MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -1089,6 +1090,43 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                     )}
                   </div>
                 )}
+
+                <button
+                  className="btn btn-gr"
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    marginTop: 12,
+                    padding: '12px 18px',
+                    fontSize: '0.92rem',
+                    fontWeight: 600,
+                  }}
+                  onClick={() => {
+                    if (!currentUser) {
+                      notify('Please log in to send a message.', 'warn');
+                      nav('login');
+                      return;
+                    }
+                    if (isOwnProfile) {
+                      notify('You cannot message yourself.', 'warn');
+                      return;
+                    }
+                    nav('dashboard', {
+                      section: 'messages',
+                      targetUser: {
+                        uid: expert?.id || expert?.uid,
+                        name: expert?.name || expert?.handle || 'Expert',
+                        image: expert?.image || expert?.avatarUrl || '',
+                        handle: expert?.handle || '',
+                      },
+                    });
+                  }}
+                >
+                  <MessageSquare size={17} /> Message {firstName || 'Expert'}
+                </button>
               </div>
             )}
           </div>
