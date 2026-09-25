@@ -3,7 +3,7 @@ import {
   LayoutDashboard, LayoutGrid, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
   Sparkles, DollarSign, LogOut, Search, User as UserIcon, Bell, CreditCard,
   Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp, ChevronDown, Link2, History,
-  UserRound, ExternalLink,
+  UserRound, ExternalLink, MessageSquare,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -14,6 +14,7 @@ import { peekPendingIntent, clearPendingIntent } from '../../services/pendingInt
 
 // Shared — one referral identity, one screen, for everyone.
 import { Affiliate } from './sections/Affiliate';
+import { Messaging } from './sections/Messaging';
 
 // Selling side. (The seller Overview screen is deliberately not imported: the
 // seller nav no longer carries an Overview entry — see GROUPS.)
@@ -77,6 +78,7 @@ const NAV = [
   // Buyer-only home. A seller's dashboard opens straight into Buy/Sell — see
   // the MAIN group note below.
   { key: 'overview', label: 'Overview', icon: <LayoutDashboard size={18} />, group: 'MAIN' },
+  { key: 'messages', label: 'Messages', icon: <MessageSquare size={18} />, group: 'MAIN' },
 
   { key: 'my-bookings', label: 'My Bookings', icon: <Calendar size={18} />, group: 'BUY' },
   { key: 'purchases', label: 'My Purchases', icon: <ShoppingBag size={18} />, group: 'BUY' },
@@ -379,7 +381,7 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
 
 /* ── Main ── */
 
-export function Dashboard({ user, nav, logout, notify, initialSection }) {
+export function Dashboard({ user, nav, logout, notify, initialSection, targetUser = null }) {
   const { currentUser, isExpert } = useAuth();
 
   const home = isExpert ? HOME_KEY.seller : HOME_KEY.buyer;
@@ -511,6 +513,7 @@ export function Dashboard({ user, nav, logout, notify, initialSection }) {
           </div>
         </>
       );
+      case 'messages': return <Messaging currentUser={currentUser} initialTargetUser={targetUser} notify={notify} nav={nav} />;
       case 'affiliate': return <Affiliate user={user} notify={notify} view="links" />;
       case 'affiliate-earnings': return <Affiliate user={user} notify={notify} view="earnings" />;
       case 'affiliate-history': return <Affiliate user={user} notify={notify} view="history" />;
