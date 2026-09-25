@@ -36,6 +36,8 @@ const TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
  *   { type: 'purchase', kind: 'product' | 'subscription', expertId, expert, item }
  *   { type: 'book',     expertId, expert, book }
  *   { type: 'sell' }                                — "start selling" clicked while signed out
+ *   { type: 'message', targetUser }                 — "Message X" on a profile, or a new-message email link
+ *                                                     (targetUser omitted: just open the inbox)
  *
  * `expert`, `session`, `item` and `book` are the objects the destination page
  * needs as props — stored whole so the resume doesn't depend on the experts
@@ -118,6 +120,11 @@ export function intentDestination() {
   // overview where they'd have to find the "Start selling" card themselves.
   if (intent.type === 'sell') {
     return ['dashboard', { section: 'become-expert' }];
+  }
+  // "Message X" pressed while signed out, or the link in a new-message email.
+  // Dashboard clears it once the inbox is open.
+  if (intent.type === 'message') {
+    return ['dashboard', { section: 'messages', targetUser: intent.targetUser || null }];
   }
   return null;
 }

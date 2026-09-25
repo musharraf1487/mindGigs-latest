@@ -8,6 +8,9 @@ import {
   markConversationAsRead
 } from '../../../services/messagingService';
 
+// Mirrors the cap in firestore.rules (conversations/{id}/messages create).
+const MAX_MESSAGE_LENGTH = 4000;
+
 /* ─── Helpers ─────────────────────────────────────────────────────────────── */
 
 /** Returns a human-friendly relative time string. */
@@ -156,7 +159,7 @@ const S = {
     background: '#fff',
   },
   textarea: {
-    flex: 1, resize: 'none', border: '1px solid #e2e8f0',
+    flex: 1, resize: 'none', borderWidth: 1, borderStyle: 'solid', borderColor: '#e2e8f0',
     borderRadius: 10, padding: '10px 14px', fontSize: 14,
     fontFamily: 'var(--fu)', lineHeight: 1.5,
     outline: 'none', background: '#f8fafc',
@@ -216,18 +219,45 @@ const S = {
 
 /* ─── Component ───────────────────────────────────────────────────────────── */
 
-export function Messaging({ currentUser, initialTargetUser = null, notify, nav }) {
+/** Firestore Timestamp | Date | null → epoch ms (0 when unknown). */
+function toMillis(ts) {
+  if (!ts) return 0;
+  if (ts.toMillis) return ts.toMillis();
+  const d = ts instanceof Date ? ts : new Date(ts);
+  return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
+/**
+ * `user` is the Firestore user doc (name / image / handle) and is what the
+ * other side sees as the sender. `currentUser` is the Firebase Auth user and is
+ * only used for the uid — Auth carries no handle, and its displayName is often
+ * empty for email/password accounts.
+ */
+export function Messaging({ currentUser, user = null, initialTargetUser = null, notify, nav }) {
+  const uid = currentUser?.uid;
   const [conversations, setConversations] = useState([]);
-  const [selectedConvo, setSelectedConvo] = useState(null);
-  const [activeTargetUser, setActiveTargetUser] = useState(initialTargetUser || null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [activeTargetUser, setActiveTargetUser] = useState(null);
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
   const [loadingConversations, setLoadingConversations] = useState(true);
+  // A "Message X" click waiting for the inbox to load, so it can open the
+  // existing thread with X or, failing that, a blank draft addressed to them.
+  const [pendingTarget, setPendingTarget] = useState(initialTargetUser);
 
   const threadRef = useRef(null);
   const textareaRef = useRef(null);
-  const initialTargetRef = useRef(initialTargetUser);
+
+  // Re-arm when a new target arrives while this section is already mounted
+  // (e.g. the profile's Message button pressed with the dashboard open).
+  useEffect(() => {
+    if (initialTargetUser?.uid) setPendingTarget(initialTargetUser);
+  }, [initialTargetUser?.uid]);
+
+  // Always the live doc from the listener, so unread counts and the other
+  // side's lastReadAt stay current while the thread is open.
+  const selectedConvo = conversations.find(c => c.id === selectedId) || null;
 
   /* ── Scroll helper ── */
   const scrollToBottom = useCallback(() => {
@@ -240,117 +270,157 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
 
   /* ── Subscribe to conversations ── */
   useEffect(() => {
-    if (!currentUser?.uid) return;
+    if (!uid) return;
 
     const unsubscribe = subscribeToConversations(
-      currentUser.uid,
+      uid,
       (snapshot) => {
-        const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        setConversations(list);
+        // 'estimate' so a just-sent message's pending serverTimestamp reads as
+        // "now" instead of null (which sorted and rendered as 1970).
+        setConversations(snapshot.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })));
         setLoadingConversations(false);
-
-        // If initialTargetUser was provided, attempt auto-select on first load
-        const target = initialTargetRef.current;
-        if (target?.uid) {
-          const expectedId = getConversationId(currentUser.uid, target.uid);
-          const existing = list.find(c => c.id === expectedId);
-          if (existing) {
-            setSelectedConvo(existing);
-            setActiveTargetUser(getOtherParticipant(existing, currentUser.uid));
-          } else {
-            // Seed a draft so the user can immediately type
-            setActiveTargetUser({
-              uid: target.uid,
-              name: target.name || '',
-              image: target.image || '',
-              handle: target.handle || '',
-            });
-          }
-          initialTargetRef.current = null; // only attempt once
-        }
       },
       (err) => {
         console.error('Conversations listener error:', err);
         setLoadingConversations(false);
+        notify?.('Could not load your messages. Please refresh.', 'error');
       }
     );
 
     return () => unsubscribe();
-  }, [currentUser?.uid]);
+  }, [uid]);
 
-  /* ── Subscribe to messages for selected conversation ── */
+  /* ── Resolve a pending "Message X" target once the inbox has loaded ── */
   useEffect(() => {
-    if (!selectedConvo?.id) {
+    if (!pendingTarget?.uid || loadingConversations || !uid) return;
+    setPendingTarget(null);
+
+    if (pendingTarget.uid === uid) {
+      notify?.('You cannot message yourself.', 'warn');
+      return;
+    }
+    const existing = conversations.find(c => c.id === getConversationId(uid, pendingTarget.uid));
+    if (existing) {
+      setSelectedId(existing.id);
+      setActiveTargetUser(getOtherParticipant(existing, uid));
+    } else {
+      // A draft: no conversation doc exists until the first message is sent.
+      setSelectedId(null);
+      setActiveTargetUser({
+        uid: pendingTarget.uid,
+        name: pendingTarget.name || '',
+        image: pendingTarget.image || '',
+        handle: pendingTarget.handle || '',
+      });
+    }
+    setInputText('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingTarget, loadingConversations, uid]);
+
+  /* ── Subscribe to messages for the selected conversation ── */
+  useEffect(() => {
+    if (!selectedId) {
       setMessages([]);
       return;
     }
 
-    markConversationAsRead(selectedConvo.id, currentUser.uid).catch(console.error);
-
     const unsubscribe = subscribeToMessages(
-      selectedConvo.id,
+      selectedId,
       (snapshot) => {
-        const msgs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        setMessages(msgs);
+        setMessages(snapshot.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })));
         scrollToBottom();
       },
       (err) => console.error('Messages listener error:', err)
     );
 
     return () => unsubscribe();
-  }, [selectedConvo?.id, currentUser?.uid, scrollToBottom]);
+  }, [selectedId, scrollToBottom]);
+
+  /* ── Read state ── */
+  // Stamp lastReadAt on open (the other side's "Seen"), and again whenever a
+  // message lands in the thread you're looking at — otherwise the unread badge
+  // counts messages you watched arrive.
+  const myUnread = selectedConvo?.unreadCount?.[uid] || 0;
+  useEffect(() => {
+    if (!selectedId || !uid) return;
+    markConversationAsRead(selectedId, uid).catch(err => console.error('Mark read failed:', err));
+  }, [selectedId, uid]);
+
+  useEffect(() => {
+    if (!selectedId || !uid || myUnread === 0) return;
+    if (document.visibilityState !== 'visible') return;
+    markConversationAsRead(selectedId, uid).catch(err => console.error('Mark read failed:', err));
+  }, [selectedId, uid, myUnread]);
+
+  // Coming back to a backgrounded tab with the thread open counts as reading it.
+  useEffect(() => {
+    if (!selectedId || !uid) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && myUnread > 0) {
+        markConversationAsRead(selectedId, uid).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [selectedId, uid, myUnread]);
 
   /* ── Select a conversation from the sidebar ── */
   const handleSelectConvo = useCallback((convo) => {
-    setSelectedConvo(convo);
-    setActiveTargetUser(getOtherParticipant(convo, currentUser.uid));
+    setSelectedId(convo.id);
+    setActiveTargetUser(getOtherParticipant(convo, uid));
     setInputText('');
-  }, [currentUser?.uid]);
+  }, [uid]);
+
+  const closeChat = useCallback(() => {
+    setSelectedId(null);
+    setActiveTargetUser(null);
+    setMessages([]);
+  }, []);
 
   /* ── Send message ── */
   const handleSend = useCallback(async () => {
     const text = inputText.trim();
-    if (!text || sending || !activeTargetUser?.uid) return;
+    if (!text || sending || !activeTargetUser?.uid || !uid) return;
+    if (text.length > MAX_MESSAGE_LENGTH) {
+      notify?.(`Messages can be at most ${MAX_MESSAGE_LENGTH} characters.`, 'warn');
+      return;
+    }
 
     setSending(true);
-    const convoId = getConversationId(currentUser.uid, activeTargetUser.uid);
+    const convoId = getConversationId(uid, activeTargetUser.uid);
 
     try {
       await sendMessage({
         conversationId: convoId,
-        senderId: currentUser.uid,
+        senderId: uid,
         receiverId: activeTargetUser.uid,
         text,
         senderData: {
-          name: currentUser.displayName || currentUser.email || 'User',
-          image: currentUser.photoURL || '',
-          handle: currentUser.handle || '',
+          name: user?.name || currentUser.displayName || (currentUser.email || '').split('@')[0] || 'User',
+          image: user?.image || currentUser.photoURL || '',
+          handle: user?.handle || '',
         },
         receiverData: activeTargetUser,
       });
 
       setInputText('');
-
-      // If we were in a "draft" state (no selectedConvo yet), the conversations
-      // listener will pick up the newly created doc automatically.
-      if (!selectedConvo) {
-        // The conversation should now appear; it will auto-select via the listener
-        // once it arrives. Set a temporary selectedConvo so messages subscribe.
-        setSelectedConvo({ id: convoId });
-      }
-
+      if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      // A draft just became a real conversation — select it so the thread
+      // subscribes. The conversations listener fills in the rest.
+      if (selectedId !== convoId) setSelectedId(convoId);
       scrollToBottom();
     } catch (err) {
       console.error('Send failed:', err);
-      if (notify) notify('Failed to send message. Please try again.', 'error');
+      notify?.('Failed to send message. Please try again.', 'error');
     } finally {
       setSending(false);
     }
-  }, [inputText, sending, activeTargetUser, currentUser, selectedConvo, scrollToBottom, notify]);
+  }, [inputText, sending, activeTargetUser, uid, user, currentUser, selectedId, scrollToBottom, notify]);
 
   /* ── Keyboard handler for textarea ── */
   const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // isComposing: Enter confirms an IME candidate (CJK input) — not a send.
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSend();
     }
@@ -365,17 +435,18 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
   }, []);
 
   /* ── Computed values ── */
-  const totalUnread = conversations.reduce((sum, c) => {
-    return sum + (c.unreadCount?.[currentUser?.uid] || 0);
-  }, 0);
+  const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount?.[uid] || 0), 0);
 
-  const showChat = activeTargetUser?.uid;
+  const showChat = !!activeTargetUser?.uid;
+
+  // "Seen" — the other participant has read up to here.
+  const otherReadAt = toMillis(selectedConvo?.lastReadAt?.[activeTargetUser?.uid]);
 
   /* ── Date divider logic ── */
   function shouldShowDateDivider(msgs, idx) {
     if (idx === 0) return true;
-    const curr = msgs[idx].createdAt?.toDate?.() || new Date(msgs[idx].createdAt);
-    const prev = msgs[idx - 1].createdAt?.toDate?.() || new Date(msgs[idx - 1].createdAt);
+    const curr = new Date(toMillis(msgs[idx].createdAt));
+    const prev = new Date(toMillis(msgs[idx - 1].createdAt));
     return curr.toDateString() !== prev.toDateString();
   }
 
@@ -390,11 +461,14 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
     return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   }
 
+  const tooLong = inputText.trim().length > MAX_MESSAGE_LENGTH;
+  const cantSend = !inputText.trim() || sending || tooLong;
+
   /* ─── Render ────────────────────────────────────────────────────────────── */
   return (
-    <div style={S.container}>
+    <div style={S.container} className={`msg-shell${showChat ? ' has-chat' : ''}`}>
       {/* ── Left Sidebar ── */}
-      <div style={S.sidebar}>
+      <div style={S.sidebar} className="msg-sidebar">
         <div style={S.sidebarHeader}>
           <div style={S.sidebarTitle}>
             <MessageSquare size={20} />
@@ -415,9 +489,9 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
             </div>
           ) : (
             conversations.map(convo => {
-              const other = getOtherParticipant(convo, currentUser.uid);
-              const unread = convo.unreadCount?.[currentUser.uid] || 0;
-              const isActive = selectedConvo?.id === convo.id;
+              const other = getOtherParticipant(convo, uid);
+              const unread = convo.unreadCount?.[uid] || 0;
+              const isActive = selectedId === convo.id;
               return (
                 <div
                   key={convo.id}
@@ -434,9 +508,9 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
                     </div>
                   )}
                   <div style={S.convoMeta}>
-                    <div style={S.convoName}>{other.name}</div>
-                    <div style={S.convoPreview}>
-                      {convo.lastMessage?.senderId === currentUser.uid && (
+                    <div style={{ ...S.convoName, fontWeight: unread > 0 ? 700 : 600 }}>{other.name}</div>
+                    <div style={{ ...S.convoPreview, color: unread > 0 ? 'var(--gd)' : 'var(--mu)' }}>
+                      {convo.lastMessage?.senderId === uid && (
                         <span style={{ marginRight: 4, opacity: 0.7 }}>You: </span>
                       )}
                       {convo.lastMessage?.text || 'Start a conversation'}
@@ -457,12 +531,12 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
 
       {/* ── Right Pane ── */}
       {showChat ? (
-        <div style={S.chatPane}>
+        <div style={S.chatPane} className="msg-chat">
           {/* Top bar */}
           <div style={S.chatTopBar}>
             <button
               style={S.backBtn}
-              onClick={() => { setSelectedConvo(null); setActiveTargetUser(null); setMessages([]); }}
+              onClick={closeChat}
               title="Back to conversations"
             >
               <ArrowLeft size={18} />
@@ -474,12 +548,14 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
                 <User size={18} />
               </div>
             )}
-            <div>
-              <div style={S.chatTopName}>{activeTargetUser.name}</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={S.chatTopName}>{activeTargetUser.name || 'Unknown'}</div>
               {activeTargetUser.handle && (
                 <div style={S.chatTopHandle}>@{activeTargetUser.handle}</div>
               )}
             </div>
+            {/* Only experts have a public profile, and only experts have a
+                handle — so the handle is the tell. */}
             {activeTargetUser.handle && (
               <button
                 style={S.viewProfile}
@@ -501,12 +577,13 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
                 </div>
                 <span style={S.emptyText}>No messages yet</span>
                 <span style={S.emptySubtext}>
-                  Send a message to start chatting with {activeTargetUser.name}
+                  Send a message to start chatting with {activeTargetUser.name || 'them'}
                 </span>
               </div>
             ) : (
               messages.map((msg, idx) => {
-                const isMine = msg.senderId === currentUser.uid;
+                const isMine = msg.senderId === uid;
+                const seen = isMine && otherReadAt > 0 && toMillis(msg.createdAt) <= otherReadAt;
                 return (
                   <React.Fragment key={msg.id}>
                     {shouldShowDateDivider(messages, idx) && (
@@ -517,11 +594,11 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
                       </div>
                     )}
                     <div style={S.bubbleWrap(isMine)}>
-                      <div style={S.bubble(isMine)}>{msg.text}</div>
+                      <div style={{ ...S.bubble(isMine), whiteSpace: 'pre-wrap' }}>{msg.text}</div>
                       <div style={S.bubbleTime(isMine)}>
                         {formatMessageTime(msg.createdAt)}
-                        {isMine && msg.read && (
-                          <CheckCheck size={14} style={{ color: 'var(--teal)', marginLeft: 2 }} />
+                        {seen && (
+                          <CheckCheck size={14} style={{ color: 'var(--teal)', marginLeft: 2 }} aria-label="Seen" />
                         )}
                       </div>
                     </div>
@@ -535,26 +612,26 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
           <div style={S.inputBar}>
             <textarea
               ref={textareaRef}
-              style={S.textarea}
+              style={{ ...S.textarea, ...(tooLong ? { borderColor: '#e84444' } : {}) }}
               rows={1}
               placeholder="Type a message…"
               value={inputText}
               onChange={handleInput}
               onKeyDown={handleKeyDown}
-              onFocus={(e) => { e.target.style.borderColor = 'var(--teal)'; }}
-              onBlur={(e) => { e.target.style.borderColor = '#e2e8f0'; }}
+              onFocus={(e) => { if (!tooLong) e.target.style.borderColor = 'var(--teal)'; }}
+              onBlur={(e) => { if (!tooLong) e.target.style.borderColor = '#e2e8f0'; }}
             />
             <button
               type="button"
               style={{
                 ...S.sendBtn,
-                opacity: (!inputText.trim() || sending) ? 0.45 : 1,
-                pointerEvents: (!inputText.trim() || sending) ? 'none' : 'auto',
-                cursor: (!inputText.trim() || sending) ? 'not-allowed' : 'pointer',
+                opacity: cantSend ? 0.45 : 1,
+                pointerEvents: cantSend ? 'none' : 'auto',
+                cursor: cantSend ? 'not-allowed' : 'pointer',
               }}
               onClick={handleSend}
-              disabled={!inputText.trim() || sending}
-              title="Send message"
+              disabled={cantSend}
+              title={tooLong ? `Max ${MAX_MESSAGE_LENGTH} characters` : 'Send message'}
             >
               <Send size={18} color="#ffffff" style={{ transform: 'translateX(1px)' }} />
             </button>
@@ -562,7 +639,7 @@ export function Messaging({ currentUser, initialTargetUser = null, notify, nav }
         </div>
       ) : (
         /* ── Empty state — no conversation selected ── */
-        <div style={S.emptyState}>
+        <div style={S.emptyState} className="msg-chat">
           <div style={S.emptyIcon}>
             <MessageSquare size={28} />
           </div>

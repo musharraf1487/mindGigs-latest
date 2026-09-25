@@ -25,6 +25,7 @@ import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct
 import { validateCoupon, couponDiscountCents, couponRejectionMessage } from '../../services/affiliateService';
 import { getStoredReferralCode, trackExpertVisit, buildPromoLink } from '../../services/referralService';
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
+import { avatarUrl } from '../../services/messagingService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { spaClick, profilePath } from '../../utils/spaLink';
@@ -1107,7 +1108,16 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                     fontWeight: 600,
                   }}
                   onClick={() => {
+                    const targetUser = {
+                      uid: expert?.id || expert?.uid,
+                      name: expert?.name || expert?.handle || 'Expert',
+                      image: avatarUrl(expert?.image || expert?.avatarUrl),
+                      handle: expert?.handle || '',
+                    };
                     if (!currentUser) {
+                      // Parked so logging in lands on a draft to this expert
+                      // instead of on the homepage — see intentDestination.
+                      savePendingIntent({ type: 'message', targetUser });
                       notify('Please log in to send a message.', 'warn');
                       nav('login');
                       return;
@@ -1116,15 +1126,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                       notify('You cannot message yourself.', 'warn');
                       return;
                     }
-                    nav('dashboard', {
-                      section: 'messages',
-                      targetUser: {
-                        uid: expert?.id || expert?.uid,
-                        name: expert?.name || expert?.handle || 'Expert',
-                        image: expert?.image || expert?.avatarUrl || '',
-                        handle: expert?.handle || '',
-                      },
-                    });
+                    nav('dashboard', { section: 'messages', targetUser });
                   }}
                 >
                   <MessageSquare size={17} /> Message {firstName || 'Expert'}

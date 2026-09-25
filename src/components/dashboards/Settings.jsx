@@ -36,7 +36,7 @@ import { Settings as ExpertProfileSettings } from './expert/sections/Settings';
  *                    calendar. Its own General material is skipped there so
  *                    nothing appears twice.
  *   Notifications  — real preferences on the user doc. Deliberately small: only
- *                    the toggle that is genuinely optional. Transactional mail
+ *                    the toggles that are genuinely optional. Transactional mail
  *                    (bookings, receipts) is shown as always-on rather than as a
  *                    switch that would silently do nothing.
  *   Billing        — payouts: pending balance, request, and history. The
@@ -224,7 +224,8 @@ function NotificationSettings({ user, notify }) {
   const [saving, setSaving] = useState(null);
 
   // Persisted under users/{uid}.notificationPrefs. Kept honest: the only
-  // switch offered is the one that is genuinely optional. Booking and payment
+  // switches offered are ones that are genuinely optional (`messages` is read
+  // by the notifyNewMessage function). Booking and payment
   // mail is required for the service to work and is shown as such rather than
   // as a toggle that would silently be ignored.
   const set = async (key, value) => {
@@ -253,6 +254,16 @@ function NotificationSettings({ user, notify }) {
           sub="Confirmations, reminders, receipts and payout updates. These keep the service working, so they can't be turned off."
         >
           <Toggle on disabled onChange={() => {}} />
+        </PrefRow>
+        <PrefRow
+          title="New messages"
+          sub="An email when someone messages you and you haven't read it yet. One per conversation until you open it — not one per message."
+        >
+          <Toggle
+            on={prefs.messages !== false}
+            disabled={saving === 'messages'}
+            onChange={(v) => set('messages', v)}
+          />
         </PrefRow>
         <PrefRow
           title="Product updates and tips"

@@ -11,6 +11,7 @@ import { DashShell, SidebarCollapseButton, useSidebar } from '../common/DashShel
 import { ProfileMenu } from '../common/ProfileMenu';
 import { OnboardingPage } from '../pages/OnboardingPage';
 import { peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
+import { subscribeToUnreadTotal } from '../../services/messagingService';
 
 // Shared — one referral identity, one screen, for everyone.
 import { Affiliate } from './sections/Affiliate';
@@ -78,7 +79,9 @@ const NAV = [
   // Buyer-only home. A seller's dashboard opens straight into Buy/Sell — see
   // the MAIN group note below.
   { key: 'overview', label: 'Overview', icon: <LayoutDashboard size={18} />, group: 'MAIN' },
-  { key: 'messages', label: 'Messages', icon: <MessageSquare size={18} />, group: 'MAIN' },
+  // Every account, buyer or seller — its own group because MAIN is buyer-only,
+  // and a seller is exactly who gets messaged from their public profile.
+  { key: 'messages', label: 'Messages', icon: <MessageSquare size={18} />, group: 'INBOX' },
 
   { key: 'my-bookings', label: 'My Bookings', icon: <Calendar size={18} />, group: 'BUY' },
   { key: 'purchases', label: 'My Purchases', icon: <ShoppingBag size={18} />, group: 'BUY' },
@@ -136,6 +139,8 @@ const GROUPS = [
   // No heading: its one row already says "Overview", and a caption over a
   // single item of the same name is exactly the kind of noise this nav had.
   { key: 'MAIN', buyerOnly: true },
+  // No heading either — one row, same reasoning. NOT buyerOnly (see NAV).
+  { key: 'INBOX' },
   { key: 'BUY', label: 'Buy', collapsible: true },
   { key: 'AFFILIATE', label: 'Affiliate', collapsible: true },
   { key: 'SELL', label: 'Sell', sellerOnly: true, selling: true, collapsible: true },
@@ -189,7 +194,7 @@ function StartSellingCard({ onStart }) {
 
 /* ── Sidebar ── */
 
-function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExpert, onStartSelling }) {
+function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExpert, onStartSelling, badges = {} }) {
   const { collapsed } = useSidebar();
   const roleLine = isExpert ? 'Expert' : 'Member';
 
@@ -270,6 +275,11 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
             >
               <span className="nav-icon">{item.icon}</span>
               <span className="nav-label">{item.label}</span>
+              {badges[item.key] > 0 && (
+                <span className="nav-badge" aria-label={`${badges[item.key]} unread`}>
+                  {badges[item.key] > 99 ? '99+' : badges[item.key]}
+                </span>
+              )}
             </button>
           ));
           return (
@@ -424,6 +434,20 @@ export function Dashboard({ user, nav, logout, notify, initialSection, targetUse
     if (isExpert) setActive(HOME_KEY.seller);
   }, [active, isExpert]);
 
+  // A parked "message this expert" intent (Message button pressed while signed
+  // out) is done once the inbox is on screen — clear it so it can't re-fire.
+  useEffect(() => {
+    if (active === 'messages' && peekPendingIntent('message')) clearPendingIntent();
+  }, [active]);
+
+  // Unread total for the Messages nav badge. Live, so a message that arrives
+  // while you're elsewhere in the dashboard shows up without a reload.
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    return subscribeToUnreadTotal(currentUser.uid, setUnreadMessages);
+  }, [currentUser?.uid]);
+
   /* ── Buying-side data. Loaded here (not in the sections) because Overview
         and My Bookings render off the same list, and cancelling from one has to
         update the other. Loaded for EVERY account now — every account buys. ── */
@@ -513,7 +537,7 @@ export function Dashboard({ user, nav, logout, notify, initialSection, targetUse
           </div>
         </>
       );
-      case 'messages': return <Messaging currentUser={currentUser} initialTargetUser={targetUser} notify={notify} nav={nav} />;
+      case 'messages': return <Messaging currentUser={currentUser} user={user} initialTargetUser={targetUser} notify={notify} nav={nav} />;
       case 'affiliate': return <Affiliate user={user} notify={notify} view="links" />;
       case 'affiliate-earnings': return <Affiliate user={user} notify={notify} view="earnings" />;
       case 'affiliate-history': return <Affiliate user={user} notify={notify} view="history" />;
@@ -595,6 +619,7 @@ export function Dashboard({ user, nav, logout, notify, initialSection, targetUse
           user={user}
           isExpert={isExpert}
           onStartSelling={startActivation}
+          badges={{ messages: unreadMessages }}
         />
       }
       topbarTitle={crumbs}

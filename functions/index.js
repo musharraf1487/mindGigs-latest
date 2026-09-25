@@ -68,6 +68,7 @@
 
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue, FieldPath } = require('firebase-admin/firestore');
@@ -5542,3 +5543,122 @@ exports.unsubscribe = onRequest(async (req, res) => {
     ));
   }
 });
+
+// ─── In-platform messaging: "you have a new message" email ─────────────────────
+//
+// Conversations live in conversations/{pairId} with messages under them (see
+// src/services/messagingService.js). The app shows unread counts live; this is
+// the nudge for someone who isn't in the app.
+//
+// One email per UNREAD RUN, not per message: once we've emailed the recipient
+// about a conversation (notifiedAt) we stay quiet until they read it again
+// (lastReadAt moves past notifiedAt). Checked in a transaction, so a burst of
+// messages whose triggers run concurrently still produces a single email.
+//
+// The short wait before checking is what keeps a live back-and-forth quiet: if
+// the recipient has the thread open, they've read the message (unread back to
+// 0, lastReadAt bumped) long before the wait is over.
+//
+// Opt-out: users/{uid}.notificationPrefs.messages === false (Settings →
+// Notifications). Best-effort like every other mail here — a failure is logged,
+// never retried, and never affects the message itself.
+
+const MESSAGE_EMAIL_DELAY_MS = 60 * 1000;
+
+function escapeEmailHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+exports.notifyNewMessage = onDocumentCreated(
+  {
+    document: 'conversations/{conversationId}/messages/{messageId}',
+    secrets: ['RESEND_API_KEY', 'CLIENT_URL'],
+    timeoutSeconds: 120,
+  },
+  async (event) => {
+    const msg = event.data?.data();
+    if (!msg?.receiverId || !msg?.senderId) return;
+    const { senderId, receiverId } = msg;
+
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) {
+      console.warn('[notifyNewMessage] RESEND_API_KEY not set — skipping');
+      return;
+    }
+
+    const recipientSnap = await db.collection('users').doc(receiverId).get();
+    const recipient = recipientSnap.exists ? recipientSnap.data() : null;
+    if (!recipient?.email) return;
+    if (recipient.notificationPrefs?.messages === false) return;
+
+    await new Promise((resolve) => setTimeout(resolve, MESSAGE_EMAIL_DELAY_MS));
+
+    const convoRef = db.collection('conversations').doc(event.params.conversationId);
+    const millis = (ts) => (ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0);
+
+    let convo = null;
+    const shouldSend = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(convoRef);
+      if (!snap.exists) return false;
+      convo = snap.data();
+      if (!((convo.unreadCount || {})[receiverId] > 0)) return false; // already read
+      const lastRead = millis((convo.lastReadAt || {})[receiverId]);
+      const lastNotified = millis((convo.notifiedAt || {})[receiverId]);
+      if (lastNotified > lastRead) return false; // already emailed about this unread run
+      tx.update(convoRef, { [`notifiedAt.${receiverId}`]: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (!shouldSend) return;
+
+    const senderName = (convo.participantDetails?.[senderId]?.name || '').trim() || 'Someone';
+    const unread = convo.unreadCount[receiverId];
+    const preview = String(msg.text || '').slice(0, 300) + (String(msg.text || '').length > 300 ? '…' : '');
+    const clientUrl = (process.env.CLIENT_URL || 'https://mindgigs.com').replace(/\/+$/, '');
+    const link = `${clientUrl}/?open=messages`;
+    const firstName = (recipient.name || '').trim().split(/\s+/)[0];
+
+    const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:28px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">Messages</div>
+    </div>
+    <div style="padding:36px 40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">
+        ${firstName ? `${escapeEmailHtml(firstName)}, you` : 'You'} have a new message from ${escapeEmailHtml(senderName)}
+      </h1>
+      ${unread > 1 ? `<p style="font-size:14px;color:#6b7280;margin:0 0 20px;">${unread} unread messages in this conversation.</p>` : '<div style="height:12px;"></div>'}
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-left:3px solid #1ab8a0;border-radius:8px;padding:16px 18px;margin-bottom:28px;font-size:14px;color:#374151;line-height:1.6;white-space:pre-wrap;">${escapeEmailHtml(preview)}</div>
+      <a href="${link}" style="display:inline-block;background:#1ab8a0;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;">Reply on mindGigs</a>
+      <div style="border-top:1px solid #e5e7eb;padding-top:20px;margin-top:32px;">
+        <p style="font-size:12px;color:#9ca3af;margin:0;line-height:1.6;">
+          Replies to this email aren't delivered — answer on mindGigs instead.
+          You can turn these emails off under Settings → Notifications.
+        </p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+    try {
+      await resendSend(apiKey, {
+        from: 'bookings@mindgigs.com',
+        to: recipient.email,
+        subject: `New message from ${senderName} on mindGigs`,
+        html,
+      });
+      console.log(`[notifyNewMessage] Emailed ${receiverId} about ${event.params.conversationId}`);
+    } catch (err) {
+      console.error('[notifyNewMessage] Email failed:', err);
+    }
+  },
+);

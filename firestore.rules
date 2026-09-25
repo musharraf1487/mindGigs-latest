@@ -383,37 +383,50 @@ service cloud.firestore {
     }
 
     // ── Conversations & In-Platform Messaging ────────────────────────────────
+    // One doc per PAIR of users, id = the two uids sorted and joined with "_"
+    // (see getConversationId in messagingService). Pinning the id to the pair
+    // is what stops a second, duplicate thread between the same two people.
+    //
+    // The first message creates the conversation and the message in ONE batch,
+    // so the message rules read the parent with getAfter(): get() would see the
+    // conversation as it was before the batch — i.e. missing — and deny the
+    // very first message anyone ever sends.
     match /conversations/{conversationId} {
-      // Only participants may view or listen to the conversation metadata
       allow read: if request.auth != null && request.auth.uid in resource.data.participants;
 
-      // Creation requires the authenticated user to be one of exactly 2 participants
       allow create: if request.auth != null
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
         && request.auth.uid in request.resource.data.participants
-        && request.resource.data.participants.size() == 2;
+        && request.resource.data.participants[0] < request.resource.data.participants[1]
+        && conversationId == request.resource.data.participants[0] + '_' + request.resource.data.participants[1];
 
-      // Updates (lastMessage, unreadCount, status) allowed only for participants.
-      // Participants array cannot be mutated.
+      // Participants can't change, and only the bookkeeping fields move.
       allow update: if request.auth != null
         && request.auth.uid in resource.data.participants
-        && request.resource.data.participants == resource.data.participants;
+        && request.resource.data.participants == resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['participantDetails', 'lastMessage', 'unreadCount', 'lastReadAt', 'updatedAt', 'status']);
 
       allow delete: if false;
 
-      // Messages subcollection
       match /messages/{messageId} {
-        // Read allowed only to participants of the parent conversation
         allow read: if request.auth != null
           && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
 
-        // Creation allowed only if user is the sender, is a participant, and message is valid
         allow create: if request.auth != null
+          && request.resource.data.keys().hasOnly(['senderId', 'receiverId', 'text', 'createdAt'])
           && request.resource.data.senderId == request.auth.uid
-          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          && request.resource.data.receiverId != request.auth.uid
+          && request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          && request.resource.data.receiverId in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 4000;
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.createdAt == request.time;
 
+        // Messages are immutable — read state lives on the conversation doc
+        // (unreadCount / lastReadAt), not on each message.
         allow update, delete: if false;
       }
     }

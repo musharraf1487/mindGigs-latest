@@ -18,7 +18,7 @@ import { RESERVED_HANDLES, normalizeHandle } from './services/handleService';
 import { categorySlug, categoryFromSlug } from './data/categories';
 import { captureReferralFromUrl, REFERRAL_PARAM_LEGACY } from './services/referralService';
 import { getBooking } from './services/bookingService';
-import { intentDestination } from './services/pendingIntentService';
+import { intentDestination, savePendingIntent, clearPendingIntent } from './services/pendingIntentService';
 import { slugify } from './utils/slug';
 import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, infoMeta, loginMeta, resolvingMeta } from './utils/seo';
 
@@ -423,6 +423,32 @@ export default function App() {
     // paid for instead of half a page above it.
     nav('dashboard', { section: 'my-bookings' });
   }, [paidBookingReturn, authLoading, userData]);
+
+  // The "you have a new message" email links to /?open=messages. The dashboard
+  // has no URL of its own, so the link parks a `message` intent: a signed-in
+  // reader goes straight to the inbox, a signed-out one is sent to log in and
+  // the post-login redirect (intentDestination) finishes the trip.
+  const [openMessagesLink, setOpenMessagesLink] = useState(() =>
+    new URLSearchParams(window.location.search).get('open') === 'messages');
+
+  useEffect(() => {
+    if (!openMessagesLink) return;
+    savePendingIntent({ type: 'message' });
+    const params = new URLSearchParams(window.location.search);
+    params.delete('open');
+    const qs = params.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (qs ? `?${qs}` : ''));
+  }, []);
+
+  useEffect(() => {
+    if (!openMessagesLink || authLoading) return;
+    if (!currentUser) { setOpenMessagesLink(false); nav('login'); return; }
+    if (!userData) return; // signed in, user doc still loading
+    setOpenMessagesLink(false);
+    // Admins have no inbox — their dashboard is AdminDashboard.
+    if (userData.role === 'admin') { clearPendingIntent(); return; }
+    nav('dashboard', { section: 'messages' });
+  }, [openMessagesLink, authLoading, currentUser, userData]);
 
   // Handle the Google Calendar OAuth return (?calendarConnected / ?calendarError).
   // googleCalendarCallback stores the tokens server-side and redirects here, so
