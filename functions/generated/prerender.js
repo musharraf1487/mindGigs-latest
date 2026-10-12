@@ -2076,12 +2076,19 @@ function bookBody(book, expert) {
   const title = text(book.title);
   const author = text(book.author) || name;
   const otherBooks = (expert.booksList || []).filter((b) => isListed(b) && text(b.title) && text(b.title) !== title);
+  const websiteUrl = (() => {
+    const raw = text(book.websiteUrl);
+    if (!raw)
+      return null;
+    const abs = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    return /^https?:\/\//i.test(abs) ? abs : null;
+  })();
   return breadcrumbs([
     { name: "Home", url: "/" },
     { name: "Experts", url: "/experts" },
     { name, url: href(handle) },
     { name: title }
-  ]) + "<article>" + image(book.coverUrl, title, 240) + `<h1>${esc(title)}</h1><p>by ${link(href(handle), author)}</p>` + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : "") + (text(book.format) ? `<p class="ssr-muted">${esc(text(book.format))}</p>` : "") + price(book.price, expert) + (book.overview ? `<section><h2>About this book</h2>${rich(book.overview)}</section>` : "") + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p></article>` + (otherBooks.length ? `<section><h2>More books by ${esc(name)}</h2><ul>${otherBooks.map((b) => `<li>${link(href(handle, slugify(b.title)), text(b.title))}</li>`).join("")}</ul></section>` : "");
+  ]) + "<article>" + image(book.coverUrl, title, 240) + `<h1>${esc(title)}</h1><p>by ${link(href(handle), author)}</p>` + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : "") + (text(book.format) ? `<p class="ssr-muted">${esc(text(book.format))}</p>` : "") + (websiteUrl ? `<p>${link(websiteUrl, "Visit Website", ' target="_blank" rel="noopener noreferrer nofollow"')}</p>` : "") + price(book.price, expert) + (book.overview ? `<section><h2>About this book</h2>${rich(book.overview)}</section>` : "") + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p></article>` + (otherBooks.length ? `<section><h2>More books by ${esc(name)}</h2><ul>${otherBooks.map((b) => `<li>${link(href(handle, slugify(b.title)), text(b.title))}</li>`).join("")}</ul></section>` : "");
 }
 function blogIndexBody(expert, posts) {
   const handle = normalizeHandle(expert.handle);

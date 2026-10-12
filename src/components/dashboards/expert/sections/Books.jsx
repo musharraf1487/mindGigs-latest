@@ -26,6 +26,10 @@ const EMPTY_BOOK = {
   tagline: '',
   format: 'Ebook',
   price: '',
+  // The book's own website — publisher page, author site or landing page. Shown
+  // as a "Visit Website" button at the top of the book's public detail page.
+  // Purely informational; not a purchase option.
+  websiteUrl: '',
   buyNowEnabled: true,
   amazonEnabled: false,
   customEnabled: false,
@@ -103,6 +107,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
       ...book,
       title: String(book.title ?? ''),
       price: String(book.price ?? ''),
+      websiteUrl: String(book.websiteUrl ?? ''),
       link: String(book.link ?? ''),
       customLabel: String(book.customLabel ?? ''),
       customLink: String(book.customLink ?? ''),
@@ -354,6 +359,12 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
                   <label className="mg-field-label">Tagline</label>
                   <input className="input" type="text" value={form.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="One-line description of the book" style={{ width: '100%' }} />
                   <div className="mg-field-hint">Shown on your profile's book card.</div>
+                </div>
+
+                <div className="mg-field">
+                  <label className="mg-field-label">Website URL <span className="opt">(optional)</span></label>
+                  <input className="input" type="url" value={form.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} placeholder="https://..." style={{ width: '100%' }} />
+                  <div className="mg-field-hint">A "Visit Website" button linking here shows at the top of the book's page.</div>
                 </div>
 
                 <div className="mg-field is-short">

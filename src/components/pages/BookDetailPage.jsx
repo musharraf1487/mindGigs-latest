@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, Share2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Share2, Globe } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
@@ -133,6 +133,20 @@ export function BookDetailPage({ nav, notify, expert, book }) {
     }
   };
 
+  // The optional website the expert attached to the book. Normalised to an
+  // absolute URL so a value typed without a scheme ("example.com") opens the
+  // site rather than being treated as a path under mindgigs.com.
+  const websiteUrl = (() => {
+    const raw = String(book?.websiteUrl || '').trim();
+    if (!raw) return null;
+    return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  })();
+
+  const handleVisitWebsite = () => {
+    if (!websiteUrl) return;
+    window.open(websiteUrl, '_blank', 'noopener,noreferrer');
+  };
+
   const handleShare = () => {
     if (!expert?.handle) { notify('This profile has no public link yet.', 'warn'); return; }
     const url = `https://mindgigs.com/${expert.handle}/${slugify(book.title)}`;
@@ -190,9 +204,16 @@ export function BookDetailPage({ nav, notify, expert, book }) {
           >
             <ArrowLeft size={18} /> Back to {expert?.name ? `${expert.name}'s Profile` : 'Profile'}
           </a>
-          <button className="btn btn-gh btn-sm" onClick={handleShare} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Share2 size={14} /> Share
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {websiteUrl && (
+              <button className="btn btn-gh btn-sm" onClick={handleVisitWebsite} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Globe size={14} /> Visit Website
+              </button>
+            )}
+            <button className="btn btn-gh btn-sm" onClick={handleShare} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Share2 size={14} /> Share
+            </button>
+          </div>
         </div>
 
         <div className="card" style={{ padding: 'clamp(20px, 5vw, 40px)' }}>

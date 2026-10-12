@@ -344,6 +344,14 @@ function bookBody(book, expert) {
   const title = text(book.title);
   const author = text(book.author) || name;
   const otherBooks = (expert.booksList || []).filter((b) => isListed(b) && text(b.title) && text(b.title) !== title);
+  // The expert's optional book website. Normalised to an absolute URL and
+  // restricted to http(s) so a stray "javascript:" value can't become a link.
+  const websiteUrl = (() => {
+    const raw = text(book.websiteUrl);
+    if (!raw) return null;
+    const abs = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    return /^https?:\/\//i.test(abs) ? abs : null;
+  })();
 
   return breadcrumbs([
     { name: 'Home', url: '/' },
@@ -357,6 +365,7 @@ function bookBody(book, expert) {
     + `<p>by ${link(href(handle), author)}</p>`
     + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : '')
     + (text(book.format) ? `<p class="ssr-muted">${esc(text(book.format))}</p>` : '')
+    + (websiteUrl ? `<p>${link(websiteUrl, 'Visit Website', ' target="_blank" rel="noopener noreferrer nofollow"')}</p>` : '')
     + price(book.price, expert)
     + (book.overview ? `<section><h2>About this book</h2>${rich(book.overview)}</section>` : '')
     + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p>`
