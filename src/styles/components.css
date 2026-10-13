@@ -451,6 +451,43 @@
   }
 }
 
+/* ── BIO + SIDE CTAs ─────────────────────────────────────────────────────────
+   The bio card keeps its look and sits on the right; a narrow column of
+   social links and the "Read the blog" CTA runs down its left, one per line.
+   Below 768px the column drops above the bio so neither gets squeezed. */
+.profile-bio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  width: 100%;
+  margin-top: 20px;
+  text-align: left;
+}
+
+.profile-bio-aside {
+  flex: 0 0 170px;
+  width: 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+}
+
+@media (max-width: 768px) {
+  .profile-bio-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .profile-bio-aside {
+    flex-basis: auto;
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+}
+
 /* ── SELLING SECTION CARDS ──────────────────────────────────────────────────
    One card anatomy for every "things I sell" list: Offers, 1:1 Sessions,
    Subscriptions and Custom Offerings — and, for the shell and the action
