@@ -1165,125 +1165,90 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             )}
           </div>
 
-          {expert.tags?.length > 0 && (
+          {(expert.tags?.length > 0 || hasBlog || expert.twitter || expert.linkedin || expert.youtube || expert.whatsapp || expert.website) && (
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 }}>
-              {expert.tags.map((t) => (
+              {expert.tags?.map((t) => (
                 <span key={t} className="tag tag-gr">{t}</span>
               ))}
+              {hasBlog && (
+                <a
+                  href={`/${expert.handle}/blog`}
+                  onClick={(e) => { e.preventDefault(); nav('blog', { expertId: expert?.id || expert?.uid, expert }); }}
+                  style={{ fontSize: '.85rem', color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
+                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
+                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
+                >
+                  <FileText size={15} /> Blog
+                </a>
+              )}
+              {expert.twitter && (
+                <a
+                  href={expert.twitter.startsWith('http') ? expert.twitter : `https://${expert.twitter}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: '.85rem', color: 'var(--gd)', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
+                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
+                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
+                >
+                  Twitter(X)
+                </a>
+              )}
+              {expert.linkedin && (
+                <a
+                  href={expert.linkedin.startsWith('http') ? expert.linkedin : `https://${expert.linkedin}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: '.85rem', color: '#0A66C2', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
+                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
+                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
+                >
+                  LinkedIn
+                </a>
+              )}
+              {expert.youtube && (
+                <a
+                  href={expert.youtube.startsWith('http') ? expert.youtube : `https://${expert.youtube}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: '.85rem', color: '#FF0000', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
+                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
+                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
+                >
+                  YouTube
+                </a>
+              )}
+              {expert.whatsapp && (
+                <a
+                  href={`https://wa.me/${expert.whatsapp}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: '.85rem', color: '#25D366', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
+                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
+                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
+                >
+                  WhatsApp
+                </a>
+              )}
+              {expert.website && (
+                <a
+                  href={expert.website.startsWith('http') ? expert.website : `https://${expert.website}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: '.85rem', color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
+                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
+                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
+                >
+                  Website
+                </a>
+              )}
             </div>
           )}
 
-          {(() => {
-            // Social links + a "Read the blog" CTA, stacked one per line in a
-            // narrow column to the LEFT of the bio (see .profile-bio-row). The
-            // bio card itself is unchanged — it just shares the row. When there
-            // is nothing for the column and no bio, nothing renders; when there
-            // is a bio but no column items, the bio keeps its old full width.
-            const hasAside = hasBlog || expert.twitter || expert.linkedin
-              || expert.youtube || expert.whatsapp || expert.website;
-            if (!expert.bio && !hasAside) return null;
-
-            const linkStyle = (color) => ({
-              fontSize: '.85rem', color, display: 'flex', alignItems: 'center',
-              gap: 7, textDecoration: 'none', fontWeight: 600, padding: '2px 0',
-            });
-            const hover = (e) => (e.currentTarget.style.textDecoration = 'underline');
-            const unhover = (e) => (e.currentTarget.style.textDecoration = 'none');
-
-            const bioCard = expert.bio ? (
-              <div className="card" style={{ marginTop: 0, flex: '1 1 auto', minWidth: 0, padding: '24px 32px', textAlign: 'left' }}>
-                <ExpandableBio bio={expert.bio} />
-              </div>
-            ) : <div style={{ flex: '1 1 auto', minWidth: 0 }} />;
-
-            if (!hasAside) {
-              // No column items: render the bio exactly as before, full width.
-              return (
-                <div className="card" style={{ marginTop: 20, width: '100%', padding: '24px 32px', textAlign: 'left' }}>
-                  <ExpandableBio bio={expert.bio} />
-                </div>
-              );
-            }
-
-            return (
-              <div className="profile-bio-row">
-                <div className="profile-bio-aside">
-                  {hasBlog && (
-                    <a
-                      href={`/${expert.handle}/blog`}
-                      onClick={(e) => { e.preventDefault(); nav('blog', { expertId: expert?.id || expert?.uid, expert }); }}
-                      style={linkStyle('var(--teal)')}
-                      onMouseEnter={hover}
-                      onMouseLeave={unhover}
-                    >
-                      <FileText size={15} /> Read the blog
-                    </a>
-                  )}
-                  {expert.twitter && (
-                    <a
-                      href={expert.twitter.startsWith('http') ? expert.twitter : `https://${expert.twitter}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={linkStyle('var(--gd)')}
-                      onMouseEnter={hover}
-                      onMouseLeave={unhover}
-                    >
-                      <ExternalLink size={14} /> Twitter(X)
-                    </a>
-                  )}
-                  {expert.linkedin && (
-                    <a
-                      href={expert.linkedin.startsWith('http') ? expert.linkedin : `https://${expert.linkedin}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={linkStyle('#0A66C2')}
-                      onMouseEnter={hover}
-                      onMouseLeave={unhover}
-                    >
-                      <ExternalLink size={14} /> LinkedIn
-                    </a>
-                  )}
-                  {expert.youtube && (
-                    <a
-                      href={expert.youtube.startsWith('http') ? expert.youtube : `https://${expert.youtube}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={linkStyle('#FF0000')}
-                      onMouseEnter={hover}
-                      onMouseLeave={unhover}
-                    >
-                      <ExternalLink size={14} /> YouTube
-                    </a>
-                  )}
-                  {expert.whatsapp && (
-                    <a
-                      href={`https://wa.me/${expert.whatsapp}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={linkStyle('#25D366')}
-                      onMouseEnter={hover}
-                      onMouseLeave={unhover}
-                    >
-                      <ExternalLink size={14} /> WhatsApp
-                    </a>
-                  )}
-                  {expert.website && (
-                    <a
-                      href={expert.website.startsWith('http') ? expert.website : `https://${expert.website}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={linkStyle('var(--teal)')}
-                      onMouseEnter={hover}
-                      onMouseLeave={unhover}
-                    >
-                      <ExternalLink size={14} /> Website
-                    </a>
-                  )}
-                </div>
-                {bioCard}
-              </div>
-            );
-          })()}
+          {expert.bio && (
+            <div className="card" style={{ marginTop: 20, width: '100%', padding: '24px 32px', textAlign: 'left' }}>
+              <ExpandableBio bio={expert.bio} />
+            </div>
+          )}
 
         </div>
 
