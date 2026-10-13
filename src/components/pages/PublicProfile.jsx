@@ -29,7 +29,7 @@ import { avatarUrl } from '../../services/messagingService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { spaClick, profilePath } from '../../utils/spaLink';
-import { slugify } from '../../utils/slug';
+import { bookSlugOf } from '../../utils/slug';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
 import { ApproxPrice } from '../common/ApproxPrice';
@@ -1583,7 +1583,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
                     {/* A link so the book page is reachable by crawling —
                         the same /{handle}/{slug} App.jsx resolves. */}
                     <a
-                      href={profilePath(expert) && slugify(b.title) ? `${profilePath(expert)}/${slugify(b.title)}` : undefined}
+                      href={profilePath(expert) && bookSlugOf(b) ? `${profilePath(expert)}/${bookSlugOf(b)}` : undefined}
                       onClick={spaClick(() => handleOpenBook(b))}
                       style={{ display: 'block', textDecoration: 'none', fontFamily: 'var(--fu)', fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.3, cursor: 'pointer' }}
                     >

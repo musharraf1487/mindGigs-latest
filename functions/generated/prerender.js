@@ -1223,7 +1223,7 @@ function blogPostMeta(post, expert, postSlug) {
   const handle = normalizeText(expert?.handle).toLowerCase();
   const name = normalizeText(expert?.name) || handle || "Expert";
   const title = normalizeText(post.title);
-  const canonical = siteUrl(handle, "blog", normalizeText(postSlug || post.slug).toLowerCase());
+  const canonical = siteUrl(handle, "blog", normalizeText(post.slug || postSlug).toLowerCase());
   const description = truncate(normalizeText(post.excerpt), DESC_MAX);
   const image2 = safeImageUrl(post.image) || realImage(expert?.image) || DEFAULT_IMAGE;
   return {
@@ -1545,6 +1545,22 @@ function normalizeHandle(raw) {
 }
 function slugify(text2) {
   return String(text2 || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function normalizeSlug(text2) {
+  return String(text2 || "").toLowerCase().trim().replace(/[^a-z0-9-]+/g, "").replace(/-+/g, "-").replace(/^-+|-+$/g, "");
+}
+function bookSlugOf(book) {
+  return normalizeSlug(book?.slug) || slugify(book?.title);
+}
+function bookSlugMatches(book, incoming) {
+  const want = String(incoming || "").toLowerCase();
+  if (!want)
+    return false;
+  if (bookSlugOf(book) === want)
+    return true;
+  if (slugify(book?.title) === want)
+    return true;
+  return (book?.slugAliases || []).some((a) => String(a).toLowerCase() === want);
 }
 const MUTED$1 = "#64748B";
 const FONT_STACKS = {
@@ -2061,7 +2077,7 @@ function profileBody(expert, experts, posts) {
     const title = text(b.title);
     if (!title)
       return "";
-    return `<li>${image(b.coverUrl, title, 120)}<h3>${link(href(handle, slugify(title)), title)}</h3>` + (text(b.tagline) ? `<p>${esc(text(b.tagline))}</p>` : "") + price(b.price, expert) + "</li>";
+    return `<li>${image(b.coverUrl, title, 120)}<h3>${link(href(handle, bookSlugOf(b)), title)}</h3>` + (text(b.tagline) ? `<p>${esc(text(b.tagline))}</p>` : "") + price(b.price, expert) + "</li>";
   }) + itemsSection("Products", products, (p) => text(p.title) && `<li><h3>${esc(text(p.title))}</h3>` + rich(p.description || p.desc) + price(p.price, expert) + "</li>") + itemsSection("Custom Offerings", custom, (c) => text(c.title) && `<li><h3>${esc(text(c.title))}</h3>` + (text(c.duration) ? `<p class="ssr-muted">${esc(text(c.duration))}</p>` : "") + rich(c.desc) + price(c.price, expert) + "</li>") + itemsSection("Highlights", highlights, (h) => {
     const title = text(h.title);
     if (!title)
@@ -2088,7 +2104,7 @@ function bookBody(book, expert) {
     { name: "Experts", url: "/experts" },
     { name, url: href(handle) },
     { name: title }
-  ]) + "<article>" + image(book.coverUrl, title, 240) + `<h1>${esc(title)}</h1><p>by ${link(href(handle), author)}</p>` + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : "") + (text(book.format) ? `<p class="ssr-muted">${esc(text(book.format))}</p>` : "") + (websiteUrl ? `<p>${link(websiteUrl, "Visit Website", ' target="_blank" rel="noopener noreferrer nofollow"')}</p>` : "") + price(book.price, expert) + (book.overview ? `<section><h2>About this book</h2>${rich(book.overview)}</section>` : "") + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p></article>` + (otherBooks.length ? `<section><h2>More books by ${esc(name)}</h2><ul>${otherBooks.map((b) => `<li>${link(href(handle, slugify(b.title)), text(b.title))}</li>`).join("")}</ul></section>` : "");
+  ]) + "<article>" + image(book.coverUrl, title, 240) + `<h1>${esc(title)}</h1><p>by ${link(href(handle), author)}</p>` + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : "") + (text(book.format) ? `<p class="ssr-muted">${esc(text(book.format))}</p>` : "") + (websiteUrl ? `<p>${link(websiteUrl, "Visit Website", ' target="_blank" rel="noopener noreferrer nofollow"')}</p>` : "") + price(book.price, expert) + (book.overview ? `<section><h2>About this book</h2>${rich(book.overview)}</section>` : "") + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p></article>` + (otherBooks.length ? `<section><h2>More books by ${esc(name)}</h2><ul>${otherBooks.map((b) => `<li>${link(href(handle, bookSlugOf(b)), text(b.title))}</li>`).join("")}</ul></section>` : "");
 }
 function blogIndexBody(expert, posts) {
   const handle = normalizeHandle(expert.handle);
@@ -2170,11 +2186,11 @@ async function prerenderPath(rawPath, store) {
       return { status: 200, head: renderHead(blogMeta(expert)), body: chrome(blogIndexBody(expert, posts2), experts) };
     }
   } else if (second) {
-    const book = (expert.booksList || []).find((b) => isListed(b) && (b.slug ? String(b.slug).toLowerCase() === second : slugify(b.title) === second));
+    const book = (expert.booksList || []).find((b) => isListed(b) && bookSlugMatches(b, second));
     if (book) {
       return {
         status: 200,
-        head: renderHead(bookMeta(book, expert, second)),
+        head: renderHead(bookMeta(book, expert, bookSlugOf(book))),
         body: chrome(bookBody(book, expert), experts)
       };
     }
@@ -2217,7 +2233,7 @@ function renderSitemap(experts, postsByHandle) {
     for (const b of e.booksList || []) {
       if (!isListed(b))
         continue;
-      const slug = slugify(b.title);
+      const slug = bookSlugOf(b);
       if (slug)
         entries.push(urlEntry(`${SITE_ORIGIN}/${handle}/${slug}`));
     }

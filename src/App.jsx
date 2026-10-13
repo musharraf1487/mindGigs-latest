@@ -19,7 +19,7 @@ import { categorySlug, categoryFromSlug } from './data/categories';
 import { captureReferralFromUrl, REFERRAL_PARAM_LEGACY } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { intentDestination, savePendingIntent, clearPendingIntent } from './services/pendingIntentService';
-import { slugify } from './utils/slug';
+import { bookSlugOf, bookSlugMatches } from './utils/slug';
 import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, infoMeta, loginMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
@@ -590,7 +590,7 @@ export default function App() {
         // by BlogPostPage from the slug, because posts live in their own
         // collection rather than on the expert doc the way books do.
         const book = bookSlug
-          ? (expert.booksList || []).find(b => slugify(b.title) === bookSlug)
+          ? (expert.booksList || []).find(b => bookSlugMatches(b, bookSlug))
           : null;
         const nextPage = pendingPath.blog
           ? (pendingPath.postSlug ? 'blog-post' : 'blog')
@@ -606,7 +606,9 @@ export default function App() {
             activePostSlug: pendingPath.postSlug || null,
           },
           '',
-          blogPathFor(handle, pendingPath, bookSlug),
+          // Rewrite to the book's canonical slug, so a legacy or aliased link
+          // that just resolved cleans up to the current address in the bar.
+          blogPathFor(handle, pendingPath, book ? bookSlugOf(book) : bookSlug),
         );
       } catch (err) {
         // Swallowed on purpose: the listener below is still running and will
@@ -664,7 +666,7 @@ export default function App() {
         const match = live.find(e => e.handle === pendingPath.handle);
         if (match) {
           const book = pendingPath.bookSlug
-            ? (match.booksList || []).find(b => slugify(b.title) === pendingPath.bookSlug)
+            ? (match.booksList || []).find(b => bookSlugMatches(b, pendingPath.bookSlug))
             : null;
           setActiveExpert(match);
           setActiveExpertId(match.id);
@@ -687,7 +689,7 @@ export default function App() {
             window.history.replaceState(
               { page: 'book-detail', expertId: match.id, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: book },
               '',
-              `/${pendingPath.handle}/${pendingPath.bookSlug}`
+              `/${pendingPath.handle}/${bookSlugOf(book)}`
             );
           } else {
             setPage('public-profile');
@@ -881,7 +883,7 @@ export default function App() {
     } else if (p === 'public-profile') {
       urlPath = resolvedForNav?.handle ? '/' + resolvedForNav.handle : '/';
     } else if (p === 'book-detail') {
-      const bookSlug = ctx?.book?.title ? slugify(ctx.book.title) : '';
+      const bookSlug = ctx?.book ? bookSlugOf(ctx.book) : '';
       urlPath = resolvedForNav?.handle && bookSlug ? `/${resolvedForNav.handle}/${bookSlug}` : '/';
     } else if (p === 'blog') {
       urlPath = resolvedForNav?.handle ? `/${resolvedForNav.handle}/blog` : '/';
@@ -962,7 +964,7 @@ export default function App() {
     if (page === 'public-profile') {
       meta = expertMeta(resolvedExpert);
     } else if (page === 'book-detail') {
-      meta = bookMeta(activeBook, resolvedExpert, activeBook?.title ? slugify(activeBook.title) : '');
+      meta = bookMeta(activeBook, resolvedExpert, activeBook ? bookSlugOf(activeBook) : '');
     } else if (page === 'blog') {
       meta = blogMeta(resolvedExpert);
     } else if (page === 'blog-post') {

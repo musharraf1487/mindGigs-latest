@@ -3315,6 +3315,35 @@ function slugifyTitle(text) {
     .replace(/^-+|-+$/g, '');
 }
 
+// Must stay identical to normalizeSlug in src/utils/slug.js — the dash-free
+// transform used for a book's stored custom slug (author-typed dashes are kept,
+// spaces are dropped).
+function normalizeSlug(text) {
+  return String(text || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]+/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// Canonical slug for a book: stored custom slug wins, else the legacy title
+// slug. Mirrors bookSlugOf in src/utils/slug.js.
+function bookSlugOf(book) {
+  return normalizeSlug(book && book.slug) || slugifyTitle(book && book.title);
+}
+
+// Whether an incoming URL slug addresses this book — tolerant so links shared
+// before a custom slug was set still resolve. Mirrors bookSlugMatches in
+// src/utils/slug.js.
+function bookSlugMatches(book, incoming) {
+  const want = String(incoming || '').toLowerCase();
+  if (!want) return false;
+  if (bookSlugOf(book) === want) return true;
+  if (slugifyTitle(book && book.title) === want) return true;
+  return ((book && book.slugAliases) || []).some((a) => String(a).toLowerCase() === want);
+}
+
 // Mirrors the frontend's isExplicitlyFree: a price has to actually say zero.
 // "Contact for pricing" has no digits at all and is emphatically not free.
 function isFreePriceString(price) {
@@ -3328,7 +3357,7 @@ async function findExpertBook(expertId, bookSlug) {
   const snap = await db.collection('users').doc(expertId).get();
   if (!snap.exists) return null;
   const list = snap.data().booksList || [];
-  return list.find((b) => slugifyTitle(b && b.title) === bookSlug) || null;
+  return list.find((b) => bookSlugMatches(b, bookSlug)) || null;
 }
 
 /**
@@ -3847,10 +3876,10 @@ exports.endImpersonation = onRequest({ secrets: ['CLIENT_URL'] }, async (req, re
 //    Either filter would hand those experts a generic card — the precise case
 //    this function exists to fix.
 //
-// 2. BOOK MATCHING uses slugify(book.title). Books carry no `slug` field; the
-//    shareable URL is built from the title by src/utils/slug.js, and App.jsx
-//    resolves it the same way. A `b.slug` comparison would never match, so
-//    every book link would silently fall back to the expert's card.
+// 2. BOOK MATCHING uses bookSlugMatches: a book may now carry a stored custom
+//    `slug` (and `slugAliases`), but one saved before that still has none and is
+//    addressed by its title slug. The match is tolerant of both plus any alias,
+//    exactly like src/utils/slug.js and App.jsx, so every link resolves.
 //
 const OG_RESERVED_HANDLES = new Set([
   // Mirrors RESERVED_HANDLES in src/services/handleService.js — these paths are
@@ -3984,7 +4013,23 @@ async function ogLookupPost(handle, slug) {
     .where('status', '==', 'published')
     .limit(1)
     .get();
-  return q.empty ? null : q.docs[0].data();
+  if (!q.empty) return q.docs[0].data();
+  // Fall back to a superseded slug so a link shared before the author changed
+  // the post's URL still resolves. Mirrors getPublishedPost in blogService.js.
+  // Guarded so a still-building index degrades to "not found" (→ profile card)
+  // rather than erroring the whole prerender/OG response.
+  try {
+    const aliased = await db.collection('blogPosts')
+      .where('handle', '==', handle)
+      .where('slugAliases', 'array-contains', slug)
+      .where('status', '==', 'published')
+      .limit(1)
+      .get();
+    return aliased.empty ? null : aliased.docs[0].data();
+  } catch (err) {
+    console.error('Alias lookup failed (slugAliases index may still be building):', err);
+    return null;
+  }
 }
 
 /** Published posts for a blog index card and its ItemList. */
@@ -4070,7 +4115,9 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
       || ogTruncate(ogPlainText(book.overview), 160)
       || `Buy ${title} on mindGigs`;
     if (book.coverUrl) og.image = book.coverUrl;
-    og.url = `${clientUrl}/${handle}/${bookSlug}`;
+    // Canonical address, so a scrape of a legacy/aliased link still advertises
+    // the current URL. (bookSlug is kept in the signature for the caller.)
+    og.url = `${clientUrl}/${handle}/${bookSlugOf(book) || bookSlug}`;
     og.type = 'book';
   };
 
@@ -4163,12 +4210,10 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
       + renderPostBlocks(post.blocks, post.style);
   };
 
+  // Tolerant: a stored custom slug, the legacy title slug, or any alias all
+  // resolve, so an OG scrape of an old shared link still finds the book.
   const findBook = (expert, bookSlug) =>
-    (expert.booksList || []).find((b) => {
-      // `slug` is honoured if a book ever grows one; today the URL is the title.
-      if (b.slug) return String(b.slug).toLowerCase() === bookSlug;
-      return ogSlugify(b.title) === bookSlug;
-    });
+    (expert.booksList || []).find((b) => bookSlugMatches(b, bookSlug));
 
   try {
     // The directory's own pages, which are NOT expert profiles:

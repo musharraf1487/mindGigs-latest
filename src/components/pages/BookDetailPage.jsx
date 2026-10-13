@@ -5,7 +5,7 @@ import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../
 import { initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
-import { slugify } from '../../utils/slug';
+import { bookSlugOf } from '../../utils/slug';
 import { spaClick, profilePath } from '../../utils/spaLink';
 import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef } from '../../utils/book';
 import { BookDownloadModal } from '../common/BookDownloadModal';
@@ -149,7 +149,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
 
   const handleShare = () => {
     if (!expert?.handle) { notify('This profile has no public link yet.', 'warn'); return; }
-    const url = `https://mindgigs.com/${expert.handle}/${slugify(book.title)}`;
+    const url = `https://mindgigs.com/${expert.handle}/${bookSlugOf(book)}`;
     navigator.clipboard.writeText(url);
     notify('Book link copied!');
   };

@@ -57,7 +57,7 @@ import {
 } from '../utils/seo';
 import { EXPERT_CATEGORIES, categoryFromSlug, categorySlug, normalizeCategory } from '../data/categories';
 import { RESERVED_HANDLES, normalizeHandle } from '../utils/handles';
-import { slugify } from '../utils/slug';
+import { bookSlugOf, bookSlugMatches } from '../utils/slug';
 import { formatOfferPrice } from '../utils/price';
 import { syntaxToHtml } from '../utils/richTextSyntax';
 import { safeExternalUrl } from '../utils/externalUrl';
@@ -311,7 +311,7 @@ function profileBody(expert, experts, posts) {
     + itemsSection('Books', books, (b) => {
       const title = text(b.title);
       if (!title) return '';
-      return `<li>${image(b.coverUrl, title, 120)}<h3>${link(href(handle, slugify(title)), title)}</h3>`
+      return `<li>${image(b.coverUrl, title, 120)}<h3>${link(href(handle, bookSlugOf(b)), title)}</h3>`
         + (text(b.tagline) ? `<p>${esc(text(b.tagline))}</p>` : '') + price(b.price, expert) + '</li>';
     })
     + itemsSection('Products', products, (p) => text(p.title) && `<li><h3>${esc(text(p.title))}</h3>`
@@ -371,7 +371,7 @@ function bookBody(book, expert) {
     + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p>`
     + '</article>'
     + (otherBooks.length
-      ? `<section><h2>More books by ${esc(name)}</h2><ul>${otherBooks.map((b) => `<li>${link(href(handle, slugify(b.title)), text(b.title))}</li>`).join('')}</ul></section>`
+      ? `<section><h2>More books by ${esc(name)}</h2><ul>${otherBooks.map((b) => `<li>${link(href(handle, bookSlugOf(b)), text(b.title))}</li>`).join('')}</ul></section>`
       : '');
 }
 
@@ -515,13 +515,11 @@ export async function prerenderPath(rawPath, store) {
     }
     // No blog: the app shows the profile, so the profile is what this is.
   } else if (second) {
-    const book = (expert.booksList || []).find((b) => isListed(b) && (
-      b.slug ? String(b.slug).toLowerCase() === second : slugify(b.title) === second
-    ));
+    const book = (expert.booksList || []).find((b) => isListed(b) && bookSlugMatches(b, second));
     if (book) {
       return {
         status: 200,
-        head: renderHead(bookMeta(book, expert, second)),
+        head: renderHead(bookMeta(book, expert, bookSlugOf(book))),
         body: chrome(bookBody(book, expert), experts),
       };
     }
@@ -582,7 +580,7 @@ export function renderSitemap(experts, postsByHandle) {
 
     for (const b of (e.booksList || [])) {
       if (!isListed(b)) continue;
-      const slug = slugify(b.title);
+      const slug = bookSlugOf(b);
       if (slug) entries.push(urlEntry(`${SITE_ORIGIN}/${handle}/${slug}`));
     }
   }

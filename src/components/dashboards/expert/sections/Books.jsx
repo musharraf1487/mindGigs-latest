@@ -10,7 +10,7 @@ import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { getBookPurchaseFlags, formatFileSize } from '../../../../utils/book';
-import { slugify } from '../../../../utils/slug';
+import { normalizeSlug, normalizeSlugInput, bookSlugOf } from '../../../../utils/slug';
 import { generateBrandedQRCode, downloadQRCode } from '../../../../utils/qrCode';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
@@ -22,6 +22,10 @@ const MAX_PDF_BYTES = 50 * 1024 * 1024;
 
 const EMPTY_BOOK = {
   title: '',
+  // The book's public sub-URL: mindgigs.com/{handle}/{slug}. Blank means "derive
+  // it from the title" (dash-free) — the author only fills this in to choose a
+  // custom address. Written on save by the Books section; see normalizeSlug.
+  slug: '',
   author: '',
   tagline: '',
   format: 'Ebook',
@@ -90,7 +94,7 @@ function BookCoverThumb({ coverUrl, size = 64 }) {
   );
 }
 
-function BookModal({ book, onSave, onClose, onDelete, notify }) {
+function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
   const { currentUser, currency } = useAuth();
   const isNew = !book;
   const [form, setForm] = useState(() => {
@@ -351,6 +355,26 @@ function BookModal({ book, onSave, onClose, onDelete, notify }) {
                 </div>
 
                 <div className="mg-field">
+                  <label className="mg-field-label">Custom URL <span className="opt">(optional)</span></label>
+                  {/* The author's public address for the book. Typed dashes are
+                      kept; spaces are dropped (no auto-dashes). Blank falls back
+                      to the title, dash-free. normalizeSlug keeps the input
+                      URL-safe as they type. */}
+                  <input
+                    className="input"
+                    type="text"
+                    value={form.slug || ''}
+                    onChange={(e) => set('slug', normalizeSlugInput(e.target.value))}
+                    placeholder={normalizeSlug(form.title) || 'your-book-url'}
+                    style={{ width: '100%' }}
+                  />
+                  <div className="mg-field-hint">
+                    mindgigs.com/{handle || 'your-handle'}/<strong>{normalizeSlug(form.slug) || normalizeSlug(form.title) || 'your-book-url'}</strong>
+                    {' · '}leave blank to use the title. You can type dashes if you want them.
+                  </div>
+                </div>
+
+                <div className="mg-field">
                   <label className="mg-field-label">Author <span className="opt">(only if different from you)</span></label>
                   <input className="input" type="text" value={form.author} onChange={(e) => set('author', e.target.value)} placeholder="Leave blank to use your profile name" style={{ width: '100%' }} />
                 </div>
@@ -524,7 +548,7 @@ function BookQRModal({ book, url, notify, onClose }) {
     return () => { cancelled = true; };
   }, [url]);
 
-  const fileName = `mindgigs-${slugify(book.title) || 'book'}-qr.png`;
+  const fileName = `mindgigs-${bookSlugOf(book) || 'book'}-qr.png`;
 
   // Popup blockers return null from window.open(), which the naive version
   // dereferenced straight into a TypeError — surface it as a warning instead.
@@ -648,8 +672,26 @@ export function Books({ user, expertData, notify }) {
   // sends the expert to claim one instead of printing a code that 404s.
   const handle = user?.handle || expertData?.handle || '';
   const bookUrl = (book) => {
-    const slug = slugify(book?.title);
+    const slug = bookSlugOf(book);
     return handle && slug ? `https://mindgigs.com/${handle}/${slug}` : null;
+  };
+
+  // Resolves the slug a book should be SAVED with. Takes the author's custom URL
+  // if they typed one, else the title (dash-free), de-dupes it against this
+  // author's other books (-2, -3, …), and — when an existing book's slug
+  // changes — keeps the previous canonical slug in slugAliases so links shared
+  // before the change still resolve. See bookSlugMatches in utils/slug.
+  const resolveBookSlug = (form, prevBook) => {
+    const base = normalizeSlug(form.slug) || normalizeSlug(form.title) || 'book';
+    const taken = new Set(
+      books.filter((b) => b.id !== prevBook?.id).map((b) => bookSlugOf(b)),
+    );
+    let slug = base;
+    for (let n = 2; taken.has(slug) && n < 200; n += 1) slug = `${base}-${n}`;
+    const aliases = new Set(prevBook?.slugAliases || []);
+    const prevSlug = prevBook ? bookSlugOf(prevBook) : null;
+    if (prevSlug && prevSlug !== slug) aliases.add(prevSlug);
+    return { slug, slugAliases: [...aliases].filter(Boolean).slice(-10) };
   };
 
   const openQR = (book) => {
@@ -686,7 +728,7 @@ export function Books({ user, expertData, notify }) {
 
   const handleCreate = async (form) => {
     const previous = books;
-    const newBook = { ...form, id: Date.now().toString(36) };
+    const newBook = { ...form, ...resolveBookSlug(form, null), id: Date.now().toString(36) };
     const updated = [newBook, ...books];
     setBooks(updated);
     setShowCreate(false);
@@ -696,7 +738,9 @@ export function Books({ user, expertData, notify }) {
 
   const handleEdit = async (form) => {
     const previous = books;
-    const updated = books.map((b) => (b.id === editBook.id ? { ...form, id: b.id } : b));
+    const updated = books.map((b) => (
+      b.id === editBook.id ? { ...form, ...resolveBookSlug(form, editBook), id: b.id } : b
+    ));
     setBooks(updated);
     setEditBook(null);
     if (await saveToFirestore(updated)) notify && notify('Book updated!');
@@ -724,8 +768,8 @@ export function Books({ user, expertData, notify }) {
 
   return (
     <>
-      {showCreate && <BookModal book={null} onSave={handleCreate} onClose={() => setShowCreate(false)} notify={notify} />}
-      {editBook && <BookModal book={editBook} onSave={handleEdit} onClose={() => setEditBook(null)} onDelete={handleDelete} notify={notify} />}
+      {showCreate && <BookModal book={null} onSave={handleCreate} onClose={() => setShowCreate(false)} notify={notify} handle={handle} />}
+      {editBook && <BookModal book={editBook} onSave={handleEdit} onClose={() => setEditBook(null)} onDelete={handleDelete} notify={notify} handle={handle} />}
       {qrBook && <BookQRModal book={qrBook} url={bookUrl(qrBook)} notify={notify} onClose={() => setQrBook(null)} />}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 30 }}>

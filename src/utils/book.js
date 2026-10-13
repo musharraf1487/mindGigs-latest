@@ -1,4 +1,4 @@
-import { slugify } from './slug';
+import { bookSlugOf } from './slug';
 
 // Buy Now, Buy on Amazon and the expert's own custom button are independently
 // optional purchase options for a book. Existing books saved before this became
@@ -56,11 +56,16 @@ export function bookHasDownload(book) {
  *
  * Books are an array on the expert's user doc and carry no persistent id of
  * their own: the dashboard re-derives `book-${index}` on every load and strips
- * it again before writing. The expert plus the slug of the title is therefore
- * the only stable handle, and it's already what /{handle}/{book-slug} uses.
+ * it again before writing. The expert plus the book's slug is therefore the
+ * only stable handle, and it's already what /{handle}/{book-slug} uses.
+ *
+ * Uses the canonical slug (bookSlugOf): the stored custom slug if the author
+ * set one, else the legacy title slug. Old purchases keep resolving even when a
+ * book's slug changes, because buyerOwnsBook (functions/index.js) also matches
+ * a purchase by item title, not only by this ref.
  */
 export function buildBookRef(expertId, book) {
-  const slug = slugify(book?.title);
+  const slug = bookSlugOf(book);
   return expertId && slug ? `${expertId}__${slug}` : null;
 }
 

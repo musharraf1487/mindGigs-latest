@@ -302,7 +302,10 @@ export function blogPostMeta(post, expert, postSlug) {
   const handle = normalizeText(expert?.handle).toLowerCase();
   const name = normalizeText(expert?.name) || handle || 'Expert';
   const title = normalizeText(post.title);
-  const canonical = siteUrl(handle, 'blog', normalizeText(postSlug || post.slug).toLowerCase());
+  // The post's own slug is authoritative: if the page was reached by a
+  // superseded alias (see slugAliases), the canonical must still point at the
+  // current address, not the alias in the URL.
+  const canonical = siteUrl(handle, 'blog', normalizeText(post.slug || postSlug).toLowerCase());
   const description = truncate(normalizeText(post.excerpt), DESC_MAX);
   const image = safeImageUrl(post.image) || realImage(expert?.image) || DEFAULT_IMAGE;
 

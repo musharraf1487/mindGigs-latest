@@ -10,8 +10,9 @@ import { EMAIL_DEFAULTS } from '../../../../utils/newsletterRenderer';
 import { createBlock, hasContent, wordCount } from '../../../../utils/newsletterBlocks';
 import { renderPostBlocks } from '../../../../utils/blogRenderer';
 import {
-  getMyPosts, createPost, updatePost, deletePost, makeSlug,
+  getMyPosts, createPost, updatePost, deletePost,
 } from '../../../../services/blogService';
+import { normalizeSlug, normalizeSlugInput } from '../../../../utils/slug';
 import { BroadcastComposer } from './newsletter/BroadcastComposer';
 
 /**
@@ -159,8 +160,9 @@ export function Blog({ user, notify }) {
       if (editing.id) {
         const patch = await updatePost(
           editing.id,
-          { title, blocks, style, status: nextStatus },
+          { title, slug: editing.slug ?? '', blocks, style, status: nextStatus },
           editing,
+          posts.map((p) => p.slug),
         );
         setEditing((prev) => ({ ...prev, ...patch }));
       } else {
@@ -171,6 +173,7 @@ export function Blog({ user, notify }) {
           expertId: currentUser.uid,
           handle,
           title,
+          slug: editing.slug,
           blocks,
           style,
           status: nextStatus,
@@ -210,7 +213,7 @@ export function Blog({ user, notify }) {
   if (editing) {
     const words = wordCount(editing.doc.blocks);
     const isPublished = editing.status === 'published';
-    const slugPreview = editing.slug || makeSlug(editing.title || 'Untitled post', posts.map((p) => p.slug));
+    const slugPreview = normalizeSlug(editing.slug) || normalizeSlug(editing.title) || 'your-post-url';
 
     return (
       <div>
@@ -231,15 +234,25 @@ export function Blog({ user, notify }) {
             style={{ fontSize: '1.15rem', fontWeight: 700, fontFamily: 'var(--fu)' }}
           />
           {handle && (
-            <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 8 }}>
-              {/* The URL is shown while typing so the writer sees the address
-                  the title is producing before it is fixed at first save. */}
-              mindgigs.com/{handle}/blog/<strong>{slugPreview}</strong>
-              {editing.slug && (
-                <span style={{ marginLeft: 8, opacity: 0.75 }}>
-                  · the address is set at first save and won't change if you edit the title
-                </span>
-              )}
+            <div style={{ marginTop: 10 }}>
+              {/* Editable custom URL. Dashes the author types are kept; spaces
+                  are dropped (no auto-dashes). Blank derives it from the title.
+                  Changing it on an existing post keeps the old address working
+                  (see updatePost / slugAliases). */}
+              <label style={{ fontSize: '0.72rem', color: 'var(--mu)', display: 'block', marginBottom: 4 }}>
+                Custom URL <span style={{ opacity: 0.7 }}>(optional — leave blank to use the title)</span>
+              </label>
+              <input
+                className="input"
+                value={editing.slug ?? ''}
+                onChange={(e) => setEditing({ ...editing, slug: normalizeSlugInput(e.target.value) })}
+                placeholder={normalizeSlug(editing.title) || 'your-post-url'}
+                style={{ fontSize: '0.85rem' }}
+              />
+              <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 6 }}>
+                mindgigs.com/{handle}/blog/<strong>{slugPreview}</strong>
+                <span style={{ marginLeft: 8, opacity: 0.75 }}>· you can type dashes if you want them</span>
+              </div>
             </div>
           )}
         </div>

@@ -12,7 +12,13 @@
  *                            renamePostHandles() when a handle changes; the
  *                            rules require every write to match the live one.
  *   title       : string
- *   slug        : string   — slugified title, unique per handle (see makeSlug)
+ *   slug        : string   — the post's URL segment, unique per handle. Defaults
+ *                            to the title (dash-free, see makeSlug) but the
+ *                            author can set a custom one in the editor.
+ *   slugAliases : string[]? — previous slugs this post used to live at, kept so
+ *                            a link shared before a slug change still resolves
+ *                            (see getPublishedPost). Absent until the slug is
+ *                            first changed.
  *   excerpt     : string   — first ~200 chars of plain text, for cards, meta
  *                            descriptions and the Article schema
  *   blocks      : the same section array the newsletter composer edits (see
@@ -45,7 +51,7 @@ import {
   query, where, orderBy, limit as fbLimit, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { slugify } from '../utils/slug';
+import { normalizeSlug } from '../utils/slug';
 import { blocksToPlainText } from '../utils/newsletterRenderer';
 
 const COL = 'blogPosts';
@@ -62,15 +68,17 @@ export function buildExcerpt(blocks, max = 200) {
 }
 
 /**
- * A URL-safe slug for a title, unique within this expert's blog.
+ * A URL-safe slug, unique within this expert's blog.
  *
- * Uniqueness is per handle, not global: two experts may both write "Getting
- * Started" and each deserves /their-handle/blog/getting-started. Collisions
- * within one blog get -2, -3, … rather than being rejected, since a writer
- * republishing on a similar theme shouldn't have to invent a different title.
+ * Pass the author's custom URL if they typed one, else the title — either way
+ * it is normalised (dash-free by default; author-typed dashes are kept, see
+ * normalizeSlug). Uniqueness is per handle, not global: two experts may both
+ * write "Getting Started" and each deserves /their-handle/blog/gettingstarted.
+ * Collisions within one blog get -2, -3, … rather than being rejected, since a
+ * writer republishing on a similar theme shouldn't have to invent a new title.
  */
 export function makeSlug(title, taken = []) {
-  const base = slugify(title) || 'post';
+  const base = normalizeSlug(title) || 'post';
   const used = new Set(taken.filter(Boolean));
   if (!used.has(base)) return base;
   for (let n = 2; n < 200; n += 1) {
@@ -115,15 +123,21 @@ export async function getPublishedPost(handle, slug) {
   const clean = String(handle || '').toLowerCase();
   const cleanSlug = String(slug || '').toLowerCase();
   if (!clean || !cleanSlug) return null;
-  const snap = await getDocs(query(
-    collection(db, COL),
-    where('handle', '==', clean),
-    where('slug', '==', cleanSlug),
-    where('status', '==', 'published'),
-    fbLimit(1),
-  ));
-  const found = snap.docs[0];
-  return found ? { id: found.id, ...found.data() } : null;
+  const base = [collection(db, COL), where('handle', '==', clean), where('status', '==', 'published')];
+  const exact = await getDocs(query(...base, where('slug', '==', cleanSlug), fbLimit(1)));
+  if (exact.docs[0]) return { id: exact.docs[0].id, ...exact.docs[0].data() };
+  // Fall back to a superseded slug: a link shared before the author changed the
+  // post's URL still resolves. The page then rewrites to the canonical slug.
+  // Guarded so a still-building composite index degrades to a clean "not found"
+  // rather than throwing at the reader.
+  try {
+    const aliased = await getDocs(query(...base, where('slugAliases', 'array-contains', cleanSlug), fbLimit(1)));
+    const found = aliased.docs[0];
+    return found ? { id: found.id, ...found.data() } : null;
+  } catch (err) {
+    console.error('Alias lookup failed (slugAliases index may still be building):', err);
+    return null;
+  }
 }
 
 export async function getPost(id) {
@@ -132,14 +146,15 @@ export async function getPost(id) {
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
 
-export async function createPost({ expertId, handle, title, blocks, style, status = 'draft', takenSlugs = [] }) {
+export async function createPost({ expertId, handle, title, slug, blocks, style, status = 'draft', takenSlugs = [] }) {
   const now = new Date().toISOString();
   const cleanTitle = String(title || '').trim() || 'Untitled post';
   const payload = {
     expertId,
     handle: String(handle || '').toLowerCase(),
     title: cleanTitle,
-    slug: makeSlug(cleanTitle, takenSlugs),
+    // A custom slug the author typed wins; otherwise derive it from the title.
+    slug: makeSlug(slug || cleanTitle, takenSlugs),
     excerpt: buildExcerpt(blocks),
     blocks: blocks || [],
     style: style || {},
@@ -159,14 +174,33 @@ export async function createPost({ expertId, handle, title, blocks, style, statu
  * again: it is the dateline readers and Google see, and moving it on every
  * typo fix would reorder the blog and re-date the article. A post pulled back
  * to draft keeps its original date for when it returns.
+ *
+ * A `slug` in the patch is the author's requested URL. It is normalised and
+ * de-duped against `takenSlugs`; if it genuinely differs from the current slug
+ * the old one is kept in `slugAliases` so prior links still resolve, and if it
+ * resolves to the unchanged slug the field is dropped so the address holds.
  */
-export async function updatePost(id, patch, existing = {}) {
+export async function updatePost(id, patch, existing = {}, takenSlugs = []) {
   const now = new Date().toISOString();
   const next = { ...patch, updatedAt: now };
 
   if (patch.blocks) next.excerpt = buildExcerpt(patch.blocks);
   if (patch.title) next.title = String(patch.title).trim() || 'Untitled post';
   if (patch.status === 'published' && !existing.publishedAt) next.publishedAt = now;
+
+  if (patch.slug !== undefined) {
+    const taken = (takenSlugs || []).filter((s) => s && s !== existing.slug);
+    const desired = makeSlug(patch.slug || next.title || existing.title || 'post', taken);
+    if (desired !== existing.slug) {
+      next.slug = desired;
+      const aliases = new Set(existing.slugAliases || []);
+      if (existing.slug) aliases.add(existing.slug);
+      aliases.delete(desired);
+      next.slugAliases = [...aliases].filter(Boolean).slice(-10);
+    } else {
+      delete next.slug; // unchanged — leave the stored address alone
+    }
+  }
 
   await updateDoc(doc(db, COL, id), next);
   return next;
