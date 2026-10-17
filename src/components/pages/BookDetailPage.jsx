@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, Share2, Globe } from 'lucide-react';
+import { ArrowLeft, BookOpen, Share2, Globe, Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
@@ -7,7 +7,7 @@ import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { renderFormattedText } from '../../utils/richText';
 import { bookSlugOf } from '../../utils/slug';
 import { spaClick, profilePath } from '../../utils/spaLink';
-import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef } from '../../utils/book';
+import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef, bookHasDownload } from '../../utils/book';
 import { BookDownloadModal } from '../common/BookDownloadModal';
 import { OrderSummaryModal } from './PublicProfile';
 
@@ -221,6 +221,29 @@ export function BookDetailPage({ nav, notify, expert, book }) {
             <CoverPanel url={book.coverUrl} label="Front Cover" />
             {book.backCoverUrl && <CoverPanel url={book.backCoverUrl} label="Back Cover" />}
           </div>
+
+          {/* A small quick-access download sitting right under the covers, so a
+              visitor who just wants the book doesn't have to scroll past the
+              overview to the full CTA below. Same gated flow as "Buy Now":
+              a free book downloads instantly, a paid one routes through checkout
+              first. Shown only when there's actually a file/link to deliver. */}
+          {(() => {
+            const { buyNow } = getBookPurchaseFlags(book);
+            if (!buyNow || !bookHasDownload(book)) return null;
+            const free = bookFile && parsePriceCents(book.price) === 0;
+            return (
+              <div style={{ textAlign: 'center', marginBottom: 24 }}>
+                <button
+                  className="btn btn-pr btn-sm"
+                  disabled={checkoutLoading}
+                  onClick={handleBuyBookNow}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Download size={14} /> {checkoutLoading ? '...' : (free ? 'Download Free' : 'Download')}
+                </button>
+              </div>
+            );
+          })()}
 
           <div style={{ textAlign: 'center', marginBottom: 24 }}>
             {/* An <h1>, not a <div> — the book is this page's subject, and
