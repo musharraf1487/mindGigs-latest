@@ -196,6 +196,11 @@ function HeroFanBackground({ experts }) {
                                     src={exp.image}
                                     alt=""
                                     referrerPolicy="no-referrer"
+                                    decoding="async"
+                                    /* The center card is the hero's LCP element: load it eagerly
+                                       and at high priority, and lazy-load the fanned-out rest. */
+                                    loading={i === center ? 'eager' : 'lazy'}
+                                    fetchpriority={i === center ? 'high' : 'low'}
                                     style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center' }}
                                 />
                             ) : (

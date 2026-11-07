@@ -49,16 +49,32 @@
   <meta name="twitter:image" content="https://www.mindgigs.com/images/og-default.svg" />
   <!-- /ssr-head -->
 
-  <!-- Google tag (gtag.js). Moved below the meta block so the head opens with
-       the tags crawlers care about — several stop parsing after a byte budget
-       and would otherwise spend it on analytics. -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-KQ4QSRTLE0"></script>
+  <!-- ── Fonts ─────────────────────────────────────────────────────────────
+       Loaded here in the initial HTML (not via @import inside globals.css, a
+       JS-loaded stylesheet) so the browser starts the font fetch on first
+       parse instead of after the JS/CSS chain resolves. preconnect warms the
+       Google Fonts + gstatic origins; the firebasestorage preconnect warms the
+       host the LCP expert avatars load from. Sits OUTSIDE the ssr-head markers
+       so it survives the per-page pre-render. Dropped the unused 300 weight. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=DM+Serif+Display:ital@0;1&display=swap" />
+
+  <!-- Google tag (gtag.js). The loader is deferred to the window 'load' event
+       so its ~180KB stays off the critical path. The dataLayer stub below still
+       captures gtag() calls made before it loads and replays them after. -->
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     gtag('js', new Date());
-
     gtag('config', 'G-KQ4QSRTLE0');
+    window.addEventListener('load', function () {
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=G-KQ4QSRTLE0';
+      document.head.appendChild(s);
+    });
   </script>
 
   <!-- ── Favicons ──────────────────────────────────────────────────────────

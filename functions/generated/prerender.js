@@ -1393,22 +1393,36 @@ function expertLd(expert, canonical) {
     return null;
   const image2 = realImage(expert.image);
   const description = truncate(normalizeText(expert.headline) || plainText(expert.bio), 300);
-  const sessions = Array.isArray(expert.sessionsList) ? expert.sessionsList : [];
-  const offers = sessions.map((s) => {
-    const offer = offerNode(s?.price, expert, canonical);
+  const offerFrom = (item, itemType) => {
+    const offer = offerNode(item?.price, expert, canonical);
     if (!offer)
       return null;
-    const title = normalizeText(s?.title);
+    const title = normalizeText(item?.title);
+    const duration = normalizeText(item?.duration);
     return {
-      "@type": "Offer",
       ...offer,
       itemOffered: {
-        "@type": "Service",
+        "@type": itemType,
         name: title || `1-on-1 session with ${name}`,
-        ...normalizeText(s?.duration) ? { termsOfService: normalizeText(s.duration) } : {}
+        ...duration ? { description: duration } : {}
       }
     };
-  }).filter(Boolean);
+  };
+  const listOffers = (list, itemType) => (Array.isArray(list) ? list : []).map((i) => offerFrom(i, itemType)).filter(Boolean);
+  const offers = [
+    ...listOffers(expert.sessionsList, "Service"),
+    ...listOffers(expert.subscriptionsList, "Service"),
+    ...listOffers(expert.productsList, "Product")
+  ];
+  const asUrl = (v) => {
+    const t = normalizeText(v);
+    if (!t)
+      return null;
+    return /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, "")}`;
+  };
+  const sameAs = [expert.linkedin, expert.twitter, expert.youtube, expert.website].map(asUrl).filter(Boolean);
+  const headline = normalizeText(expert.headline);
+  const jobTitle = headline ? truncate(headline.split(/[|•·]/)[0].trim() || headline, 70) : null;
   const person = {
     "@type": "Person",
     "@id": `${canonical}#person`,
@@ -1416,9 +1430,11 @@ function expertLd(expert, canonical) {
     url: canonical,
     ...description ? { description } : {},
     ...image2 ? { image: image2 } : {},
-    ...normalizeText(expert.headline) ? { jobTitle: normalizeText(expert.headline) } : {},
+    ...jobTitle ? { jobTitle } : {},
+    ...sameAs.length ? { sameAs } : {},
     ...offers.length ? { makesOffer: offers } : {}
   };
+  const modified = typeof expert.updatedAt === "string" ? expert.updatedAt : null;
   return [
     organizationNode(),
     {
@@ -1426,6 +1442,7 @@ function expertLd(expert, canonical) {
       "@id": canonical,
       url: canonical,
       name: `${name} — mindGigs`,
+      ...modified ? { dateModified: modified } : {},
       mainEntity: person,
       isPartOf: { "@id": `${SITE_ORIGIN}/#website` }
     },

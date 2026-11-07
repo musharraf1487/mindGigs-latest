@@ -100,6 +100,17 @@
   RewriteRule ^sitemap\.xml$ api/sitemap.php [L]
 </IfModule>
 
+# ── Retire the global /blog soft-404 ─────────────────
+# There is no site-wide blog — blogs are per-expert at /{handle}/blog. The bare
+# /blog URL used to fall through to the SPA catch-all and render the homepage: a
+# soft-404 (200 + duplicate homepage content) that wastes crawl budget. Send it
+# to the experts directory instead. Only matches the exact word, so
+# /{handle}/blog is untouched. Above the catch-all so it actually runs.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^blog/?$ https://www.mindgigs.com/experts [R=301,L]
+</IfModule>
+
 # ── Browser Caching ──────────────────────────────────
 # Declared explicitly rather than left to the server's mime.types: whether
 # Apache knows .webmanifest varies by build, and Chrome silently ignores a
@@ -136,6 +147,21 @@
 
   # JSON — no cache (API responses, config)
   ExpiresByType application/json "access plus 0 seconds"
+</IfModule>
+
+# ── Security headers ─────────────────────────────────
+# Added 2026-11-07 (SEO/security audit): the site previously sent none. These
+# are the safe, non-breaking set. `always` so they apply to error responses too.
+# HSTS: the site is HTTPS-only (apex 301s to https www). Omitting `preload` on
+# purpose — don't opt into the browser preload list without a deliberate call.
+# No CSP here yet: a Content-Security-Policy needs a scoped rollout (GTM,
+# Firebase, Stripe, Google Fonts) in report-only mode first, tracked separately.
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
 </IfModule>
 
 # ── Cache-Control headers ────────────────────────────

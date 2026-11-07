@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=DM+Serif+Display:ital@0;1&display=swap');
+/* Fonts are loaded via <link rel="stylesheet"> in index.html <head> (with
+   preconnect), not an @import here — an @import inside this JS-loaded stylesheet
+   is discovered late and blocks render. Keep the two in sync if weights change. */
 
 :root {
   /* Light Mode (Default) — Premium palette */

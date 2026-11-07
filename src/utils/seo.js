@@ -642,24 +642,47 @@ function expertLd(expert, canonical) {
 
   const image = realImage(expert.image);
   const description = truncate(normalizeText(expert.headline) || plainText(expert.bio), 300);
-  const sessions = Array.isArray(expert.sessionsList) ? expert.sessionsList : [];
+  // Every priced, sellable item on the profile becomes an Offer, so the page
+  // carries real commerce data rather than only sessions. Sessions and
+  // subscriptions are Services; digital products are Products. Duration goes in
+  // `description` — the old code put it in `termsOfService`, which is a
+  // policy/URL field, not a human-readable duration.
+  const offerFrom = (item, itemType) => {
+    const offer = offerNode(item?.price, expert, canonical);
+    if (!offer) return null;
+    const title = normalizeText(item?.title);
+    const duration = normalizeText(item?.duration);
+    return {
+      ...offer,
+      itemOffered: {
+        '@type': itemType,
+        name: title || `1-on-1 session with ${name}`,
+        ...(duration ? { description: duration } : {}),
+      },
+    };
+  };
+  const listOffers = (list, itemType) =>
+    (Array.isArray(list) ? list : []).map((i) => offerFrom(i, itemType)).filter(Boolean);
+  const offers = [
+    ...listOffers(expert.sessionsList, 'Service'),
+    ...listOffers(expert.subscriptionsList, 'Service'),
+    ...listOffers(expert.productsList, 'Product'),
+  ];
 
-  const offers = sessions
-    .map((s) => {
-      const offer = offerNode(s?.price, expert, canonical);
-      if (!offer) return null;
-      const title = normalizeText(s?.title);
-      return {
-        '@type': 'Offer',
-        ...offer,
-        itemOffered: {
-          '@type': 'Service',
-          name: title || `1-on-1 session with ${name}`,
-          ...(normalizeText(s?.duration) ? { termsOfService: normalizeText(s.duration) } : {}),
-        },
-      };
-    })
+  // sameAs from the expert's own linked profiles — the cheapest entity-
+  // disambiguation signal there is. Normalized the same way PublicProfile does.
+  const asUrl = (v) => {
+    const t = normalizeText(v);
+    if (!t) return null;
+    return /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`;
+  };
+  const sameAs = [expert.linkedin, expert.twitter, expert.youtube, expert.website]
+    .map(asUrl)
     .filter(Boolean);
+
+  // A short job title; the full headline already lives in `description`.
+  const headline = normalizeText(expert.headline);
+  const jobTitle = headline ? truncate(headline.split(/[|•·]/)[0].trim() || headline, 70) : null;
 
   const person = {
     '@type': 'Person',
@@ -668,9 +691,14 @@ function expertLd(expert, canonical) {
     url: canonical,
     ...(description ? { description } : {}),
     ...(image ? { image } : {}),
-    ...(normalizeText(expert.headline) ? { jobTitle: normalizeText(expert.headline) } : {}),
+    ...(jobTitle ? { jobTitle } : {}),
+    ...(sameAs.length ? { sameAs } : {}),
     ...(offers.length ? { makesOffer: offers } : {}),
   };
+
+  // Only a real ISO-ish string; Firestore may hand us a Timestamp object server
+  // side, and a stringified one is worse than no dateModified at all.
+  const modified = typeof expert.updatedAt === 'string' ? expert.updatedAt : null;
 
   return [
     organizationNode(),
@@ -679,6 +707,7 @@ function expertLd(expert, canonical) {
       '@id': canonical,
       url: canonical,
       name: `${name} — mindGigs`,
+      ...(modified ? { dateModified: modified } : {}),
       mainEntity: person,
       isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
     },
