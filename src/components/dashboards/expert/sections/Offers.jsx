@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Link2 } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { formatOfferPrice } from '../../../../utils/price';
+import { offerSlug } from '../../../../utils/slug';
 import { toPlainText } from '../../../../utils/richTextSyntax';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
@@ -295,6 +296,41 @@ export function Offers({ user, notify }) {
     else setOffers(previous);
   };
 
+  // The shareable public link for one offer: mindgigs.com/{handle}/{offer-slug}.
+  // Opening it lands on the expert's profile scrolled to this offer's card.
+  // Null until the expert has claimed a handle, since the URL has nowhere to
+  // point without one. Built from window.location.origin so the link matches
+  // whatever host the dashboard is being used on.
+  const offerLinkFor = (offer) =>
+    user?.handle ? `${window.location.origin}/${user.handle}/${offerSlug(offer.title)}` : null;
+
+  const handleCopyLink = async (offer) => {
+    const link = offerLinkFor(offer);
+    if (!link) {
+      notify && notify('Set your profile handle first to get a shareable offer link.', 'error');
+      return;
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        // Fallback for insecure contexts / older browsers where the async
+        // Clipboard API is unavailable.
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      notify && notify('Offer link copied to clipboard!', 'success');
+    } catch {
+      notify && notify(`Couldn't copy automatically — your link is ${link}`, 'error');
+    }
+  };
+
   return (
     <>
       {/* Modals */}
@@ -374,6 +410,15 @@ export function Offers({ user, notify }) {
                   <div className="offer-card-actions">
                     <button className="offer-btn offer-btn-primary" onClick={() => setEditOffer({ offer })}>Edit</button>
                     <button className="offer-btn offer-btn-outline" onClick={() => setDeleteOffer({ offer })}>Delete</button>
+                    {user?.handle && (
+                      <button
+                        className="offer-btn offer-btn-outline"
+                        onClick={() => handleCopyLink(offer)}
+                        title={offerLinkFor(offer)}
+                      >
+                        <Link2 size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} /> Copy link
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

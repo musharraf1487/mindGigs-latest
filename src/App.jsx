@@ -19,7 +19,7 @@ import { categorySlug, categoryFromSlug } from './data/categories';
 import { captureReferralFromUrl, REFERRAL_PARAM_LEGACY } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { intentDestination, savePendingIntent, clearPendingIntent } from './services/pendingIntentService';
-import { bookSlugOf, bookSlugMatches } from './utils/slug';
+import { bookSlugOf, bookSlugMatches, offerSlug, findOfferBySlug } from './utils/slug';
 import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, infoMeta, loginMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
@@ -257,6 +257,11 @@ export default function App() {
   const [activeExpertId, setActiveExpertId] = useState(() => window.history.state?.expertId || null);
   const [activeSession, setActiveSession] = useState(null);
   const [activeBook, setActiveBook] = useState(null);
+  // The offer slug a /{handle}/{offer-slug} link asked us to focus. PublicProfile
+  // reads it and scrolls to + highlights the matching offer card. Null on every
+  // other kind of profile visit. Carried in history state so Back/Forward and a
+  // cold reload land on the same card.
+  const [focusOffer, setFocusOffer] = useState(() => window.history.state?.focusOffer ?? null);
   // A blog post arrives either as nav context (clicked from the index) or as
   // nothing but a slug (a shared link opened cold). The slug is the durable
   // half — it survives a reload and a history entry — so it is what the URL
@@ -489,7 +494,7 @@ export default function App() {
       // 'landingboard' — otherwise a cold load of /privacy records the homepage
       // in its own history entry, and the first Back lands on the wrong page.
       const initialPage = getStaticRouteFromLocation() || 'landingboard';
-      window.history.replaceState({ page: initialPage, expertId: null, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: null }, '', window.location.href);
+      window.history.replaceState({ page: initialPage, expertId: null, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: null, focusOffer: null }, '', window.location.href);
     }
     const handlePopState = (e) => {
       const s = e.state;
@@ -509,6 +514,10 @@ export default function App() {
       if (s.category !== undefined) setActiveCategory(s.category);
       if (s.activeSession !== undefined) setActiveSession(s.activeSession);
       if (s.activeBook !== undefined) setActiveBook(s.activeBook);
+      // Restore (or clear) the focused offer so Back/Forward re-highlights the
+      // same card, and leaving a profile for a page that carries no offer drops
+      // the highlight rather than re-triggering it on return.
+      setFocusOffer(s.focusOffer ?? null);
       // Only the slug is restored: the post object was never in history state
       // (it can be large, and structured-clone limits apply), so BlogPostPage
       // refetches from the slug. Clearing the stale object is what stops the
@@ -589,13 +598,24 @@ export default function App() {
         // The blog is resolved by URL shape alone — the post itself is fetched
         // by BlogPostPage from the slug, because posts live in their own
         // collection rather than on the expert doc the way books do.
-        const book = bookSlug
+        // A non-blog second path segment is either an offer link (which lands
+        // on the profile scrolled to that offer) or a book slug. Offers are
+        // checked FIRST: their slugs are dash-free text while a real book slug
+        // is dash-joined, so the two rarely collide, and when a title and a
+        // book slug do coincide the offer link is the one we just shipped and
+        // the one being shared.
+        const offer = (!pendingPath.blog && bookSlug)
+          ? findOfferBySlug(expert, bookSlug)
+          : null;
+        const book = (!pendingPath.blog && bookSlug && !offer)
           ? (expert.booksList || []).find(b => bookSlugMatches(b, bookSlug))
           : null;
+        const focusSlug = offer ? offerSlug(offer.title) : null;
         const nextPage = pendingPath.blog
           ? (pendingPath.postSlug ? 'blog-post' : 'blog')
           : (book ? 'book-detail' : 'public-profile');
         if (book) setActiveBook(book);
+        setFocusOffer(focusSlug);
         if (pendingPath.postSlug) setActivePostSlug(pendingPath.postSlug);
         setPage(nextPage);
         setPendingPath(null);
@@ -603,12 +623,15 @@ export default function App() {
           {
             page: nextPage, expertId: expert.id, category: null, signupRole: null,
             signupExpertId: null, activeSession: null, activeBook: book || null,
-            activePostSlug: pendingPath.postSlug || null,
+            activePostSlug: pendingPath.postSlug || null, focusOffer: focusSlug,
           },
           '',
-          // Rewrite to the book's canonical slug, so a legacy or aliased link
-          // that just resolved cleans up to the current address in the bar.
-          blogPathFor(handle, pendingPath, book ? bookSlugOf(book) : bookSlug),
+          // Rewrite to the canonical address so a legacy or aliased link cleans
+          // up in the bar: an offer link to its offer slug, a book to its book
+          // slug, everything else to the bare profile.
+          focusSlug
+            ? `/${handle}/${focusSlug}`
+            : blogPathFor(handle, pendingPath, book ? bookSlugOf(book) : bookSlug),
         );
       } catch (err) {
         // Swallowed on purpose: the listener below is still running and will
@@ -665,11 +688,17 @@ export default function App() {
         vanityResolvedRef.current = true;
         const match = live.find(e => e.handle === pendingPath.handle);
         if (match) {
-          const book = pendingPath.bookSlug
+          // Offers before books, same reasoning as the fast path above.
+          const offer = (!pendingPath.blog && pendingPath.bookSlug)
+            ? findOfferBySlug(match, pendingPath.bookSlug)
+            : null;
+          const book = (!pendingPath.blog && pendingPath.bookSlug && !offer)
             ? (match.booksList || []).find(b => bookSlugMatches(b, pendingPath.bookSlug))
             : null;
+          const focusSlug = offer ? offerSlug(offer.title) : null;
           setActiveExpert(match);
           setActiveExpertId(match.id);
+          setFocusOffer(focusSlug);
           if (pendingPath.blog) {
             const blogPage = pendingPath.postSlug ? 'blog-post' : 'blog';
             if (pendingPath.postSlug) setActivePostSlug(pendingPath.postSlug);
@@ -678,23 +707,30 @@ export default function App() {
               {
                 page: blogPage, expertId: match.id, category: null, signupRole: null,
                 signupExpertId: null, activeSession: null, activeBook: null,
-                activePostSlug: pendingPath.postSlug || null,
+                activePostSlug: pendingPath.postSlug || null, focusOffer: null,
               },
               '',
               blogPathFor(pendingPath.handle, pendingPath, null),
+            );
+          } else if (offer) {
+            setPage('public-profile');
+            window.history.replaceState(
+              { page: 'public-profile', expertId: match.id, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: null, focusOffer: focusSlug },
+              '',
+              `/${pendingPath.handle}/${focusSlug}`
             );
           } else if (book) {
             setActiveBook(book);
             setPage('book-detail');
             window.history.replaceState(
-              { page: 'book-detail', expertId: match.id, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: book },
+              { page: 'book-detail', expertId: match.id, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: book, focusOffer: null },
               '',
               `/${pendingPath.handle}/${bookSlugOf(book)}`
             );
           } else {
             setPage('public-profile');
             window.history.replaceState(
-              { page: 'public-profile', expertId: match.id, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: null },
+              { page: 'public-profile', expertId: match.id, category: null, signupRole: null, signupExpertId: null, activeSession: null, activeBook: null, focusOffer: null },
               '',
               '/' + pendingPath.handle
             );
@@ -868,6 +904,11 @@ export default function App() {
     // navigation for the rest of the app. Navigating to/from one of these
     // always resets the path (even with no resolvable handle) so the address
     // bar never shows a stale expert's URL.
+    // An in-app nav to a profile can ask to focus an offer (ctx.focusOffer is a
+    // slug); every other destination clears the highlight.
+    const navFocusOffer = p === 'public-profile' ? (ctx?.focusOffer ?? null) : null;
+    setFocusOffer(navFocusOffer);
+
     let urlPath = window.location.href;
     const staticPath = staticRoutePath(p);
     if (staticPath) {
@@ -881,7 +922,9 @@ export default function App() {
       // reached by click or by someone pasting the link.
       urlPath = ctx?.hash ? `${staticPath}#${ctx.hash}` : staticPath;
     } else if (p === 'public-profile') {
-      urlPath = resolvedForNav?.handle ? '/' + resolvedForNav.handle : '/';
+      urlPath = resolvedForNav?.handle
+        ? '/' + resolvedForNav.handle + (navFocusOffer ? `/${navFocusOffer}` : '')
+        : '/';
     } else if (p === 'book-detail') {
       const bookSlug = ctx?.book ? bookSlugOf(ctx.book) : '';
       urlPath = resolvedForNav?.handle && bookSlug ? `/${resolvedForNav.handle}/${bookSlug}` : '/';
@@ -914,6 +957,7 @@ export default function App() {
       activeSession: p === 'booking' ? (ctx?.session || activeSession) : null,
       activeBook: p === 'book-detail' ? (ctx?.book || activeBook) : null,
       activePostSlug: p === 'blog-post' ? (ctx?.post?.slug || activePostSlug || null) : null,
+      focusOffer: navFocusOffer,
     }, '', urlPath);
     setPage(p);
   };
@@ -1021,7 +1065,7 @@ export default function App() {
         {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
         {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
         {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} onCategoryChange={onCategoryChange} />}
-        {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} />}
+        {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} focusOffer={focusOffer} />}
         {page === 'booking' && <BookingFlow nav={nav} notify={notify} expert={resolvedExpert} session={activeSession} />}
         {page === 'book-detail' && <BookDetailPage nav={nav} notify={notify} expert={resolvedExpert} book={activeBook} />}
         {page === 'blog' && <BlogPage nav={nav} notify={notify} expert={resolvedExpert} />}

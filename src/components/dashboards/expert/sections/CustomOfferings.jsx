@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Trash2, Sparkles, CalendarClock } from 'lucide-react';
+import { Trash2, Sparkles, CalendarClock, Link2 } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
@@ -7,6 +7,7 @@ import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
+import { offerSlug } from '../../../../utils/slug';
 import { toPlainText } from '../../../../utils/richTextSyntax';
 import { formatCents, currencyOf } from '../../../../utils/currency';
 import { parsePriceCents } from '../../../../utils/price';
@@ -375,6 +376,37 @@ export function CustomOfferings({ user, expertData, notify }) {
     else setOfferings(previous);
   };
 
+  // Shareable public link for one offering: mindgigs.com/{handle}/{offer-slug},
+  // which lands on the profile scrolled to this offering's card. See Offers.jsx
+  // for the identical helper used by sessions/subscriptions/products.
+  const offeringLinkFor = (o) =>
+    user?.handle ? `${window.location.origin}/${user.handle}/${offerSlug(o.title)}` : null;
+
+  const handleCopyLink = async (o) => {
+    const link = offeringLinkFor(o);
+    if (!link) {
+      notify && notify('Set your profile handle first to get a shareable offer link.', 'error');
+      return;
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      notify && notify('Offer link copied to clipboard!', 'success');
+    } catch {
+      notify && notify(`Couldn't copy automatically — your link is ${link}`, 'error');
+    }
+  };
+
   const handleMove = async (index, direction) => {
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= offerings.length) return;
@@ -446,6 +478,15 @@ export function CustomOfferings({ user, expertData, notify }) {
                   />
                   <div className="offer-card-actions">
                     <button className="offer-btn offer-btn-primary" onClick={() => setEditOffering(o)}>Edit</button>
+                    {user?.handle && (
+                      <button
+                        className="offer-btn offer-btn-outline"
+                        onClick={() => handleCopyLink(o)}
+                        title={offeringLinkFor(o)}
+                      >
+                        <Link2 size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} /> Copy link
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

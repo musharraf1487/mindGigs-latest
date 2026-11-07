@@ -51,6 +51,46 @@ export function bookSlugOf(book) {
   return normalizeSlug(book?.slug) || slugify(book?.title);
 }
 
+// Shareable per-offer slug for an expert's public profile, e.g.
+// mindgigs.com/{handle}/{offerSlug}. Deliberately stricter than the book
+// transforms above: it keeps ONLY letters, digits and the colon, dropping
+// spaces, dashes and every other character so a title runs together as plain
+// text ("60-min Strategy Call" -> "60minstrategycall"). The colon is kept on
+// purpose so a "1:1 Session" title reads as "1:1session" rather than losing
+// the shape of the name. These links point at an offer CARD on the profile
+// (they scroll to and highlight it), so the slug only has to be stable and
+// unique enough to find that card — it is derived from the title live on both
+// sides, never stored.
+export function offerSlug(title) {
+  return String(title || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9:]+/g, '');
+}
+
+// Find the offer on an expert doc addressed by an incoming URL slug, scanning
+// the four offer lists the public profile renders (books are excluded — they
+// have their own /{handle}/{book-slug} address). Order is fixed so a slug that
+// two offers happen to share always resolves to the same one. Returns the
+// matched offer object, or null. Used by the router to tell an offer link
+// apart from a book link at the same /{handle}/{segment} position.
+export function findOfferBySlug(expert, incoming) {
+  const want = offerSlug(incoming);
+  if (!want || !expert) return null;
+  const lists = [
+    expert.sessionsList,
+    expert.subscriptionsList,
+    expert.subscriptions,
+    expert.productsList,
+    expert.customOfferingsList,
+  ];
+  for (const list of lists) {
+    const match = (list || []).find((o) => offerSlug(o?.title) === want);
+    if (match) return match;
+  }
+  return null;
+}
+
 // Whether an incoming URL slug addresses this book. Tolerant on purpose so a
 // link shared or indexed before the author set a custom slug still resolves:
 // matches the canonical slug, the legacy title slug, and any superseded slug

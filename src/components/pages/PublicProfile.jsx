@@ -30,7 +30,7 @@ import { subscribeToExpert } from '../../services/newsletterService';
 import { getPublishedPosts } from '../../services/blogService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { spaClick, profilePath } from '../../utils/spaLink';
-import { bookSlugOf } from '../../utils/slug';
+import { bookSlugOf, offerSlug } from '../../utils/slug';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
 import { ApproxPrice } from '../common/ApproxPrice';
@@ -392,7 +392,7 @@ const BOOK_GRADIENTS = [
   'linear-gradient(160deg, var(--gb), var(--teal))',
 ];
 
-export function PublicProfile({ nav, notify, expert: expertProp }) {
+export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = null }) {
   const { currentUser, userData } = useAuth();
   const isLoggedIn = !!currentUser && !!userData?.role;
   // One dashboard for everyone since the single-login merge — which side it
@@ -459,6 +459,31 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
   // truth: it always re-fetches the full, live doc by ID, using whatever was
   // passed in only as an instant-paint placeholder while that load completes.
   const [expert, setExpert] = useState(expertProp);
+
+  // A /{handle}/{offer-slug} deep link lands here with focusOffer set to that
+  // slug. Once the expert — and so the offer cards — are in the DOM, scroll the
+  // matching card into view and pulse a highlight ring on it, so a visitor who
+  // followed a link to one specific offer sees exactly that offer in the
+  // context of the full profile. Each card carries id `offer-${offerSlug(title)}`,
+  // the same transform the router matched the URL on. getElementById (not
+  // querySelector) is deliberate — the slug can contain a colon ("1:1session"),
+  // which a CSS selector would choke on but a raw id lookup handles fine.
+  useEffect(() => {
+    if (!focusOffer || !expert) return;
+    let raf = 0;
+    const timer = setTimeout(() => {
+      raf = requestAnimationFrame(() => {
+        const el = document.getElementById(`offer-${focusOffer}`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('offer-focus-flash');
+        // Drop the class once the pulse has played so a Back/Forward that
+        // re-targets the same card, or a later visit, can trigger it again.
+        setTimeout(() => el.classList.remove('offer-focus-flash'), 2600);
+      });
+    }, 180);
+    return () => { clearTimeout(timer); if (raf) cancelAnimationFrame(raf); };
+  }, [focusOffer, expert]);
 
   // ── Share, as a promo link when there's an affiliate behind it ─────────────
   // A signed-in visitor looking at SOMEONE ELSE'S profile gets a Share button
@@ -1372,6 +1397,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             {sessions.map((s) => (
               <div
                 key={s.title}
+                id={`offer-${offerSlug(s.title)}`}
                 className="card"
                 style={{
                   padding: '28px 32px',
@@ -1424,7 +1450,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {customOfferings.map((c) => (
-                <div key={c.title} className="card" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+                <div key={c.title} id={`offer-${offerSlug(c.title)}`} className="card" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 240 }}>
                     <div style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)', fontSize: '1.05rem', marginBottom: 4 }}>{c.title}</div>
                     {c.type && (
@@ -1490,6 +1516,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
             {subscriptions.map((sub) => (
               <div
                 key={sub.id || sub.title}
+                id={`offer-${offerSlug(sub.title)}`}
                 className="card"
                 style={{
                   position: 'relative',
@@ -1614,7 +1641,7 @@ export function PublicProfile({ nav, notify, expert: expertProp }) {
           />
           <div className="grid-3">
             {products.map((p, i) => (
-              <div key={p.title} className="card" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              <div key={p.title} id={`offer-${offerSlug(p.title)}`} className="card" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                 <div
                   style={{
                     position: 'relative',
