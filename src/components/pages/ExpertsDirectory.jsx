@@ -3,7 +3,7 @@ import { ArrowRight, Zap, Star, BarChart2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
 import { VerifiedBadge } from '../common/VerifiedBadge';
-import { EXPERT_CATEGORIES, normalizeCategory, categorySlug } from '../../data/categories';
+import { EXPERT_CATEGORIES, normalizeCategory, categorySlug, categoryBlurb } from '../../data/categories';
 import { spaClick, profilePath } from '../../utils/spaLink';
 import { ChipScroller } from '../common/ChipScroller';
 import { toPlainText } from '../../utils/richTextSyntax';
@@ -407,13 +407,13 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCa
                 <p style={{
                     fontSize: '1.05rem',
                     color: '#5a6a7a',
-                    maxWidth: 500,
+                    maxWidth: isFiltered ? 580 : 500,
                     margin: '0 auto 36px',
                     lineHeight: 1.65,
                     fontFamily: 'var(--fb)',
                 }}>
                     {isFiltered
-                        ? `Book a 1:1 video session with a verified ${activeCategory} expert. Compare profiles, sessions and pricing, then book in minutes.`
+                        ? (categoryBlurb(activeCategory) || `Book a 1:1 video session with a verified ${activeCategory} expert. Compare profiles, sessions and pricing, then book in minutes.`)
                         : <>Book 1:1 sessions, join communities, and learn from the<br />best Experts</>}
                 </p>
 

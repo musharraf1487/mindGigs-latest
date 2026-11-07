@@ -1065,7 +1065,7 @@ export default function App() {
         {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
         {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
         {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} onCategoryChange={onCategoryChange} />}
-        {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} focusOffer={focusOffer} />}
+        {page === 'public-profile' && <PublicProfile nav={nav} notify={notify} expert={resolvedExpert} focusOffer={focusOffer} experts={experts} />}
         {page === 'booking' && <BookingFlow nav={nav} notify={notify} expert={resolvedExpert} session={activeSession} />}
         {page === 'book-detail' && <BookDetailPage nav={nav} notify={notify} expert={resolvedExpert} book={activeBook} />}
         {page === 'blog' && <BlogPage nav={nav} notify={notify} expert={resolvedExpert} />}

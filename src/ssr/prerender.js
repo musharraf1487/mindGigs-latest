@@ -55,7 +55,7 @@ import {
   safeImageUrl,
   serializeLd,
 } from '../utils/seo';
-import { EXPERT_CATEGORIES, categoryFromSlug, categorySlug, normalizeCategory } from '../data/categories';
+import { EXPERT_CATEGORIES, categoryFromSlug, categorySlug, normalizeCategory, categoryBlurb } from '../data/categories';
 import { RESERVED_HANDLES, normalizeHandle } from '../utils/handles';
 import { bookSlugOf, bookSlugMatches } from '../utils/slug';
 import { formatOfferPrice } from '../utils/price';
@@ -262,7 +262,7 @@ function directoryBody(category, experts) {
   return breadcrumbs(trail)
     + `<h1>${category ? `${esc(category)} Experts` : 'Explore Experts'}</h1>`
     + `<p>${category
-      ? `Book a 1:1 video session with a verified ${esc(category)} expert. Compare profiles, sessions and pricing, then book in minutes.`
+      ? esc(categoryBlurb(category) || `Book a 1:1 video session with a verified ${category} expert. Compare profiles, sessions and pricing, then book in minutes.`)
       : 'Find and book 1-on-1 video sessions with verified experts in business, tech, finance, law, health, creative and coaching.'}</p>`
     + `<h2>Categories</h2>${categoryLinks(experts)}`
     + `<h2>${listed.length} ${listed.length === 1 ? 'expert' : 'experts'}</h2>`
@@ -302,6 +302,12 @@ function profileBody(expert, experts, posts) {
     + `<h1>${esc(name)}</h1>`
     + (text(expert.headline) ? `<p><strong>${esc(text(expert.headline))}</strong></p>` : '')
     + (categoryUrl ? `<p class="ssr-muted">${link(categoryUrl, category)}</p>` : '')
+    // Visible rating in the pre-render, so a non-JS crawler sees the same rating
+    // the AggregateRating JSON-LD declares (the live app renders the full
+    // Reviews section). Only when there's at least one real review.
+    + (Number(expert.ratingCount) > 0 && Number(expert.ratingAvg) > 0
+      ? `<p class="ssr-muted">Rated ${(Math.round(Number(expert.ratingAvg) * 10) / 10).toFixed(1)} out of 5 from ${Math.round(Number(expert.ratingCount))} review${Math.round(Number(expert.ratingCount)) === 1 ? '' : 's'}</p>`
+      : '')
     + (expert.bio ? `<section><h2>About ${esc(name)}</h2>${rich(expert.bio)}</section>` : '')
     + itemsSection('1:1 Sessions', sessions, (s) => `<li><h3>${esc(text(s.title) || `Session with ${name}`)}</h3>`
       + (text(s.duration) ? `<p class="ssr-muted">${esc(text(s.duration))}</p>` : '')

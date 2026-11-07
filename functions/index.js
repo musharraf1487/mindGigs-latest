@@ -68,7 +68,7 @@
 
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue, FieldPath } = require('firebase-admin/firestore');
@@ -4063,7 +4063,7 @@ exports.ogProxy = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
   const og = {
     title: 'mindGigs — Book a Brilliant Mind',
     description: 'Skip the guesswork. Book 1-on-1 video sessions with verified experts across business, tech, finance, law, health, creative, and coaching.',
-    image: `${clientUrl}/images/og-default.svg`,
+    image: `${clientUrl}/images/og-default.png`,
     url: clientUrl,
     type: 'website',
     // Set only for blog paths. `body` turns this from a card-only response
@@ -4488,6 +4488,80 @@ exports.adminRefreshFxRates = onRequest({ secrets: ['CLIENT_URL'] }, async (req,
   } catch (err) {
     console.error('[adminRefreshFxRates] Error:', err);
     return res.status(502).json({ error: 'Could not reach the exchange-rate provider.' });
+  }
+});
+
+// ─── Expert review ratings (denormalised aggregate) ───────────────────────────
+/**
+ * Recompute users/{expertId}.ratingCount/ratingSum/ratingAvg from the `reviews`
+ * collection. Clients write reviews from their dashboard
+ * (reviewService.submitReview); denormalising the aggregate onto the user doc
+ * lets BOTH the live profile and the server pre-render show a star rating and
+ * emit a truthful AggregateRating (see src/utils/seo.js `aggregateRatingNode`)
+ * without every page scanning the reviews collection.
+ *
+ * Recompute-from-scratch, not increment: a profile has a bounded number of
+ * reviews, the query is cheap, and it self-heals if a write is ever missed.
+ */
+async function recomputeRatingFor(expertId) {
+  if (!expertId) return null;
+  const snap = await db.collection('reviews').where('expertId', '==', expertId).get();
+  let sum = 0;
+  let count = 0;
+  snap.forEach((d) => {
+    const r = Number(d.data()?.rating);
+    if (Number.isFinite(r) && r >= 1 && r <= 5) { sum += r; count += 1; }
+  });
+  const avg = count ? Math.round((sum / count) * 100) / 100 : 0;
+  await db.collection('users').doc(expertId).set(
+    { ratingCount: count, ratingSum: sum, ratingAvg: avg },
+    { merge: true },
+  );
+  return { expertId, count, avg };
+}
+
+/**
+ * Fires on every review create/update/delete and re-derives that expert's
+ * aggregate. Delete matters as much as create — a removed review must lower the
+ * average — which is why this is onDocumentWritten, not onDocumentCreated.
+ */
+exports.recomputeExpertRating = onDocumentWritten('reviews/{reviewId}', async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  const expertId = after?.expertId || before?.expertId;
+  try {
+    await recomputeRatingFor(expertId);
+  } catch (err) {
+    console.error('[recomputeExpertRating] Failed for', expertId, err);
+  }
+});
+
+/**
+ * One-time backfill: the trigger above only fires on writes made AFTER it is
+ * deployed, so existing reviews need a sweep to populate the aggregates. Run
+ * once after deploying (admin-only, POST, no body); safe to re-run.
+ */
+exports.adminBackfillRatings = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const caller = await requireAdmin(req, res);
+  if (!caller) return;
+
+  try {
+    const snap = await db.collection('reviews').get();
+    const expertIds = new Set();
+    snap.forEach((d) => { const id = d.data()?.expertId; if (id) expertIds.add(id); });
+    let updated = 0;
+    for (const expertId of expertIds) {
+      await recomputeRatingFor(expertId);
+      updated += 1;
+    }
+    return res.status(200).json({ success: true, experts: updated, reviews: snap.size });
+  } catch (err) {
+    console.error('[adminBackfillRatings] Error:', err);
+    return res.status(500).json({ error: 'Backfill failed.' });
   }
 });
 

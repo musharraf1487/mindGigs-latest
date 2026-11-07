@@ -87,6 +87,51 @@ function categoryFromSlug(slug) {
     return null;
   return EXPERT_CATEGORIES.find((c) => categorySlug(c) === target) || null;
 }
+const CATEGORY_TOPICS = {
+  "AI & Data": ["machine learning", "generative AI and LLMs", "data strategy", "analytics", "MLOps"],
+  "Software Development": ["system architecture", "code review", "web and mobile apps", "DevOps", "technical interview prep"],
+  "Cybersecurity": ["penetration testing", "security audits", "threat modeling", "compliance", "incident response"],
+  "Product & UX": ["product strategy", "user research", "UX and UI design", "roadmapping", "finding product-market fit"],
+  "Business & Strategy": ["business strategy", "go-to-market", "operations", "fundraising", "scaling a startup"],
+  "Marketing & Growth": ["growth marketing", "SEO", "paid acquisition", "brand positioning", "content strategy"],
+  "Sales": ["sales strategy", "pipeline building", "cold outreach", "closing deals", "B2B sales"],
+  "Finance & Investing": ["investing", "financial planning", "valuation", "fundraising", "personal finance"],
+  "Operations & Supply Chain": ["supply chain", "logistics", "process optimization", "procurement", "inventory management"],
+  "International Trade": ["importing and exporting", "customs and tariffs", "trade compliance", "global sourcing", "cross-border logistics"],
+  "Real Estate": ["property investing", "buying and selling", "rentals and landlording", "commercial real estate", "market analysis"],
+  "Legal & Compliance": ["contracts", "business formation", "intellectual property", "compliance", "employment questions"],
+  "HR & Recruiting": ["hiring and recruiting", "talent strategy", "compensation", "culture and retention", "HR policy"],
+  "Career Development": ["career coaching", "resume and LinkedIn reviews", "interview prep", "salary negotiation", "changing careers"],
+  "Coaching & Leadership": ["executive coaching", "leadership development", "team management", "communication", "decision-making"],
+  "Personal Development": ["productivity", "habits and goal-setting", "confidence", "time management", "life planning"],
+  "Mental Health & Wellbeing": ["stress and burnout", "anxiety", "mindfulness", "work-life balance", "emotional resilience"],
+  "Spirituality & Faith": ["meditation", "mindfulness", "faith and purpose", "spiritual guidance", "inner growth"],
+  "Health & Medicine": ["general health guidance", "wellness", "nutrition", "preventive care", "understanding treatment options"],
+  "Fitness & Nutrition": ["personal training", "nutrition and meal planning", "weight loss", "strength training", "habit change"],
+  "Design & Branding": ["brand identity", "logo and visual design", "UX/UI design", "design systems", "portfolio reviews"],
+  "Writing & Publishing": ["writing and editing", "publishing", "copywriting", "book proposals", "self-publishing"],
+  "Content & Social Media": ["content strategy", "growing an audience", "short-form video", "creator monetization", "social media marketing"],
+  "Music & Audio": ["music production", "mixing and mastering", "songwriting", "audio engineering", "releasing music"],
+  "Film & Photography": ["filmmaking", "photography", "video editing", "lighting and composition", "building a portfolio"],
+  "Fashion & Beauty": ["personal styling", "fashion design", "beauty and makeup", "building a brand", "wardrobe planning"],
+  "Education & Academia": ["tutoring", "academic research", "admissions and applications", "study strategy", "thesis and dissertation help"],
+  "Engineering": ["mechanical, civil and electrical engineering", "design reviews", "technical problem-solving", "CAD", "project planning"],
+  "Science & Environment": ["research methods", "sustainability", "climate and environment", "lab and field work", "science communication"],
+  "Languages": ["language learning", "conversation practice", "translation", "fluency and accent", "exam preparation"],
+  "Food & Hospitality": ["cooking and recipes", "restaurant operations", "menu development", "hospitality management", "starting a food business"],
+  "Travel & Lifestyle": ["trip planning", "travel on points", "relocating abroad", "remote work and nomad life", "lifestyle design"],
+  "Sports & Performance": ["athletic training", "performance coaching", "sports strategy", "recovery", "the mental game"],
+  "Gaming & Esports": ["competitive gaming", "streaming and content", "esports coaching", "game development", "building a following"]
+};
+function categoryBlurb(name) {
+  const cat = normalizeCategory(name);
+  const topics = cat ? CATEGORY_TOPICS[cat] : null;
+  if (!cat || !topics || !topics.length)
+    return "";
+  const list = topics.slice(0, 4);
+  const tail = list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0];
+  return `Book a 1:1 video session with a verified ${cat} expert for help with ${tail}. Compare real profiles, sessions and pricing, then book in minutes — no agencies, no retainers.`;
+}
 const CATEGORY_KEYWORDS = {
   "AI & Data": [
     "ai",
@@ -1137,7 +1182,8 @@ function realImage(value) {
     return null;
   return safeImageUrl(url);
 }
-const DEFAULT_IMAGE = `${SITE_ORIGIN}/images/og-default.svg`;
+const DEFAULT_IMAGE = `${SITE_ORIGIN}/images/og-default.png`;
+const ORG_LOGO = `${SITE_ORIGIN}/web-app-manifest-512x512.png`;
 const DEFAULT_META = {
   title: "mindGigs — Book a Brilliant Mind",
   description: "Skip the guesswork. Book 1-on-1 video sessions with verified experts across business, tech, finance, law, health, creative, and coaching.",
@@ -1311,7 +1357,10 @@ function makeMoneyMeta() {
     ...DEFAULT_META,
     // Not 'Make Money on mindGigs' — composeTitle appends the brand, and
     // "Make Money on mindGigs — mindGigs" wastes half a SERP line saying it twice.
-    title: composeTitle("Make Money"),
+    // "Affiliate Program" is in the title because this page is also the target of
+    // the /affiliate redirect (public/.htaccess) and "<brand> affiliate" is a
+    // distinct query from "make money on <brand>".
+    title: composeTitle("Make Money & Affiliate Program"),
     description: "Two ways to earn on mindGigs: sell your own expertise and keep 70%, or refer others and earn 7.5% of everything they buy and sell — for as long as they stay.",
     canonical: siteUrl("makemoney"),
     noindex: false
@@ -1341,7 +1390,7 @@ function organizationNode() {
     "@id": ORGANIZATION_ID,
     name: "mindGigs",
     url: `${SITE_ORIGIN}/`,
-    logo: DEFAULT_IMAGE,
+    logo: ORG_LOGO,
     description: DEFAULT_META.description
   };
 }
@@ -1385,6 +1434,19 @@ function homeLd() {
     }
   ];
 }
+function aggregateRatingNode(expert) {
+  const count = Math.round(Number(expert?.ratingCount) || 0);
+  const avg = Number(expert?.ratingAvg);
+  if (!(count > 0) || !Number.isFinite(avg) || avg <= 0 || avg > 5)
+    return null;
+  return {
+    "@type": "AggregateRating",
+    ratingValue: Math.round(avg * 10) / 10,
+    reviewCount: count,
+    bestRating: 5,
+    worstRating: 1
+  };
+}
 function expertLd(expert, canonical) {
   if (!expert || !canonical)
     return null;
@@ -1423,6 +1485,7 @@ function expertLd(expert, canonical) {
   const sameAs = [expert.linkedin, expert.twitter, expert.youtube, expert.website].map(asUrl).filter(Boolean);
   const headline = normalizeText(expert.headline);
   const jobTitle = headline ? truncate(headline.split(/[|•·]/)[0].trim() || headline, 70) : null;
+  const agg = aggregateRatingNode(expert);
   const person = {
     "@type": "Person",
     "@id": `${canonical}#person`,
@@ -1432,7 +1495,8 @@ function expertLd(expert, canonical) {
     ...image2 ? { image: image2 } : {},
     ...jobTitle ? { jobTitle } : {},
     ...sameAs.length ? { sameAs } : {},
-    ...offers.length ? { makesOffer: offers } : {}
+    ...offers.length ? { makesOffer: offers } : {},
+    ...agg ? { aggregateRating: agg } : {}
   };
   const modified = typeof expert.updatedAt === "string" ? expert.updatedAt : null;
   return [
@@ -2065,7 +2129,7 @@ function landingBody(experts) {
 function directoryBody(category, experts) {
   const listed = category ? experts.filter((e) => normalizeCategory(e.category) === category) : experts;
   const trail = [{ name: "Home", url: "/" }, ...category ? [{ name: "Experts", url: "/experts" }, { name: category }] : [{ name: "Experts" }]];
-  return breadcrumbs(trail) + `<h1>${category ? `${esc(category)} Experts` : "Explore Experts"}</h1><p>${category ? `Book a 1:1 video session with a verified ${esc(category)} expert. Compare profiles, sessions and pricing, then book in minutes.` : "Find and book 1-on-1 video sessions with verified experts in business, tech, finance, law, health, creative and coaching."}</p><h2>Categories</h2>${categoryLinks(experts)}<h2>${listed.length} ${listed.length === 1 ? "expert" : "experts"}</h2>` + (expertList(listed) || '<p>No experts listed in this category yet. <a href="/experts">Browse all experts</a>.</p>');
+  return breadcrumbs(trail) + `<h1>${category ? `${esc(category)} Experts` : "Explore Experts"}</h1><p>${category ? esc(categoryBlurb(category) || `Book a 1:1 video session with a verified ${category} expert. Compare profiles, sessions and pricing, then book in minutes.`) : "Find and book 1-on-1 video sessions with verified experts in business, tech, finance, law, health, creative and coaching."}</p><h2>Categories</h2>${categoryLinks(experts)}<h2>${listed.length} ${listed.length === 1 ? "expert" : "experts"}</h2>` + (expertList(listed) || '<p>No experts listed in this category yet. <a href="/experts">Browse all experts</a>.</p>');
 }
 function itemsSection(title, items, renderItem) {
   const rendered = items.map(renderItem).filter(Boolean);
@@ -2090,7 +2154,7 @@ function profileBody(expert, experts, posts) {
     { name: "Experts", url: "/experts" },
     ...categoryUrl ? [{ name: category, url: categoryUrl }] : [],
     { name }
-  ]) + "<article>" + image(expert.image, name, 160) + `<h1>${esc(name)}</h1>` + (text(expert.headline) ? `<p><strong>${esc(text(expert.headline))}</strong></p>` : "") + (categoryUrl ? `<p class="ssr-muted">${link(categoryUrl, category)}</p>` : "") + (expert.bio ? `<section><h2>About ${esc(name)}</h2>${rich(expert.bio)}</section>` : "") + itemsSection("1:1 Sessions", sessions, (s) => `<li><h3>${esc(text(s.title) || `Session with ${name}`)}</h3>` + (text(s.duration) ? `<p class="ssr-muted">${esc(text(s.duration))}</p>` : "") + rich(s.desc) + price(s.price, expert) + "</li>") + itemsSection("Subscriptions", subscriptions, (s) => text(s.title) && `<li><h3>${esc(text(s.title))}</h3>` + rich(s.desc) + price(s.price, expert) + "</li>") + itemsSection("Books", books, (b) => {
+  ]) + "<article>" + image(expert.image, name, 160) + `<h1>${esc(name)}</h1>` + (text(expert.headline) ? `<p><strong>${esc(text(expert.headline))}</strong></p>` : "") + (categoryUrl ? `<p class="ssr-muted">${link(categoryUrl, category)}</p>` : "") + (Number(expert.ratingCount) > 0 && Number(expert.ratingAvg) > 0 ? `<p class="ssr-muted">Rated ${(Math.round(Number(expert.ratingAvg) * 10) / 10).toFixed(1)} out of 5 from ${Math.round(Number(expert.ratingCount))} review${Math.round(Number(expert.ratingCount)) === 1 ? "" : "s"}</p>` : "") + (expert.bio ? `<section><h2>About ${esc(name)}</h2>${rich(expert.bio)}</section>` : "") + itemsSection("1:1 Sessions", sessions, (s) => `<li><h3>${esc(text(s.title) || `Session with ${name}`)}</h3>` + (text(s.duration) ? `<p class="ssr-muted">${esc(text(s.duration))}</p>` : "") + rich(s.desc) + price(s.price, expert) + "</li>") + itemsSection("Subscriptions", subscriptions, (s) => text(s.title) && `<li><h3>${esc(text(s.title))}</h3>` + rich(s.desc) + price(s.price, expert) + "</li>") + itemsSection("Books", books, (b) => {
     const title = text(b.title);
     if (!title)
       return "";

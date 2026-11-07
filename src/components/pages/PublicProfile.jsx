@@ -15,6 +15,7 @@ import {
   Download,
   X,
   MessageSquare,
+  Star,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -28,6 +29,8 @@ import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../
 import { avatarUrl } from '../../services/messagingService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { getPublishedPosts } from '../../services/blogService';
+import { getExpertReviews } from '../../services/reviewService';
+import { normalizeCategory } from '../../data/categories';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { spaClick, profilePath } from '../../utils/spaLink';
 import { bookSlugOf, offerSlug } from '../../utils/slug';
@@ -338,6 +341,41 @@ export function OrderSummaryModal({
 // the anchor styling stripped back off to sit level with .lb-nav-link.
 const NAV_LINK_BTN = { background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', fontWeight: 500 };
 
+// A row of five stars for a rating. Rounds to the nearest whole star for the
+// visual (a 4.3 shows four filled) while the numeric average carries the
+// precision alongside it — half-star glyphs read as noise at this size.
+const STAR_COLOR = '#F5A623';
+function ReviewStars({ value = 0, size = 16 }) {
+  const v = Math.max(0, Math.min(5, Number(value) || 0));
+  const full = Math.round(v);
+  return (
+    <div
+      style={{ display: 'inline-flex', gap: 2, lineHeight: 0 }}
+      role="img"
+      aria-label={`${v.toFixed(1)} out of 5 stars`}
+    >
+      {[0, 1, 2, 3, 4].map((i) => (
+        <Star
+          key={i}
+          size={size}
+          fill={i < full ? STAR_COLOR : 'none'}
+          stroke={i < full ? STAR_COLOR : 'var(--mu)'}
+          strokeWidth={1.6}
+        />
+      ))}
+    </div>
+  );
+}
+
+// A client's review as written in their own words — the date, down to the
+// month, so a profile doesn't look stale over a quiet month but also doesn't
+// advertise exactly how long ago the last one came in.
+function fmtReviewDate(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+}
+
 function SectionHeader({ icon, eyebrow, title }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
@@ -392,7 +430,7 @@ const BOOK_GRADIENTS = [
   'linear-gradient(160deg, var(--gb), var(--teal))',
 ];
 
-export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = null }) {
+export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = null, experts = [] }) {
   const { currentUser, userData } = useAuth();
   const isLoggedIn = !!currentUser && !!userData?.role;
   // One dashboard for everyone since the single-login merge — which side it
@@ -546,6 +584,51 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     return () => { live = false; };
   }, [expert?.handle]);
 
+  // Reviews clients have left after their sessions. The write side already
+  // exists (the client dashboard's "Leave a Review" modal → reviewService), so
+  // this only reads them back to render the social-proof section and, through
+  // the denormalised rating on the expert doc, the aggregateRating schema. A
+  // failed load just hides the section rather than breaking the profile.
+  const [reviews, setReviews] = useState([]);
+  const [reviewsLoaded, setReviewsLoaded] = useState(false);
+  const [showAllReviews, setShowAllReviews] = useState(false);
+  useEffect(() => {
+    const id = expert?.id || expert?.uid;
+    if (!id) { setReviews([]); setReviewsLoaded(false); return; }
+    let live = true;
+    setShowAllReviews(false);
+    getExpertReviews(id)
+      .then((r) => { if (live) { setReviews(Array.isArray(r) ? r : []); setReviewsLoaded(true); } })
+      .catch(() => { if (live) { setReviews([]); setReviewsLoaded(true); } });
+    return () => { live = false; };
+  }, [expert?.id, expert?.uid]);
+
+  const ratingCount = reviews.length;
+  const ratingAvg = ratingCount
+    ? reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / ratingCount
+    : 0;
+
+  // Related experts — same category where possible, any other experts
+  // otherwise. The SSR pre-render already links these, but React replaces the
+  // SSR body on mount, so without this the internal links vanish for a
+  // JS-rendering crawler (and users never see them). Capped small and excludes
+  // this profile itself.
+  const { list: relatedExperts, category: relatedCategory } = React.useMemo(() => {
+    const roster = Array.isArray(experts) ? experts : [];
+    const selfId = String(expert?.id || expert?.uid || '');
+    const selfHandle = String(expert?.handle || '').toLowerCase();
+    const pool = roster.filter((e) => {
+      const h = String(e?.handle || '').toLowerCase();
+      if (!h) return false;
+      const id = String(e?.id || e?.uid || '');
+      return h !== selfHandle && (!id || id !== selfId);
+    });
+    const cat = normalizeCategory(expert?.category);
+    const same = cat ? pool.filter((e) => normalizeCategory(e.category) === cat) : [];
+    return same.length
+      ? { list: same.slice(0, 6), category: cat }
+      : { list: pool.slice(0, 6), category: null };
+  }, [experts, expert?.id, expert?.uid, expert?.handle, expert?.category]);
 
   // A purchase this same visitor started before being sent off to sign up.
   // Read once on mount; the actual dispatch waits for the account and the live
@@ -1752,10 +1835,122 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         </div>
         )}
 
+        {/* Reviews — social proof from clients who've had sessions. Shown only
+            when there's at least one, and it's the visible content the
+            aggregateRating schema is allowed to describe (see utils/seo.js). */}
+        {reviewsLoaded && ratingCount > 0 && (
+        <div style={{ marginTop: 56 }} id="reviews">
+          <SectionHeader icon={<Star size={18} color="#fff" fill="#fff" />} title="Reviews" />
+
+          <div
+            className="card"
+            style={{ display: 'flex', alignItems: 'center', gap: 22, padding: '18px 22px', marginBottom: 18, flexWrap: 'wrap' }}
+          >
+            <div style={{ textAlign: 'center', minWidth: 96 }}>
+              <div style={{ fontFamily: 'var(--fu)', fontSize: '2.5rem', fontWeight: 800, color: 'var(--gd)', lineHeight: 1 }}>
+                {ratingAvg.toFixed(1)}
+              </div>
+              <div style={{ marginTop: 6 }}><ReviewStars value={ratingAvg} size={16} /></div>
+              <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 5 }}>
+                {ratingCount} review{ratingCount === 1 ? '' : 's'}
+              </div>
+            </div>
+            <div style={{ fontSize: '.92rem', color: 'var(--mu)', flex: 1, minWidth: 180, lineHeight: 1.5 }}>
+              What clients say after working with {firstName}.
+            </div>
+          </div>
+
+          <div className="grid-2" style={{ gap: 16 }}>
+            {(showAllReviews ? reviews : reviews.slice(0, 6)).map((r) => (
+              <div
+                key={r.id}
+                className="card"
+                style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 9, height: '100%' }}
+              >
+                <ReviewStars value={r.rating} size={15} />
+                {r.text && (
+                  <div style={{ fontSize: '.9rem', color: 'var(--gd)', lineHeight: 1.55 }}>
+                    {r.text}
+                  </div>
+                )}
+                <div style={{ fontSize: '.8rem', color: 'var(--mu)', marginTop: 'auto', paddingTop: 2 }}>
+                  {r.clientName || 'Verified client'}
+                  {r.createdAt && fmtReviewDate(r.createdAt) ? ` · ${fmtReviewDate(r.createdAt)}` : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {reviews.length > 6 && (
+            <div style={{ textAlign: 'center', marginTop: 18 }}>
+              <button
+                type="button"
+                onClick={() => setShowAllReviews((v) => !v)}
+                style={{
+                  background: 'transparent',
+                  border: '1px solid var(--bd, rgba(0,0,0,0.12))',
+                  borderRadius: 10,
+                  padding: '9px 18px',
+                  fontSize: '.85rem',
+                  fontWeight: 600,
+                  color: 'var(--gd)',
+                  cursor: 'pointer',
+                }}
+              >
+                {showAllReviews ? 'Show fewer' : `Show all ${reviews.length} reviews`}
+              </button>
+            </div>
+          )}
+        </div>
+        )}
+
         {sessions.length === 0 && subscriptions.length === 0 && products.length === 0 && books.length === 0 && customOfferings.length === 0 && highlights.length === 0 && (
           <div style={{ marginTop: 56, textAlign: 'center', padding: '48px 24px', color: 'var(--mu)' }}>
             <div style={{ fontSize: '.95rem' }}>{firstName} hasn't published any offerings yet. Check back soon!</div>
           </div>
+        )}
+
+        {/* More experts — same-category profiles, each a real link. The SSR
+            pre-render emits these too; rendering them in the app keeps the
+            internal links after hydration (React would otherwise wipe the SSR
+            body) and gives visitors a way to keep browsing. */}
+        {relatedExperts.length > 0 && (
+        <div style={{ marginTop: 56 }}>
+          <SectionHeader title={relatedCategory ? `More ${relatedCategory} experts` : 'More experts on mindGigs'} />
+          <div className="grid-3" style={{ gap: 16 }}>
+            {relatedExperts.map((e) => (
+              <a
+                key={e.id || e.uid || e.handle}
+                href={profilePath(e)}
+                onClick={spaClick(() => nav('public-profile', { expertId: e.id || e.uid, expert: e }))}
+                className="card"
+                style={{ textDecoration: 'none', color: 'inherit', padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14, height: '100%' }}
+              >
+                <div
+                  style={{
+                    width: 52, height: 52, borderRadius: '50%', overflow: 'hidden', flexShrink: 0,
+                    background: 'var(--bg2, #eef1f4)', display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', fontWeight: 800, color: 'var(--mu)', fontFamily: 'var(--fu)',
+                  }}
+                >
+                  {e.image
+                    ? <img src={e.image} alt={e.name || 'Expert'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} loading="lazy" decoding="async" />
+                    : String(e.name || e.handle || '?').trim().charAt(0).toUpperCase()}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontFamily: 'var(--fu)', fontSize: '.92rem', fontWeight: 700, color: 'var(--gd)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {e.name || e.handle}
+                  </div>
+                  {e.headline && (
+                    <div style={{ fontSize: '.8rem', color: 'var(--mu)', lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                      {e.headline}
+                    </div>
+                  )}
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
         )}
 
       </div>

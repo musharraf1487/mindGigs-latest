@@ -182,7 +182,15 @@ function realImage(value) {
   return safeImageUrl(url);
 }
 
-const DEFAULT_IMAGE = `${SITE_ORIGIN}/images/og-default.svg`;
+// og:image for social link previews — must be a raster PNG. Facebook, LinkedIn
+// and X silently drop an SVG og:image, so the 1200×630 SVG card is rasterized to
+// public/images/og-default.png (see scripts / the browser-rendered export).
+const DEFAULT_IMAGE = `${SITE_ORIGIN}/images/og-default.png`;
+
+// Organization logo for JSON-LD. Google's guidance is a raster (PNG/JPG) of at
+// least 112px — an SVG is rejected — so reuse the 512×512 PWA icon (the "mG"
+// mark), not the wide og card.
+const ORG_LOGO = `${SITE_ORIGIN}/web-app-manifest-512x512.png`;
 
 const DEFAULT_META = {
   title: 'mindGigs — Book a Brilliant Mind',
@@ -460,7 +468,10 @@ export function makeMoneyMeta() {
     ...DEFAULT_META,
     // Not 'Make Money on mindGigs' — composeTitle appends the brand, and
     // "Make Money on mindGigs — mindGigs" wastes half a SERP line saying it twice.
-    title: composeTitle('Make Money'),
+    // "Affiliate Program" is in the title because this page is also the target of
+    // the /affiliate redirect (public/.htaccess) and "<brand> affiliate" is a
+    // distinct query from "make money on <brand>".
+    title: composeTitle('Make Money & Affiliate Program'),
     description:
       'Two ways to earn on mindGigs: sell your own expertise and keep 70%, or refer '
       + 'others and earn 7.5% of everything they buy and sell — for as long as they stay.',
@@ -544,12 +555,14 @@ export function noindexMeta(label) {
 //
 // What is deliberately NOT here matters as much as what is.
 //
-// **No `aggregateRating`.** Nothing on PublicProfile renders a star rating or a
-// review count today — `reviewService` exists but the profile doesn't display
-// what it returns. Google requires review markup to describe content visible on
-// the page, and inventing ratings for rich-result stars is the single fastest
-// way to earn a manual action against the whole domain. When ratings actually
-// render, add it here and not before.
+// **`aggregateRating` — now emitted, but only from real, visible reviews.**
+// For a long time this was deliberately absent: the profile didn't render
+// ratings, and inventing them for rich-result stars is the single fastest way
+// to earn a manual action against the whole domain. That precondition is now
+// met — PublicProfile renders a Reviews section (clients have always been able
+// to leave reviews from their dashboard), and `aggregateRatingNode` reads the
+// rating denormalised onto the user doc by the `recomputeExpertRating` trigger,
+// emitting a node only when there is at least one review. No review, no node.
 //
 // **No `SearchAction` on the WebSite node.** The directory's search box is
 // component state with no URL parameter behind it, so a declared search
@@ -570,7 +583,7 @@ function organizationNode() {
     '@id': ORGANIZATION_ID,
     name: 'mindGigs',
     url: `${SITE_ORIGIN}/`,
-    logo: DEFAULT_IMAGE,
+    logo: ORG_LOGO,
     description: DEFAULT_META.description,
   };
 }
@@ -634,6 +647,28 @@ function homeLd() {
  * price. Returns null without a canonical URL — a node with no `url` can't be
  * tied to the page it describes.
  */
+// A real, visible rating → AggregateRating. The value is denormalised onto the
+// user doc by the recomputeExpertRating trigger (functions/index.js) whenever a
+// review is written, and the same reviews are rendered in the profile's Reviews
+// section — so Google's "the rating must match content visible on the page"
+// rule holds. Emitted ONLY with at least one review and a sane average in
+// 0 < avg ≤ 5: no star is ever invented (the long-standing reason this was
+// absent). Placed on the Person being reviewed; note Google's review-snippet
+// rich result is picky about types, so SERP stars aren't guaranteed, but the
+// markup is truthful and consumed by AI/knowledge-graph engines regardless.
+function aggregateRatingNode(expert) {
+  const count = Math.round(Number(expert?.ratingCount) || 0);
+  const avg = Number(expert?.ratingAvg);
+  if (!(count > 0) || !Number.isFinite(avg) || avg <= 0 || avg > 5) return null;
+  return {
+    '@type': 'AggregateRating',
+    ratingValue: Math.round(avg * 10) / 10,
+    reviewCount: count,
+    bestRating: 5,
+    worstRating: 1,
+  };
+}
+
 function expertLd(expert, canonical) {
   if (!expert || !canonical) return null;
 
@@ -684,6 +719,8 @@ function expertLd(expert, canonical) {
   const headline = normalizeText(expert.headline);
   const jobTitle = headline ? truncate(headline.split(/[|•·]/)[0].trim() || headline, 70) : null;
 
+  const agg = aggregateRatingNode(expert);
+
   const person = {
     '@type': 'Person',
     '@id': `${canonical}#person`,
@@ -694,6 +731,7 @@ function expertLd(expert, canonical) {
     ...(jobTitle ? { jobTitle } : {}),
     ...(sameAs.length ? { sameAs } : {}),
     ...(offers.length ? { makesOffer: offers } : {}),
+    ...(agg ? { aggregateRating: agg } : {}),
   };
 
   // Only a real ISO-ish string; Firestore may hand us a Timestamp object server

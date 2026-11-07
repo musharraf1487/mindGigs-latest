@@ -100,6 +100,17 @@
   RewriteRule ^sitemap\.xml$ api/sitemap.php [L]
 </IfModule>
 
+# ── /affiliate → /makemoney ──────────────────────────
+# There is no separate affiliate page: /makemoney already documents the referral
+# programme (the 70/30 split, the 7.5% affiliate rate, the payout minimum and
+# the referral FAQ). A second page would split ranking signals for the same
+# content, so the vanity URLs people type or share consolidate onto /makemoney
+# with a permanent redirect. Above the catch-all so it runs before the SPA.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^affiliate(-program)?/?$ https://www.mindgigs.com/makemoney [R=301,L,NC]
+</IfModule>
+
 # ── Retire the global /blog soft-404 ─────────────────
 # There is no site-wide blog — blogs are per-expert at /{handle}/blog. The bare
 # /blog URL used to fall through to the SPA catch-all and render the homepage: a

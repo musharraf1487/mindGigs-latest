@@ -143,6 +143,70 @@ export function categoryFromSlug(slug) {
 }
 
 /**
+ * A few concrete things people hire each kind of expert for. Used to build the
+ * category directory's intro copy (categoryBlurb) so /experts/{slug} reads as a
+ * real landing page for "book a {category} expert" rather than 34 pages that
+ * differ only by a swapped noun. Kept specific and distinct per category — that
+ * difference is what keeps the pages out of thin/duplicate-content territory.
+ * Self-contained (no imports): this file is also loaded under plain Node by the
+ * sitemap script, and by the SSR pre-render.
+ */
+export const CATEGORY_TOPICS = {
+  'AI & Data': ['machine learning', 'generative AI and LLMs', 'data strategy', 'analytics', 'MLOps'],
+  'Software Development': ['system architecture', 'code review', 'web and mobile apps', 'DevOps', 'technical interview prep'],
+  'Cybersecurity': ['penetration testing', 'security audits', 'threat modeling', 'compliance', 'incident response'],
+  'Product & UX': ['product strategy', 'user research', 'UX and UI design', 'roadmapping', 'finding product-market fit'],
+  'Business & Strategy': ['business strategy', 'go-to-market', 'operations', 'fundraising', 'scaling a startup'],
+  'Marketing & Growth': ['growth marketing', 'SEO', 'paid acquisition', 'brand positioning', 'content strategy'],
+  'Sales': ['sales strategy', 'pipeline building', 'cold outreach', 'closing deals', 'B2B sales'],
+  'Finance & Investing': ['investing', 'financial planning', 'valuation', 'fundraising', 'personal finance'],
+  'Operations & Supply Chain': ['supply chain', 'logistics', 'process optimization', 'procurement', 'inventory management'],
+  'International Trade': ['importing and exporting', 'customs and tariffs', 'trade compliance', 'global sourcing', 'cross-border logistics'],
+  'Real Estate': ['property investing', 'buying and selling', 'rentals and landlording', 'commercial real estate', 'market analysis'],
+  'Legal & Compliance': ['contracts', 'business formation', 'intellectual property', 'compliance', 'employment questions'],
+  'HR & Recruiting': ['hiring and recruiting', 'talent strategy', 'compensation', 'culture and retention', 'HR policy'],
+  'Career Development': ['career coaching', 'resume and LinkedIn reviews', 'interview prep', 'salary negotiation', 'changing careers'],
+  'Coaching & Leadership': ['executive coaching', 'leadership development', 'team management', 'communication', 'decision-making'],
+  'Personal Development': ['productivity', 'habits and goal-setting', 'confidence', 'time management', 'life planning'],
+  'Mental Health & Wellbeing': ['stress and burnout', 'anxiety', 'mindfulness', 'work-life balance', 'emotional resilience'],
+  'Spirituality & Faith': ['meditation', 'mindfulness', 'faith and purpose', 'spiritual guidance', 'inner growth'],
+  'Health & Medicine': ['general health guidance', 'wellness', 'nutrition', 'preventive care', 'understanding treatment options'],
+  'Fitness & Nutrition': ['personal training', 'nutrition and meal planning', 'weight loss', 'strength training', 'habit change'],
+  'Design & Branding': ['brand identity', 'logo and visual design', 'UX/UI design', 'design systems', 'portfolio reviews'],
+  'Writing & Publishing': ['writing and editing', 'publishing', 'copywriting', 'book proposals', 'self-publishing'],
+  'Content & Social Media': ['content strategy', 'growing an audience', 'short-form video', 'creator monetization', 'social media marketing'],
+  'Music & Audio': ['music production', 'mixing and mastering', 'songwriting', 'audio engineering', 'releasing music'],
+  'Film & Photography': ['filmmaking', 'photography', 'video editing', 'lighting and composition', 'building a portfolio'],
+  'Fashion & Beauty': ['personal styling', 'fashion design', 'beauty and makeup', 'building a brand', 'wardrobe planning'],
+  'Education & Academia': ['tutoring', 'academic research', 'admissions and applications', 'study strategy', 'thesis and dissertation help'],
+  'Engineering': ['mechanical, civil and electrical engineering', 'design reviews', 'technical problem-solving', 'CAD', 'project planning'],
+  'Science & Environment': ['research methods', 'sustainability', 'climate and environment', 'lab and field work', 'science communication'],
+  'Languages': ['language learning', 'conversation practice', 'translation', 'fluency and accent', 'exam preparation'],
+  'Food & Hospitality': ['cooking and recipes', 'restaurant operations', 'menu development', 'hospitality management', 'starting a food business'],
+  'Travel & Lifestyle': ['trip planning', 'travel on points', 'relocating abroad', 'remote work and nomad life', 'lifestyle design'],
+  'Sports & Performance': ['athletic training', 'performance coaching', 'sports strategy', 'recovery', 'the mental game'],
+  'Gaming & Esports': ['competitive gaming', 'streaming and content', 'esports coaching', 'game development', 'building a following'],
+};
+
+/**
+ * Intro paragraph for a category directory page. A real sentence built from the
+ * category's own topics, so each /experts/{slug} page has distinct, on-topic
+ * copy for "book a {category} expert". Returns '' for an unknown category, so
+ * callers fall back to the generic directory blurb. Null-safe.
+ */
+export function categoryBlurb(name) {
+  const cat = normalizeCategory(name);
+  const topics = cat ? CATEGORY_TOPICS[cat] : null;
+  if (!cat || !topics || !topics.length) return '';
+  const list = topics.slice(0, 4);
+  const tail = list.length > 1
+    ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
+    : list[0];
+  return `Book a 1:1 video session with a verified ${cat} expert for help with ${tail}. `
+    + 'Compare real profiles, sessions and pricing, then book in minutes — no agencies, no retainers.';
+}
+
+/**
  * Keywords per category. Deliberately specific: single generic words like
  * "ai", "it" or "app" used to be matched as substrings, which is why almost
  * every expert on the platform ended up tagged Tech — "ai" is inside "explain",
