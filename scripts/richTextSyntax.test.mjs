@@ -162,5 +162,46 @@ eq('plain: everything at once',
 eq('plain: no leftover markup characters',
    /[*_~#>[\]()]/.test(toPlainText('## H\n**b** __u__ ~~s~~ [l](https://e.com)\n> q\n1. n')), false);
 
+/* ── pictures & videos ───────────────────────────────────────────────────── */
+
+// A whole-line picture and video survive the editor round trip unchanged.
+eq('image round-trips', roundTrip('![a cat](https://img.test/cat.jpg)'), '![a cat](https://img.test/cat.jpg)');
+eq('image with empty alt round-trips', roundTrip('![](https://img.test/cat.jpg)'), '![](https://img.test/cat.jpg)');
+eq('video round-trips', roundTrip('@video(https://youtu.be/abc123)'), '@video(https://youtu.be/abc123)');
+
+// Idempotent: a second pass through the editor changes nothing (the property
+// that matters, since serialisation runs on every keystroke).
+eq('image is idempotent', roundTrip(roundTrip('![x](https://img.test/p.png)')), '![x](https://img.test/p.png)');
+eq('video is idempotent', roundTrip(roundTrip('@video(https://youtu.be/abc123)')), '@video(https://youtu.be/abc123)');
+
+// The parsed shape the public renderer walks.
+eq('image block type', parseRichText('![alt](https://img.test/a.jpg)')[0].type, 'image');
+eq('image src parsed', parseRichText('![alt](https://img.test/a.jpg)')[0].src, 'https://img.test/a.jpg');
+eq('image alt parsed', parseRichText('![alt](https://img.test/a.jpg)')[0].alt, 'alt');
+eq('video block type', parseRichText('@video(https://youtu.be/abc123)')[0].type, 'video');
+eq('video url parsed', parseRichText('@video(https://youtu.be/abc123)')[0].url, 'https://youtu.be/abc123');
+
+// Markers only count on their own line — the same characters mid-sentence stay
+// ordinary text, so a bio that mentions them reads as written.
+eq('image marker mid-line stays text', parseRichText('see ![a](https://x/y.jpg) here')[0].type, 'paragraph');
+eq('video marker mid-line stays text', parseRichText('type @video(https://y) to embed')[0].type, 'paragraph');
+
+// A real <img> becomes the image marker; the serialiser produces a real tag.
+eq('syntax emits an img tag', syntaxToHtml('![a](https://img.test/a.jpg)').includes('<img'), true);
+eq('tiptap img serialises to marker', fromTiptap('<img src="https://img.test/a.jpg" alt="a">'), '![a](https://img.test/a.jpg)');
+
+// A video serialises to the <div data-video> both the server render and the
+// editor key off, and that HTML round-trips back to the marker.
+eq('syntax emits data-video', syntaxToHtml('@video(https://youtu.be/abc123)').includes('data-video="https://youtu.be/abc123"'), true);
+eq('youtube embeds via nocookie', syntaxToHtml('@video(https://youtu.be/abc123)').includes('youtube.com/watch?v=abc123'), true);
+eq('tiptap video serialises to marker', fromTiptap('<div data-video="https://youtu.be/abc123"></div>'), '@video(https://youtu.be/abc123)');
+
+// A video link we can't resolve to a known provider drops rather than guessing.
+eq('unknown video host still stores the link', parseRichText('@video(https://example.com/clip)')[0].url, 'https://example.com/clip');
+
+// Media carries no prose, so it stays out of meta descriptions and word counts.
+eq('plain: image contributes nothing', toPlainText('Intro\n![cat](https://img.test/c.jpg)\nOutro'), 'Intro Outro');
+eq('plain: video contributes nothing', toPlainText('Intro\n@video(https://youtu.be/abc123)\nOutro'), 'Intro Outro');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

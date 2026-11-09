@@ -957,6 +957,229 @@ function safeExternalUrl(raw) {
     return null;
   }
 }
+const MUTED$1 = "#64748B";
+const FONT_STACKS = {
+  system: "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif",
+  serif: "Georgia,'Times New Roman',Times,serif",
+  mono: "'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace",
+  georgia: "Georgia,'Times New Roman',serif",
+  helvetica: "Helvetica,Arial,sans-serif",
+  verdana: "Verdana,Geneva,sans-serif",
+  trebuchet: "'Trebuchet MS',Helvetica,sans-serif"
+};
+const TEXT_BLOCK_DEFAULTS = {
+  fontFamily: "",
+  // '' = inherit the email's font
+  fontSize: 16,
+  fontWeight: 400,
+  lineHeight: 1.7,
+  color: "",
+  // '' = inherit the email's text colour
+  align: "left",
+  background: "",
+  paddingY: 8,
+  paddingX: 32
+};
+const FONT_WEIGHTS = [
+  { value: 300, label: "Light" },
+  { value: 400, label: "Normal" },
+  { value: 500, label: "Medium" },
+  { value: 600, label: "Semibold" },
+  { value: 700, label: "Bold" }
+];
+function parseVideoUrl(url) {
+  const raw = String(url ?? "").trim();
+  if (!/^https?:\/\//i.test(raw))
+    return null;
+  let u;
+  try {
+    u = new URL(raw);
+  } catch (err) {
+    return null;
+  }
+  const host = u.hostname.replace(/^www\.|^m\./, "").toLowerCase();
+  const idOk = (v) => /^[A-Za-z0-9_-]{6,64}$/.test(v || "");
+  if (host === "youtu.be" || host === "youtube.com" || host === "youtube-nocookie.com") {
+    let id = "";
+    if (host === "youtu.be")
+      id = u.pathname.slice(1).split("/")[0];
+    else if (u.pathname === "/watch")
+      id = u.searchParams.get("v") || "";
+    else {
+      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]+)/);
+      id = m ? m[1] : "";
+    }
+    if (!idOk(id))
+      return null;
+    return {
+      provider: "youtube",
+      id,
+      watchUrl: `https://www.youtube.com/watch?v=${id}`,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${id}`,
+      thumbnailUrl: `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
+      label: "YouTube"
+    };
+  }
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const m = u.pathname.match(/(\d{6,12})/);
+    if (!m)
+      return null;
+    return {
+      provider: "vimeo",
+      id: m[1],
+      watchUrl: `https://vimeo.com/${m[1]}`,
+      embedUrl: `https://player.vimeo.com/video/${m[1]}`,
+      thumbnailUrl: "",
+      label: "Vimeo"
+    };
+  }
+  if (host === "loom.com") {
+    const m = u.pathname.match(/^\/(?:share|embed)\/([a-f0-9]{16,40})/i);
+    if (!m)
+      return null;
+    return {
+      provider: "loom",
+      id: m[1],
+      watchUrl: `https://www.loom.com/share/${m[1]}`,
+      embedUrl: `https://www.loom.com/embed/${m[1]}`,
+      thumbnailUrl: "",
+      label: "Loom"
+    };
+  }
+  return { provider: "link", id: "", watchUrl: raw, embedUrl: "", thumbnailUrl: "", label: "video" };
+}
+function escapeHtml$1(text2) {
+  return String(text2 ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function safeHref(url) {
+  const raw = String(url ?? "").trim();
+  if (!/^https?:\/\//i.test(raw))
+    return null;
+  return escapeHtml$1(raw);
+}
+function safeColor(value, fallback = "") {
+  const raw = String(value ?? "").trim();
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw))
+    return raw;
+  return fallback;
+}
+function clampInt(value, min, max, fallback) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n))
+    return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+function fontStack(key, fallbackKey = "system") {
+  return FONT_STACKS[key] || FONT_STACKS[fallbackKey] || FONT_STACKS.system;
+}
+function safeAlign(value, fallback = "left") {
+  return ["left", "center", "right", "justify"].includes(value) ? value : fallback;
+}
+const MARK_WRAPPERS = {
+  bold: ["<strong>", "</strong>"],
+  italic: ["<em>", "</em>"],
+  underline: ["<u>", "</u>"],
+  strike: ["<s>", "</s>"]
+};
+function renderTextNode(node, ctx) {
+  let html = escapeHtml$1(node.text ?? "");
+  if (!html)
+    return "";
+  const marks = Array.isArray(node.marks) ? node.marks : [];
+  const style = marks.find((m) => m && m.type === "textStyle");
+  if (style && style.attrs) {
+    const parts = [];
+    const color = safeColor(style.attrs.color);
+    const background = safeColor(style.attrs.backgroundColor);
+    if (color)
+      parts.push(`color:${color}`);
+    if (background)
+      parts.push(`background-color:${background}`);
+    if (style.attrs.fontSize) {
+      const size = clampInt(String(style.attrs.fontSize).replace(/px$/i, ""), 8, 72, 0);
+      if (size)
+        parts.push(`font-size:${size}px`);
+    }
+    if (FONT_STACKS[style.attrs.fontFamily]) {
+      parts.push(`font-family:${FONT_STACKS[style.attrs.fontFamily]}`);
+    }
+    if (parts.length)
+      html = `<span style="${parts.join(";")};">${html}</span>`;
+  }
+  for (const type of ["strike", "underline", "italic", "bold"]) {
+    if (marks.some((m) => m && m.type === type)) {
+      html = `${MARK_WRAPPERS[type][0]}${html}${MARK_WRAPPERS[type][1]}`;
+    }
+  }
+  const link2 = marks.find((m) => m && m.type === "link");
+  if (link2) {
+    const href2 = safeHref(link2.attrs && link2.attrs.href);
+    if (href2) {
+      html = `<a href="${href2}" target="_blank" rel="noopener noreferrer" style="color:${ctx.linkColor};font-weight:600;text-decoration:underline;">${html}</a>`;
+    }
+  }
+  return html;
+}
+function renderInline(content, ctx) {
+  if (!Array.isArray(content))
+    return "";
+  let out = "";
+  for (const node of content) {
+    if (!node || typeof node !== "object")
+      continue;
+    if (node.type === "text")
+      out += renderTextNode(node, ctx);
+    else if (node.type === "hardBreak")
+      out += "<br>";
+    else if (Array.isArray(node.content))
+      out += renderInline(node.content, ctx);
+  }
+  return out;
+}
+function renderNodes(content, ctx) {
+  if (!Array.isArray(content))
+    return "";
+  const nodes = content.filter((n) => n && typeof n === "object");
+  let out = "";
+  nodes.forEach((node, i) => {
+    const gap = i === nodes.length - 1 ? 0 : ctx.paragraphGap;
+    const align = safeAlign(node.attrs && node.attrs.textAlign, ctx.align);
+    const alignStyle = `text-align:${align};`;
+    switch (node.type) {
+      case "paragraph": {
+        const inner = renderInline(node.content, ctx);
+        out += `<p style="margin:0 0 ${gap}px;${alignStyle}">${inner || "&nbsp;"}</p>`;
+        break;
+      }
+      case "heading": {
+        const level = [1, 2, 3].includes(node.attrs && node.attrs.level) ? node.attrs.level : 2;
+        const scale = { 1: 1.9, 2: 1.5, 3: 1.22 };
+        const size = Math.round(ctx.fontSize * scale[level]);
+        out += `<h${level} style="margin:0 0 ${Math.round(gap * 0.75)}px;font-size:${size}px;line-height:1.25;font-weight:700;color:${ctx.headingColor};${alignStyle}">${renderInline(node.content, ctx)}</h${level}>`;
+        break;
+      }
+      case "bulletList":
+      case "orderedList": {
+        const tag = node.type === "bulletList" ? "ul" : "ol";
+        const items = (Array.isArray(node.content) ? node.content : []).map((li) => `<li style="margin:0 0 6px;">${renderNodes(li && li.content, { ...ctx, paragraphGap: 0 })}</li>`).join("");
+        out += `<${tag} style="margin:0 0 ${gap}px;padding-left:22px;${alignStyle}">${items}</${tag}>`;
+        break;
+      }
+      case "blockquote": {
+        out += `<blockquote style="margin:0 0 ${gap}px;padding:2px 0 2px 16px;border-left:3px solid ${ctx.accentColor};color:${MUTED$1};font-style:italic;">${renderNodes(node.content, ctx)}</blockquote>`;
+        break;
+      }
+      case "text":
+      case "hardBreak":
+        out += renderInline([node], ctx);
+        break;
+      default:
+        if (Array.isArray(node.content))
+          out += renderNodes(node.content, ctx);
+    }
+  });
+  return out;
+}
 const INLINE_RULES = [
   { re: /\[([^\][\n]*)\]\(([^)\s]+)\)/, mark: "link" },
   { re: /\*\*([\s\S]+?)\*\*/, mark: "bold" },
@@ -991,6 +1214,8 @@ const HEADING_RE = /^\s{0,3}(#{1,3})\s+(.*)$/;
 const QUOTE_RE = /^\s{0,3}>\s?(.*)$/;
 const BULLET_RE = /^\s*[-*]\s+(.*)$/;
 const ORDERED_RE = /^\s*\d+[.)]\s+(.*)$/;
+const IMAGE_RE = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)\)\s*$/;
+const VIDEO_RE = /^\s*@video\(([^)\s]+)\)\s*$/;
 function parseRichText(text2) {
   if (!text2)
     return [];
@@ -1009,6 +1234,16 @@ function parseRichText(text2) {
       continue;
     }
     list = null;
+    const image2 = line.match(IMAGE_RE);
+    if (image2) {
+      blocks.push({ type: "image", alt: image2[1], src: image2[2] });
+      continue;
+    }
+    const video = line.match(VIDEO_RE);
+    if (video) {
+      blocks.push({ type: "video", url: video[1] });
+      continue;
+    }
     const heading = line.match(HEADING_RE);
     if (heading) {
       blocks.push({
@@ -1035,7 +1270,7 @@ function toPlainText(text2) {
     return "";
   const parts = [];
   for (const block of parseRichText(text2)) {
-    if (block.type === "blank")
+    if (block.type === "blank" || block.type === "image" || block.type === "video")
       continue;
     if (block.items)
       block.items.forEach((spans) => parts.push(spans.map((s) => s.text).join("")));
@@ -1044,7 +1279,7 @@ function toPlainText(text2) {
   }
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
-function escapeHtml$1(text2) {
+function escapeHtml(text2) {
   return String(text2).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 function markKeys(span) {
@@ -1066,7 +1301,7 @@ const MARK_TAGS = { bold: "strong", italic: "em", underline: "u", strike: "s" };
 function openTag(key) {
   if (!key.startsWith("link:"))
     return `<${MARK_TAGS[key]}>`;
-  return `<a href="${escapeHtml$1(key.slice(5))}">`;
+  return `<a href="${escapeHtml(key.slice(5))}">`;
 }
 function closeTag(key) {
   return key.startsWith("link:") ? "</a>" : `</${MARK_TAGS[key]}>`;
@@ -1080,7 +1315,7 @@ function renderSpanRun(spans, applied) {
   while (i < spans.length) {
     const pending = markKeys(spans[i]).filter((k) => !applied.includes(k));
     if (!pending.length) {
-      html += escapeHtml$1(spans[i].text);
+      html += escapeHtml(spans[i].text);
       i += 1;
       continue;
     }
@@ -1113,6 +1348,21 @@ function blocksToHtml(blocks) {
         const tag = block.type === "bullets" ? "ul" : "ol";
         const items = block.items.map((i) => `<li><p>${spansToHtml(i)}</p></li>`).join("");
         out.push(`<${tag}>${items}</${tag}>`);
+        break;
+      }
+      case "image": {
+        const src = linkableHref(block.src);
+        if (src)
+          out.push(`<img src="${escapeHtml(src)}" alt="${escapeHtml(block.alt || "")}">`);
+        break;
+      }
+      case "video": {
+        const info = parseVideoUrl(block.url);
+        const watch = info && safeExternalUrl(info.watchUrl);
+        if (!watch)
+          break;
+        const inner = info.thumbnailUrl ? `<img src="${escapeHtml(info.thumbnailUrl)}" alt="${escapeHtml(info.label)} video">` : escapeHtml(`Watch on ${info.label}`);
+        out.push(`<div data-video="${escapeHtml(block.url)}"><a href="${escapeHtml(watch)}">${inner}</a></div>`);
         break;
       }
       case "blank":
@@ -1384,6 +1634,10 @@ function noindexMeta(label) {
   };
 }
 const ORGANIZATION_ID = `${SITE_ORIGIN}/#organization`;
+const ORGANIZATION_SAME_AS = [
+  "https://www.instagram.com/mindgigs/",
+  "https://www.linkedin.com/company/mindgigs/"
+];
 function organizationNode() {
   return {
     "@type": "Organization",
@@ -1391,7 +1645,8 @@ function organizationNode() {
     name: "mindGigs",
     url: `${SITE_ORIGIN}/`,
     logo: ORG_LOGO,
-    description: DEFAULT_META.description
+    description: DEFAULT_META.description,
+    ...ORGANIZATION_SAME_AS.length ? { sameAs: ORGANIZATION_SAME_AS } : {}
   };
 }
 function offerNode(rawPrice, currencySource, url) {
@@ -1643,229 +1898,6 @@ function bookSlugMatches(book, incoming) {
     return true;
   return (book?.slugAliases || []).some((a) => String(a).toLowerCase() === want);
 }
-const MUTED$1 = "#64748B";
-const FONT_STACKS = {
-  system: "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif",
-  serif: "Georgia,'Times New Roman',Times,serif",
-  mono: "'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace",
-  georgia: "Georgia,'Times New Roman',serif",
-  helvetica: "Helvetica,Arial,sans-serif",
-  verdana: "Verdana,Geneva,sans-serif",
-  trebuchet: "'Trebuchet MS',Helvetica,sans-serif"
-};
-const TEXT_BLOCK_DEFAULTS = {
-  fontFamily: "",
-  // '' = inherit the email's font
-  fontSize: 16,
-  fontWeight: 400,
-  lineHeight: 1.7,
-  color: "",
-  // '' = inherit the email's text colour
-  align: "left",
-  background: "",
-  paddingY: 8,
-  paddingX: 32
-};
-const FONT_WEIGHTS = [
-  { value: 300, label: "Light" },
-  { value: 400, label: "Normal" },
-  { value: 500, label: "Medium" },
-  { value: 600, label: "Semibold" },
-  { value: 700, label: "Bold" }
-];
-function parseVideoUrl(url) {
-  const raw = String(url ?? "").trim();
-  if (!/^https?:\/\//i.test(raw))
-    return null;
-  let u;
-  try {
-    u = new URL(raw);
-  } catch (err) {
-    return null;
-  }
-  const host = u.hostname.replace(/^www\.|^m\./, "").toLowerCase();
-  const idOk = (v) => /^[A-Za-z0-9_-]{6,64}$/.test(v || "");
-  if (host === "youtu.be" || host === "youtube.com" || host === "youtube-nocookie.com") {
-    let id = "";
-    if (host === "youtu.be")
-      id = u.pathname.slice(1).split("/")[0];
-    else if (u.pathname === "/watch")
-      id = u.searchParams.get("v") || "";
-    else {
-      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]+)/);
-      id = m ? m[1] : "";
-    }
-    if (!idOk(id))
-      return null;
-    return {
-      provider: "youtube",
-      id,
-      watchUrl: `https://www.youtube.com/watch?v=${id}`,
-      embedUrl: `https://www.youtube-nocookie.com/embed/${id}`,
-      thumbnailUrl: `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
-      label: "YouTube"
-    };
-  }
-  if (host === "vimeo.com" || host === "player.vimeo.com") {
-    const m = u.pathname.match(/(\d{6,12})/);
-    if (!m)
-      return null;
-    return {
-      provider: "vimeo",
-      id: m[1],
-      watchUrl: `https://vimeo.com/${m[1]}`,
-      embedUrl: `https://player.vimeo.com/video/${m[1]}`,
-      thumbnailUrl: "",
-      label: "Vimeo"
-    };
-  }
-  if (host === "loom.com") {
-    const m = u.pathname.match(/^\/(?:share|embed)\/([a-f0-9]{16,40})/i);
-    if (!m)
-      return null;
-    return {
-      provider: "loom",
-      id: m[1],
-      watchUrl: `https://www.loom.com/share/${m[1]}`,
-      embedUrl: `https://www.loom.com/embed/${m[1]}`,
-      thumbnailUrl: "",
-      label: "Loom"
-    };
-  }
-  return { provider: "link", id: "", watchUrl: raw, embedUrl: "", thumbnailUrl: "", label: "video" };
-}
-function escapeHtml(text2) {
-  return String(text2 ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-function safeHref(url) {
-  const raw = String(url ?? "").trim();
-  if (!/^https?:\/\//i.test(raw))
-    return null;
-  return escapeHtml(raw);
-}
-function safeColor(value, fallback = "") {
-  const raw = String(value ?? "").trim();
-  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw))
-    return raw;
-  return fallback;
-}
-function clampInt(value, min, max, fallback) {
-  const n = Math.round(Number(value));
-  if (!Number.isFinite(n))
-    return fallback;
-  return Math.min(max, Math.max(min, n));
-}
-function fontStack(key, fallbackKey = "system") {
-  return FONT_STACKS[key] || FONT_STACKS[fallbackKey] || FONT_STACKS.system;
-}
-function safeAlign(value, fallback = "left") {
-  return ["left", "center", "right", "justify"].includes(value) ? value : fallback;
-}
-const MARK_WRAPPERS = {
-  bold: ["<strong>", "</strong>"],
-  italic: ["<em>", "</em>"],
-  underline: ["<u>", "</u>"],
-  strike: ["<s>", "</s>"]
-};
-function renderTextNode(node, ctx) {
-  let html = escapeHtml(node.text ?? "");
-  if (!html)
-    return "";
-  const marks = Array.isArray(node.marks) ? node.marks : [];
-  const style = marks.find((m) => m && m.type === "textStyle");
-  if (style && style.attrs) {
-    const parts = [];
-    const color = safeColor(style.attrs.color);
-    const background = safeColor(style.attrs.backgroundColor);
-    if (color)
-      parts.push(`color:${color}`);
-    if (background)
-      parts.push(`background-color:${background}`);
-    if (style.attrs.fontSize) {
-      const size = clampInt(String(style.attrs.fontSize).replace(/px$/i, ""), 8, 72, 0);
-      if (size)
-        parts.push(`font-size:${size}px`);
-    }
-    if (FONT_STACKS[style.attrs.fontFamily]) {
-      parts.push(`font-family:${FONT_STACKS[style.attrs.fontFamily]}`);
-    }
-    if (parts.length)
-      html = `<span style="${parts.join(";")};">${html}</span>`;
-  }
-  for (const type of ["strike", "underline", "italic", "bold"]) {
-    if (marks.some((m) => m && m.type === type)) {
-      html = `${MARK_WRAPPERS[type][0]}${html}${MARK_WRAPPERS[type][1]}`;
-    }
-  }
-  const link2 = marks.find((m) => m && m.type === "link");
-  if (link2) {
-    const href2 = safeHref(link2.attrs && link2.attrs.href);
-    if (href2) {
-      html = `<a href="${href2}" target="_blank" rel="noopener noreferrer" style="color:${ctx.linkColor};font-weight:600;text-decoration:underline;">${html}</a>`;
-    }
-  }
-  return html;
-}
-function renderInline(content, ctx) {
-  if (!Array.isArray(content))
-    return "";
-  let out = "";
-  for (const node of content) {
-    if (!node || typeof node !== "object")
-      continue;
-    if (node.type === "text")
-      out += renderTextNode(node, ctx);
-    else if (node.type === "hardBreak")
-      out += "<br>";
-    else if (Array.isArray(node.content))
-      out += renderInline(node.content, ctx);
-  }
-  return out;
-}
-function renderNodes(content, ctx) {
-  if (!Array.isArray(content))
-    return "";
-  const nodes = content.filter((n) => n && typeof n === "object");
-  let out = "";
-  nodes.forEach((node, i) => {
-    const gap = i === nodes.length - 1 ? 0 : ctx.paragraphGap;
-    const align = safeAlign(node.attrs && node.attrs.textAlign, ctx.align);
-    const alignStyle = `text-align:${align};`;
-    switch (node.type) {
-      case "paragraph": {
-        const inner = renderInline(node.content, ctx);
-        out += `<p style="margin:0 0 ${gap}px;${alignStyle}">${inner || "&nbsp;"}</p>`;
-        break;
-      }
-      case "heading": {
-        const level = [1, 2, 3].includes(node.attrs && node.attrs.level) ? node.attrs.level : 2;
-        const scale = { 1: 1.9, 2: 1.5, 3: 1.22 };
-        const size = Math.round(ctx.fontSize * scale[level]);
-        out += `<h${level} style="margin:0 0 ${Math.round(gap * 0.75)}px;font-size:${size}px;line-height:1.25;font-weight:700;color:${ctx.headingColor};${alignStyle}">${renderInline(node.content, ctx)}</h${level}>`;
-        break;
-      }
-      case "bulletList":
-      case "orderedList": {
-        const tag = node.type === "bulletList" ? "ul" : "ol";
-        const items = (Array.isArray(node.content) ? node.content : []).map((li) => `<li style="margin:0 0 6px;">${renderNodes(li && li.content, { ...ctx, paragraphGap: 0 })}</li>`).join("");
-        out += `<${tag} style="margin:0 0 ${gap}px;padding-left:22px;${alignStyle}">${items}</${tag}>`;
-        break;
-      }
-      case "blockquote": {
-        out += `<blockquote style="margin:0 0 ${gap}px;padding:2px 0 2px 16px;border-left:3px solid ${ctx.accentColor};color:${MUTED$1};font-style:italic;">${renderNodes(node.content, ctx)}</blockquote>`;
-        break;
-      }
-      case "text":
-      case "hardBreak":
-        out += renderInline([node], ctx);
-        break;
-      default:
-        if (Array.isArray(node.content))
-          out += renderNodes(node.content, ctx);
-    }
-  });
-  return out;
-}
 const POST_DEFAULTS = {
   linkColor: "#1AB8A0",
   accentColor: "#1AB8A0",
@@ -1925,7 +1957,7 @@ function imageBlock(block) {
   const width = clampInt(b.width, 10, 100, 100);
   const radius = clampInt(b.radius, 0, 32, 8);
   const align = safeAlign(b.align, "center");
-  const alt = escapeHtml(b.alt || "");
+  const alt = escapeHtml$1(b.alt || "");
   const img = `<img src="${src}" alt="${alt}" loading="lazy" decoding="async" style="width:${width}%;max-width:100%;height:auto;border-radius:${radius}px;">`;
   const href2 = safeHref(b.href);
   const inner = href2 ? `<a href="${href2}" target="_blank" rel="noopener noreferrer">${img}</a>` : img;
@@ -1935,7 +1967,7 @@ function imageBlock(block) {
 function buttonBlock(block, style) {
   const b = block || {};
   const href2 = safeHref(b.href);
-  const label = escapeHtml(String(b.label || "Read more").slice(0, 80));
+  const label = escapeHtml$1(String(b.label || "Read more").slice(0, 80));
   const bg = safeColor(b.background, style.accentColor);
   const color = safeColor(b.color, "#FFFFFF");
   const radius = clampInt(b.radius, 0, 40, 8);
@@ -1953,7 +1985,7 @@ function videoBlock(block, style) {
   const width = clampInt(b.width, 10, 100, 100);
   const radius = clampInt(b.radius, 0, 32, 8);
   const align = safeAlign(b.align, "center");
-  const title = escapeHtml(String(b.title || "").slice(0, 120));
+  const title = escapeHtml$1(String(b.title || "").slice(0, 120));
   const watch = safeHref(video.watchUrl);
   let media;
   const embed = safeHref(video.embedUrl);
@@ -1963,7 +1995,7 @@ function videoBlock(block, style) {
     const still = safeHref(b.thumbnailUrl);
     media = still ? `<a href="${watch}" target="_blank" rel="noopener noreferrer"><img src="${still}" alt="${title || "Video"}" loading="lazy" decoding="async" style="width:${width}%;max-width:100%;height:auto;border-radius:${radius}px;"></a>` : "";
   }
-  const caption = `<div style="margin-top:8px;font-size:14px;"><a href="${watch}" target="_blank" rel="noopener noreferrer" style="color:${style.linkColor};font-weight:600;text-decoration:none;">&#9654;&nbsp; ${title || `Watch on ${escapeHtml(video.label)}`}</a></div>`;
+  const caption = `<div style="margin-top:8px;font-size:14px;"><a href="${watch}" target="_blank" rel="noopener noreferrer" style="color:${style.linkColor};font-weight:600;text-decoration:none;">&#9654;&nbsp; ${title || `Watch on ${escapeHtml$1(video.label)}`}</a></div>`;
   return `<figure class="mg-post-video" style="margin:0;text-align:${align};">${media}${caption}</figure>`;
 }
 function dividerBlock(block) {

@@ -1,13 +1,22 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extensions';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   Bold, Italic, Underline, Strikethrough, Heading2, Quote,
   List, ListOrdered, Link2, Link2Off, Undo2, Redo2,
+  ImagePlus, Film, Loader2,
 } from 'lucide-react';
 import { syntaxToHtml, htmlToSyntax } from '../../utils/richTextSyntax';
+import { parseVideoUrl } from '../../utils/newsletterRenderer';
 import { safeExternalUrl } from '../../utils/externalUrl';
+import { storage } from '../../config/storage';
+import { useAuth } from '../../context/AuthContext';
+import { RtImage, RtVideo } from './richTextMediaNodes';
+
+// 10 MB — a bio picture that large is a mistake, and Storage charges for it.
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 /**
  * The TipTap half of RichTextEditor — loaded on demand by its wrapper, never on
@@ -42,6 +51,10 @@ const buildExtensions = (placeholder) => [
     },
   }),
   Placeholder.configure({ placeholder }),
+  // Pictures and videos — block atoms that serialise to the <img> and
+  // <div data-video> the stored syntax round-trips through.
+  RtImage,
+  RtVideo,
 ];
 
 function ToolButton({ icon: Icon, label, active, disabled, onRun }) {
@@ -65,6 +78,10 @@ function ToolButton({ icon: Icon, label, active, disabled, onRun }) {
 const Divider = () => <span className="rte-divider" aria-hidden="true" />;
 
 export default function RichTextEditorCore({ value, onChange, placeholder = '', minHeight = 110 }) {
+  const { currentUser } = useAuth();
+  const fileInputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+
   const editor = useEditor({
     extensions: buildExtensions(placeholder),
     content: syntaxToHtml(value || ''),
@@ -72,6 +89,20 @@ export default function RichTextEditorCore({ value, onChange, placeholder = '', 
       attributes: {
         class: 'rte-surface',
         style: `min-height:${minHeight}px`,
+      },
+      // Paste a lone YouTube, Vimeo or Loom link and it becomes a player, the
+      // way it does on Skool. Only a URL that is the entire pasted text, and
+      // only a provider we can actually embed, is intercepted — every other
+      // paste (including a plain link) falls through to the default handler.
+      handlePaste: (view, event) => {
+        const text = event.clipboardData?.getData('text/plain')?.trim();
+        if (!text || /\s/.test(text)) return false;
+        const info = parseVideoUrl(text);
+        if (!info || !info.embedUrl) return false;
+        const type = view.state.schema.nodes.rtVideo;
+        if (!type) return false;
+        view.dispatch(view.state.tr.replaceSelectionWith(type.create({ url: text })).scrollIntoView());
+        return true;
       },
     },
     onUpdate: ({ editor: ed }) => {
@@ -127,6 +158,50 @@ export default function RichTextEditorCore({ value, onChange, placeholder = '', 
     }
   }, [editor]);
 
+  const onImageFile = useCallback(async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = ''; // let the same file be re-picked after a failure
+    if (!file || !editor) return;
+    if (!currentUser) return;
+    if (file.size > MAX_IMAGE_BYTES) {
+      // eslint-disable-next-line no-alert -- one-line guard; a toast system is
+      // not wired into this shared field.
+      window.alert('That image is over 10 MB. Please pick a smaller one.');
+      return;
+    }
+    setUploading(true);
+    try {
+      const safeName = file.name.replace(/[^\w.-]+/g, '_');
+      const path = `richtext/${currentUser.uid}/${Date.now()}-${safeName}`;
+      const storageRef = ref(storage, path);
+      await uploadBytes(storageRef, file);
+      const url = await getDownloadURL(storageRef);
+      editor.chain().focus().insertContent({ type: 'rtImage', attrs: { src: url, alt: '' } }).run();
+    } catch (err) {
+      // eslint-disable-next-line no-console -- surfaced for the expert, who
+      // otherwise sees the picture simply not appear.
+      console.error('Rich-text image upload failed', err);
+      // eslint-disable-next-line no-alert
+      window.alert('That image could not be uploaded. Please try again.');
+    } finally {
+      setUploading(false);
+    }
+  }, [editor, currentUser]);
+
+  const insertVideo = useCallback(() => {
+    if (!editor) return;
+    // eslint-disable-next-line no-alert -- same reasoning as the link prompt.
+    const entered = window.prompt('Paste a YouTube, Vimeo or Loom link', 'https://');
+    if (entered === null) return;
+    const info = parseVideoUrl(entered.trim());
+    if (!info) {
+      // eslint-disable-next-line no-alert
+      window.alert("That doesn't look like a video link we can play. YouTube, Vimeo and Loom work.");
+      return;
+    }
+    editor.chain().focus().insertContent({ type: 'rtVideo', attrs: { url: entered.trim() } }).run();
+  }, [editor]);
+
   if (!editor) {
     return <div className="rte-shell"><div className="rte-surface" style={{ minHeight }} /></div>;
   }
@@ -148,9 +223,26 @@ export default function RichTextEditorCore({ value, onChange, placeholder = '', 
         <ToolButton icon={ListOrdered} label="Numbered list" active={editor.isActive('orderedList')} onRun={() => chain().toggleOrderedList().run()} />
         <ToolButton icon={editor.isActive('link') ? Link2Off : Link2} label={editor.isActive('link') ? 'Remove link' : 'Add link'} active={editor.isActive('link')} onRun={toggleLink} />
         <Divider />
+        <ToolButton
+          icon={uploading ? Loader2 : ImagePlus}
+          label={uploading ? 'Uploading…' : 'Insert picture'}
+          disabled={uploading}
+          onRun={() => fileInputRef.current && fileInputRef.current.click()}
+        />
+        <ToolButton icon={Film} label="Insert video (YouTube, Vimeo, Loom)" onRun={insertVideo} />
+        <Divider />
         <ToolButton icon={Undo2} label="Undo (⌘Z)" disabled={!editor.can().undo()} onRun={() => chain().undo().run()} />
         <ToolButton icon={Redo2} label="Redo (⇧⌘Z)" disabled={!editor.can().redo()} onRun={() => chain().redo().run()} />
       </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={onImageFile}
+        style={{ display: 'none' }}
+        aria-hidden="true"
+        tabIndex={-1}
+      />
       <EditorContent editor={editor} />
     </div>
   );

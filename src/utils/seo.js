@@ -576,6 +576,14 @@ export function noindexMeta(label) {
 
 const ORGANIZATION_ID = `${SITE_ORIGIN}/#organization`;
 
+// mindGigs' own social profiles — the entity-disambiguation signal that ties
+// the Organization node to its real-world accounts. Official brand pages only;
+// add a new URL here as accounts are created (keep it to live, canonical ones).
+const ORGANIZATION_SAME_AS = [
+  'https://www.instagram.com/mindgigs/',
+  'https://www.linkedin.com/company/mindgigs/',
+];
+
 /** The publisher node, referenced by @id from the page-level nodes. */
 function organizationNode() {
   return {
@@ -585,6 +593,7 @@ function organizationNode() {
     url: `${SITE_ORIGIN}/`,
     logo: ORG_LOGO,
     description: DEFAULT_META.description,
+    ...(ORGANIZATION_SAME_AS.length ? { sameAs: ORGANIZATION_SAME_AS } : {}),
   };
 }
 

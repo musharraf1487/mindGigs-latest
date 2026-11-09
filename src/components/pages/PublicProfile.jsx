@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   RefreshCw,
   Share2,
@@ -38,6 +38,7 @@ import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
 import { ApproxPrice } from '../common/ApproxPrice';
 import { renderFormattedText } from '../../utils/richText';
+import { parseRichText } from '../../utils/richTextSyntax';
 import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef } from '../../utils/book';
 import { BookDownloadModal } from '../common/BookDownloadModal';
 import { InstallmentModal } from '../common/InstallmentModal';
@@ -55,12 +56,21 @@ function ExpandableBio({ bio }) {
   const [isOverflowing, setIsOverflowing] = useState(false);
   const textRef = useRef(null);
 
+  // A bio with a picture or video is never line-clamped: a four-line clamp
+  // would slice an image or a player in half, and the negative-margin media
+  // bleed doesn't survive a -webkit-box anyway. Those bios show in full.
+  const hasMedia = useMemo(
+    () => parseRichText(bio).some((b) => b.type === 'image' || b.type === 'video'),
+    [bio],
+  );
+  const clamp = !expanded && !hasMedia;
+
   // Whether the toggle shows at all comes from measured overflow (scrollHeight
   // vs clientHeight while clamped), so a bio that already fits in four lines
   // never gets a pointless "more".
   useLayoutEffect(() => {
     const el = textRef.current;
-    if (!el) return;
+    if (!el || hasMedia) return;
     const measure = () => setIsOverflowing(el.scrollHeight > el.clientHeight + 1);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -82,19 +92,22 @@ function ExpandableBio({ bio }) {
           fontSize: '.94rem',
           color: 'var(--sl)',
           lineHeight: 1.6,
-          ...(expanded
-            ? null
-            : {
+          // Media bleeds out to the bio card's own 32px horizontal padding, so
+          // a picture or player reaches the card edge (the "immersive" look).
+          '--rt-bleed': '32px',
+          ...(clamp
+            ? {
                 display: '-webkit-box',
                 WebkitLineClamp: BIO_PREVIEW_LINES,
                 WebkitBoxOrient: 'vertical',
                 overflow: 'hidden',
-              }),
+              }
+            : null),
         }}
       >
         {renderFormattedText(bio)}
       </div>
-      {(isOverflowing || expanded) && (
+      {!hasMedia && (isOverflowing || expanded) && (
         <span
           onClick={() => setExpanded((v) => !v)}
           style={{ color: 'var(--gd)', fontWeight: 600, cursor: 'pointer', fontSize: '.9rem', display: 'inline-block', marginTop: 4 }}

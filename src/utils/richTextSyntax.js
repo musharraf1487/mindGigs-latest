@@ -21,13 +21,24 @@
  *   1. numbered         (1) numbered too)
  *   **bold**  *italic*  __underline__  ~~strike~~
  *   [label](https://example.com)
+ *   ![alt](https://example.com/pic.jpg)   a picture on its own line
+ *   @video(https://youtu.be/ID)           a playable video on its own line
  *   a blank line is spacing
+ *
+ * Pictures and videos are block-level only — a line that is nothing but the
+ * marker becomes media; the same marker mid-sentence stays literal text. The
+ * stored string is still plain text: `![…]()` and `@video()` are parsed into an
+ * <img> or a provider embed, never injected, so nothing a user types can carry
+ * markup or point a frame at a script. A video URL is resolved through the same
+ * parseVideoUrl the newsletter and blog use, so only YouTube, Vimeo and Loom
+ * ever become real players.
  *
  * Everything the previous format supported parses identically, so descriptions
  * saved before this existed render exactly as they did.
  */
 
 import { safeExternalUrl } from './externalUrl';
+import { parseVideoUrl } from './newsletterRenderer';
 
 // Ordered so that at an equal starting position the longer delimiter wins:
 // "**bold**" must be read as bold, not as italic wrapping "*bold".
@@ -76,6 +87,11 @@ const HEADING_RE = /^\s{0,3}(#{1,3})\s+(.*)$/;
 const QUOTE_RE = /^\s{0,3}>\s?(.*)$/;
 const BULLET_RE = /^\s*[-*]\s+(.*)$/;
 const ORDERED_RE = /^\s*\d+[.)]\s+(.*)$/;
+// A whole-line picture or video. The marker has to be the entire line (nothing
+// but optional surrounding space) so that the same characters inside a sentence
+// stay ordinary text rather than silently swallowing the line into media.
+const IMAGE_RE = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)\)\s*$/;
+const VIDEO_RE = /^\s*@video\(([^)\s]+)\)\s*$/;
 
 /**
  * Splits stored text into blocks:
@@ -106,6 +122,19 @@ export function parseRichText(text) {
     }
 
     list = null;
+
+    const image = line.match(IMAGE_RE);
+    if (image) {
+      blocks.push({ type: 'image', alt: image[1], src: image[2] });
+      continue;
+    }
+
+    const video = line.match(VIDEO_RE);
+    if (video) {
+      blocks.push({ type: 'video', url: video[1] });
+      continue;
+    }
+
     const heading = line.match(HEADING_RE);
     if (heading) {
       // "#" and "##" both mean the top level available in a description — an
@@ -147,7 +176,9 @@ export function toPlainText(text) {
   if (!text) return '';
   const parts = [];
   for (const block of parseRichText(text)) {
-    if (block.type === 'blank') continue;
+    // Media carries no prose: it must not land in meta descriptions, directory
+    // card summaries or the bio word count, and it has no spans to read anyway.
+    if (block.type === 'blank' || block.type === 'image' || block.type === 'video') continue;
     if (block.items) block.items.forEach((spans) => parts.push(spans.map((s) => s.text).join('')));
     else parts.push(block.spans.map((s) => s.text).join(''));
   }
@@ -253,6 +284,29 @@ export function blocksToHtml(blocks) {
         out.push(`<${tag}>${items}</${tag}>`);
         break;
       }
+      case 'image': {
+        // Only an http(s) src becomes an <img>; anything else drops silently,
+        // exactly as a bad link does, so the field can never emit a live tag
+        // from a scheme it shouldn't trust.
+        const src = linkableHref(block.src);
+        if (src) out.push(`<img src="${escapeHtml(src)}" alt="${escapeHtml(block.alt || '')}">`);
+        break;
+      }
+      case 'video': {
+        // One serialisation serves both readers of this HTML: TipTap keys its
+        // video node off `data-video` and ignores the inner markup, while the
+        // server-rendered profile (and any crawler) gets a real thumbnail that
+        // links out to the player. The live React profile renders its own
+        // inline <iframe> from the same URL — see utils/richText.jsx.
+        const info = parseVideoUrl(block.url);
+        const watch = info && safeExternalUrl(info.watchUrl);
+        if (!watch) break;
+        const inner = info.thumbnailUrl
+          ? `<img src="${escapeHtml(info.thumbnailUrl)}" alt="${escapeHtml(info.label)} video">`
+          : escapeHtml(`Watch on ${info.label}`);
+        out.push(`<div data-video="${escapeHtml(block.url)}"><a href="${escapeHtml(watch)}">${inner}</a></div>`);
+        break;
+      }
       case 'blank':
         out.push('<p></p>');
         break;
@@ -342,6 +396,19 @@ export function htmlToSyntax(root) {
         const text = inlineToSyntax(child).trim();
         if (text) lines.push(`> ${text}`);
       });
+      return;
+    }
+    // A video is a <div data-video>; its inner thumbnail/link is only there for
+    // the server render, so the URL alone round-trips back to the marker.
+    if (tag === 'div' && node.hasAttribute('data-video')) {
+      const url = (node.getAttribute('data-video') || '').trim();
+      if (url) lines.push(`@video(${url})`);
+      return;
+    }
+    if (tag === 'img') {
+      const src = (node.getAttribute('src') || '').trim();
+      const alt = node.getAttribute('alt') || '';
+      if (src) lines.push(`![${alt}](${src})`);
       return;
     }
     if (tag === 'p' || tag === 'div') {

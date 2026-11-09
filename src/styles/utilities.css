@@ -495,6 +495,15 @@
   cursor: default;
 }
 
+/* The picture button shows a spinner while its upload is in flight. */
+.rte-tool:disabled svg.lucide-loader-2 {
+  animation: rte-spin 0.8s linear infinite;
+}
+@keyframes rte-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .rte-tool:disabled svg.lucide-loader-2 { animation: none; }
+}
+
 .rte-tool-ghost {
   background: rgba(0, 0, 0, 0.05);
   cursor: default;
@@ -588,6 +597,112 @@
   float: left;
   height: 0;
   pointer-events: none;
+  color: var(--mu);
+}
+
+/* ── pictures & videos ────────────────────────────────────────────────────
+   Shared by the public profile (utils/richText.jsx) and the editor preview.
+   "Immersive": media runs the full width of its column with square corners,
+   and where a container sets --rt-bleed it widens to that container's own
+   padding so the image or player reaches the card edge. Containers that don't
+   set it (offer and session modals) simply get full-column media. */
+.rt-fig {
+  margin: 16px 0;
+  margin-inline: calc(-1 * var(--rt-bleed, 0px));
+  width: calc(100% + 2 * var(--rt-bleed, 0px));
+  max-width: calc(100% + 2 * var(--rt-bleed, 0px));
+}
+.rt-fig:first-child { margin-top: 0; }
+.rt-fig:last-child { margin-bottom: 0; }
+
+.rt-fig img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
+/* A 16:9 box the embedded player fills, so the video scales with the column
+   instead of forcing a fixed height. */
+.rt-embed {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  overflow: hidden;
+}
+.rt-embed iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.rt-cap {
+  margin-top: 6px;
+  padding-inline: var(--rt-bleed, 0px);
+  font-size: 0.82rem;
+  color: var(--mu);
+  text-align: left;
+}
+
+.rt-watch {
+  display: inline-flex;
+  align-items: center;
+  margin-inline: var(--rt-bleed, 0px);
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: none;
+}
+.rt-watch:hover { text-decoration: underline; }
+
+/* The same media inside the editing surface. The video node renders as a
+   non-editable preview card (see richTextMediaNodes.jsx); give it and inserted
+   images a clear selected state so they read as single, deletable objects. */
+.rte-surface .rt-fig { margin-inline: 0; width: 100%; max-width: 100%; }
+.rte-surface img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.rte-surface img.ProseMirror-selectednode,
+.rte-surface .rt-video-node.ProseMirror-selectednode .rt-video-card {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+.rt-video-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.02);
+  cursor: default;
+  user-select: none;
+}
+.rt-video-card .rt-video-thumb {
+  width: 72px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 5px;
+  object-fit: cover;
+  background: #111;
+}
+.rt-video-card .rt-video-meta { min-width: 0; }
+.rt-video-card .rt-video-title {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--gd);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rt-video-card .rt-video-sub {
+  font-size: 0.75rem;
   color: var(--mu);
 }
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { parseRichText } from './richTextSyntax';
+import { parseVideoUrl } from './newsletterRenderer';
 import { safeExternalUrl } from './externalUrl';
 
 // Renders the mini formatting syntax experts type into descriptions — see
@@ -110,6 +111,51 @@ export function renderFormattedText(text, style) {
                 ))}
               </ol>
             );
+          case 'image': {
+            // An unsafe or unparseable src drops the whole figure rather than
+            // rendering a broken or dangerous image.
+            const safe = safeExternalUrl(block.src);
+            if (!safe) return null;
+            return (
+              <figure key={key} className="rt-fig">
+                <img src={safe} alt={block.alt || ''} loading="lazy" />
+                {block.alt ? <figcaption className="rt-cap">{block.alt}</figcaption> : null}
+              </figure>
+            );
+          }
+          case 'video': {
+            // parseVideoUrl is the one place a crafted URL is turned into an
+            // iframe src — it only ever yields embeds for YouTube, Vimeo and
+            // Loom, so no other host can be framed on the page.
+            const info = parseVideoUrl(block.url);
+            if (!info) return null;
+            if (info.embedUrl) {
+              return (
+                <figure key={key} className="rt-fig">
+                  <div className="rt-embed">
+                    <iframe
+                      src={info.embedUrl}
+                      title={`${info.label} video`}
+                      loading="lazy"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                </figure>
+              );
+            }
+            // A video link with no player we can embed (a bare https URL) still
+            // becomes a clear "watch" affordance rather than disappearing.
+            const watch = safeExternalUrl(info.watchUrl);
+            if (!watch) return null;
+            return (
+              <figure key={key} className="rt-fig">
+                <a className="rt-watch" href={watch} target="_blank" rel="noopener noreferrer nofollow">
+                  ▶&nbsp; Watch {info.label !== 'video' ? `on ${info.label}` : 'video'}
+                </a>
+              </figure>
+            );
+          }
           case 'blank':
             return <div key={key} style={{ height: 8 }} />;
           default:
