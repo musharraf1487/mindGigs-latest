@@ -30,7 +30,6 @@ import { avatarUrl } from '../../services/messagingService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { getPublishedPosts } from '../../services/blogService';
 import { getExpertReviews } from '../../services/reviewService';
-import { normalizeCategory } from '../../data/categories';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { displayFirstName } from '../../utils/names';
 import { spaClick, profilePath } from '../../utils/spaLink';
@@ -621,28 +620,6 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const ratingAvg = ratingCount
     ? reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / ratingCount
     : 0;
-
-  // Related experts — same category where possible, any other experts
-  // otherwise. The SSR pre-render already links these, but React replaces the
-  // SSR body on mount, so without this the internal links vanish for a
-  // JS-rendering crawler (and users never see them). Capped small and excludes
-  // this profile itself.
-  const { list: relatedExperts, category: relatedCategory } = React.useMemo(() => {
-    const roster = Array.isArray(experts) ? experts : [];
-    const selfId = String(expert?.id || expert?.uid || '');
-    const selfHandle = String(expert?.handle || '').toLowerCase();
-    const pool = roster.filter((e) => {
-      const h = String(e?.handle || '').toLowerCase();
-      if (!h) return false;
-      const id = String(e?.id || e?.uid || '');
-      return h !== selfHandle && (!id || id !== selfId);
-    });
-    const cat = normalizeCategory(expert?.category);
-    const same = cat ? pool.filter((e) => normalizeCategory(e.category) === cat) : [];
-    return same.length
-      ? { list: same.slice(0, 6), category: cat }
-      : { list: pool.slice(0, 6), category: null };
-  }, [experts, expert?.id, expert?.uid, expert?.handle, expert?.category]);
 
   // A purchase this same visitor started before being sent off to sign up.
   // Read once on mount; the actual dispatch waits for the account and the live
@@ -1923,49 +1900,6 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           <div style={{ marginTop: 56, textAlign: 'center', padding: '48px 24px', color: 'var(--mu)' }}>
             <div style={{ fontSize: '.95rem' }}>{firstName} hasn't published any offerings yet. Check back soon!</div>
           </div>
-        )}
-
-        {/* More experts — same-category profiles, each a real link. The SSR
-            pre-render emits these too; rendering them in the app keeps the
-            internal links after hydration (React would otherwise wipe the SSR
-            body) and gives visitors a way to keep browsing. */}
-        {relatedExperts.length > 0 && (
-        <div style={{ marginTop: 56 }}>
-          <SectionHeader title={relatedCategory ? `More ${relatedCategory} experts` : 'More experts on mindGigs'} />
-          <div className="grid-3" style={{ gap: 16 }}>
-            {relatedExperts.map((e) => (
-              <a
-                key={e.id || e.uid || e.handle}
-                href={profilePath(e)}
-                onClick={spaClick(() => nav('public-profile', { expertId: e.id || e.uid, expert: e }))}
-                className="card"
-                style={{ textDecoration: 'none', color: 'inherit', padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14, height: '100%' }}
-              >
-                <div
-                  style={{
-                    width: 52, height: 52, borderRadius: '50%', overflow: 'hidden', flexShrink: 0,
-                    background: 'var(--bg2, #eef1f4)', display: 'flex', alignItems: 'center',
-                    justifyContent: 'center', fontWeight: 800, color: 'var(--mu)', fontFamily: 'var(--fu)',
-                  }}
-                >
-                  {e.image
-                    ? <img src={e.image} alt={e.name || 'Expert'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} loading="lazy" decoding="async" />
-                    : String(e.name || e.handle || '?').trim().charAt(0).toUpperCase()}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontFamily: 'var(--fu)', fontSize: '.92rem', fontWeight: 700, color: 'var(--gd)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {e.name || e.handle}
-                  </div>
-                  {e.headline && (
-                    <div style={{ fontSize: '.8rem', color: 'var(--mu)', lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                      {e.headline}
-                    </div>
-                  )}
-                </div>
-              </a>
-            ))}
-          </div>
-        </div>
         )}
 
       </div>

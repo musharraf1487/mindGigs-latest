@@ -2050,7 +2050,6 @@ const STATIC_PAGES = {
 };
 const APP_SCREEN_META = { ...defaultMeta(), canonical: null, noindex: true, jsonLd: null };
 const isListed = (item) => item && item.active !== false;
-const RELATED_CAP = 8;
 const LANDING_EXPERT_CAP = 24;
 const POSTS_ON_PROFILE = 5;
 function esc(value) {
@@ -2167,7 +2166,7 @@ function itemsSection(title, items, renderItem) {
   const rendered = items.map(renderItem).filter(Boolean);
   return rendered.length ? `<section><h2>${esc(title)}</h2><ul class="ssr-items">${rendered.join("")}</ul></section>` : "";
 }
-function profileBody(expert, experts, posts) {
+function profileBody(expert, posts) {
   const handle = normalizeHandle(expert.handle);
   const name = text(expert.name) || handle;
   const category = normalizeCategory(expert.category);
@@ -2178,9 +2177,6 @@ function profileBody(expert, experts, posts) {
   const books = (expert.booksList || []).filter(isListed);
   const custom = (expert.customOfferingsList || []).filter(isListed);
   const highlights = (expert.highlightsList || []).filter(isListed);
-  const others = experts.filter((e) => normalizeHandle(e.handle) !== handle);
-  const sameCategory = category ? others.filter((e) => normalizeCategory(e.category) === category) : [];
-  const related = (sameCategory.length ? sameCategory : others).slice(0, RELATED_CAP);
   return breadcrumbs([
     { name: "Home", url: "/" },
     { name: "Experts", url: "/experts" },
@@ -2197,7 +2193,7 @@ function profileBody(expert, experts, posts) {
       return "";
     const url = safeExternalUrl(h.link);
     return `<li>${url ? link(url, title, ' rel="nofollow noopener"') : esc(title)}</li>`;
-  }) + (expert.blogEnabled && posts.length ? `<section><h2>${link(href(handle, "blog"), `${name}'s Blog`)}</h2><ul>` + posts.slice(0, POSTS_ON_PROFILE).map((p) => `<li>${link(href(handle, "blog", p.slug), text(p.title))}</li>`).join("") + "</ul></section>" : "") + "</article>" + (related.length ? `<section><h2>${sameCategory.length ? `More ${esc(category)} experts` : "More experts on mindGigs"}</h2>${expertList(related)}</section>` : "");
+  }) + (expert.blogEnabled && posts.length ? `<section><h2>${link(href(handle, "blog"), `${name}'s Blog`)}</h2><ul>` + posts.slice(0, POSTS_ON_PROFILE).map((p) => `<li>${link(href(handle, "blog", p.slug), text(p.title))}</li>`).join("") + "</ul></section>" : "") + "</article>";
 }
 function bookBody(book, expert) {
   const handle = normalizeHandle(expert.handle);
@@ -2309,7 +2305,7 @@ async function prerenderPath(rawPath, store) {
     }
   }
   const posts = expert.blogEnabled ? await store.listPosts(handle) : [];
-  return { status: 200, head: renderHead(expertMeta(expert)), body: chrome(profileBody(expert, experts, posts), experts) };
+  return { status: 200, head: renderHead(expertMeta(expert)), body: chrome(profileBody(expert, posts), experts) };
 }
 const xmlEsc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
 function urlEntry(loc, lastmod) {

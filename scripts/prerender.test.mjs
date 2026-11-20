@@ -15,7 +15,8 @@
  * 3. Canonicals match the ones seo.js sets after mount, whatever case or
  *    trailing slash the URL was typed with.
  * 4. Expert-controlled text stays inert in the body and in JSON-LD.
- * 5. The page is crawlable: profiles link to books, categories and peers.
+ * 5. The page is crawlable: profiles link to their own books and category
+ *    (peer/"More experts" suggestions were removed by request).
  */
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -118,7 +119,7 @@ for (const [path, want] of cases) {
   const r = await render('amiranzur');
   ok('profile links to its book', r.body.includes('href="/amiranzur/the-brand-tax"'));
   ok('profile links to its category', r.body.includes('href="/experts/writing-publishing"'));
-  ok('profile links to a peer in the same category', r.body.includes('href="/ali"'));
+  ok('profile no longer suggests other experts', !r.body.includes('href="/ali"') && !/>More .*experts</i.test(r.body));
   ok('profile links to its blog post', r.body.includes('href="/amiranzur/blog/first-post"'));
   const d = await render('experts');
   ok('directory links to every expert', ['/amiranzur', '/ali', '/zed'].every((h) => d.body.includes(`href="${h}"`)));

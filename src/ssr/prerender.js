@@ -84,7 +84,6 @@ const APP_SCREEN_META = { ...defaultMeta(), canonical: null, noindex: true, json
 /** Same `active !== false` listing filter PublicProfile applies. */
 const isListed = (item) => item && item.active !== false;
 
-const RELATED_CAP = 8;
 const LANDING_EXPERT_CAP = 24;
 const POSTS_ON_PROFILE = 5;
 
@@ -274,7 +273,7 @@ function itemsSection(title, items, renderItem) {
   return rendered.length ? `<section><h2>${esc(title)}</h2><ul class="ssr-items">${rendered.join('')}</ul></section>` : '';
 }
 
-function profileBody(expert, experts, posts) {
+function profileBody(expert, posts) {
   const handle = normalizeHandle(expert.handle);
   const name = text(expert.name) || handle;
   const category = normalizeCategory(expert.category);
@@ -286,10 +285,6 @@ function profileBody(expert, experts, posts) {
   const books = (expert.booksList || []).filter(isListed);
   const custom = (expert.customOfferingsList || []).filter(isListed);
   const highlights = (expert.highlightsList || []).filter(isListed);
-
-  const others = experts.filter((e) => normalizeHandle(e.handle) !== handle);
-  const sameCategory = category ? others.filter((e) => normalizeCategory(e.category) === category) : [];
-  const related = (sameCategory.length ? sameCategory : others).slice(0, RELATED_CAP);
 
   return breadcrumbs([
     { name: 'Home', url: '/' },
@@ -338,10 +333,7 @@ function profileBody(expert, experts, posts) {
         + posts.slice(0, POSTS_ON_PROFILE).map((p) => `<li>${link(href(handle, 'blog', p.slug), text(p.title))}</li>`).join('')
         + '</ul></section>'
       : '')
-    + '</article>'
-    + (related.length
-      ? `<section><h2>${sameCategory.length ? `More ${esc(category)} experts` : 'More experts on mindGigs'}</h2>${expertList(related)}</section>`
-      : '');
+    + '</article>';
 }
 
 function bookBody(book, expert) {
@@ -534,7 +526,7 @@ export async function prerenderPath(rawPath, store) {
   }
 
   const posts = expert.blogEnabled ? await store.listPosts(handle) : [];
-  return { status: 200, head: renderHead(expertMeta(expert)), body: chrome(profileBody(expert, experts, posts), experts) };
+  return { status: 200, head: renderHead(expertMeta(expert)), body: chrome(profileBody(expert, posts), experts) };
 }
 
 // ─── Sitemap ──────────────────────────────────────────────────────────────────
