@@ -20,7 +20,8 @@
  * that it cannot drift from what ships, and a comment does not enforce that.
  * `npm run test:newsletter` fails if the generated copy is stale.
  *
- * Because of that, this file must stay import-free and use only `export
+ * Because of that, this file may only import named bindings from a sibling
+ * synced module (see MODULES in the sync script) and use only `export
  * function` / `export const` at the top level.
  *
  * ── Why the preview renders THIS, not a React lookalike ──────────────────────
@@ -35,6 +36,8 @@
  * renderer treats every field as hostile and falls back to a default rather
  * than emitting what it was given.
  */
+
+const { displayFirstName } = require('./names');
 
 const BRAND_TEAL = '#1AB8A0';
 const INK = '#0F172A';
@@ -649,7 +652,7 @@ function authorRow(nl, email) {
 function ctaRow(nl, email, profileUrl) {
   const href = safeHref(profileUrl);
   if (!href) return '';
-  const firstName = escapeHtml(String(nl.expertName || '').split(' ')[0] || 'them');
+  const firstName = escapeHtml(displayFirstName(nl.expertName, 'them'));
   const label = email.ctaLabel ? escapeHtml(email.ctaLabel) : `Book a Session with ${firstName} &rarr;`;
   return `<tr><td style="padding:16px 32px 36px;text-align:center;">`
     + `<a href="${href}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:${email.accentColor};color:#ffffff;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;">${label}</a>`
@@ -815,7 +818,7 @@ function renderNewsletterText(nl, ctx) {
 
   const profile = /^https?:\/\//i.test(String(options.profileUrl || '')) ? String(options.profileUrl) : '';
   if (email.showCta && profile) {
-    const firstName = String(doc.expertName || '').split(' ')[0] || 'them';
+    const firstName = displayFirstName(doc.expertName, 'them');
     out.push(`${email.ctaLabel || `Book a session with ${firstName}`}: ${profile}`, '');
   }
 

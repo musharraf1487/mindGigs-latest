@@ -35,7 +35,7 @@ const here = dirname(fileURLToPath(import.meta.url));
  * the server is what charges against them and emails them. A schedule computed
  * differently on the two sides means quoting one figure and billing another.
  */
-const MODULES = ['newsletterRenderer', 'blogRenderer', 'installments', 'installmentAgreement'];
+const MODULES = ['names', 'newsletterRenderer', 'blogRenderer', 'installments', 'installmentAgreement'];
 const sourcePath = (name) => resolve(here, `../src/utils/${name}.js`);
 const targetPath = (name) => resolve(here, `../functions/${name}.js`);
 
@@ -68,7 +68,7 @@ export function toCommonJs(source, name = 'newsletterRenderer') {
   // (a default import, a node_modules package, a path outside src/utils) would
   // not exist inside functions/, so it is rejected here rather than at deploy.
   body = body.replace(
-    /^import\s+\{([^}]+)\}\s+from\s+'\.\/([A-Za-z0-9_$]+)';?$/gm,
+    /^import\s+\{([^}]+)\}\s+from\s+'\.\/([A-Za-z0-9_$]+)(?:\.js)?';?$/gm,
     (match, bindings, from) => {
       if (!MODULES.includes(from)) {
         throw new Error(`${name}.js imports './${from}', which is not a synced module (see MODULES).`);

@@ -9,6 +9,7 @@ import { wordCount } from '../../utils/newsletterBlocks';
 import { getPublishedPosts, getPublishedPost } from '../../services/blogService';
 import { trackExpertVisit } from '../../services/referralService';
 import { spaClick, profilePath } from '../../utils/spaLink';
+import { displayFirstName } from '../../utils/names';
 
 /**
  * The public blog — an index at /{handle}/blog and one post at
@@ -133,7 +134,7 @@ function AuthorCard({ expert, nav }) {
         onClick={() => nav('public-profile', { expertId: expert?.id || expert?.uid, expert })}
         style={{ flexShrink: 0 }}
       >
-        Work with {(expert?.name || '').split(' ')[0] || 'them'}
+        Work with {displayFirstName(expert?.name, 'them')}
       </button>
     </div>
   );

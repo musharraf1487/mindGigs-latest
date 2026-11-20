@@ -32,6 +32,7 @@ import { getPublishedPosts } from '../../services/blogService';
 import { getExpertReviews } from '../../services/reviewService';
 import { normalizeCategory } from '../../data/categories';
 import { safeExternalUrl } from '../../utils/externalUrl';
+import { displayFirstName } from '../../utils/names';
 import { spaClick, profilePath } from '../../utils/spaLink';
 import { bookSlugOf, offerSlug } from '../../utils/slug';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
@@ -999,7 +1000,8 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     .slice(0, 2)
     .join('')
     .toUpperCase();
-  const firstName = expert.name?.split(' ')[0] || 'this expert';
+  // Keep the honorific + real name ("Dr. Manzoor"), never a bare title ("Dr.").
+  const firstName = displayFirstName(expert.name, 'this expert');
 
   // Each dashboard section (Sessions/Subscriptions/Products/Books/CustomOfferings)
   // has a "Listed for Sale" toggle that writes `active`; only listed items should
