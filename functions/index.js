@@ -1254,7 +1254,7 @@ async function resolveItemCurrency({ saleType, expertId, title, duration, bookRe
  *   reason: 'none' | 'unknown' | 'self' | 'ok'
  */
 async function validateCheckoutCoupon(couponCode, buyerUid, sellerId) {
-  const fail = (reason) => ({ ownerId: null, valid: false, reason, discountPercent: 0 });
+  const fail = (reason) => ({ ownerId: null, valid: false, reason, discountType: 'percent', discountPercent: 0, discountAmountCents: 0 });
 
   if (!couponCode) return fail('none');
   // A discount code is always against a specific seller's goods, so there is
@@ -1278,7 +1278,15 @@ async function validateCheckoutCoupon(couponCode, buyerUid, sellerId) {
 
     // `code` rides back so the webhook can count the redemption against THIS
     // coupon rather than a seller-wide counter — the cap is per code.
-    return { ownerId: sellerId, valid: true, reason: 'ok', discountPercent: state.percent, code: coupon.code };
+    return {
+      ownerId: sellerId,
+      valid: true,
+      reason: 'ok',
+      discountType: state.discountType,
+      discountPercent: state.percent,
+      discountAmountCents: state.amountCents,
+      code: coupon.code,
+    };
   } catch (err) {
     // Never block a sale over this — no discount is the safe direction.
     console.error('[validateCheckoutCoupon] lookup failed, applying no discount:', err);
@@ -1315,10 +1323,20 @@ function sellerCoupons(seller) {
     if (!Number.isFinite(n) || n <= 0) return 0;
     return Math.min(Math.round(n), MAX_DISCOUNT_PERCENT);
   };
+  // A flat amount, in whole minor units of the ITEM's currency, never negative.
+  // No upper cap — applyCouponDiscount floors it at the list price per item.
+  const clampAmt = (raw) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.round(n);
+  };
+  const normType = (raw) => (raw === 'amount' ? 'amount' : 'percent');
   if (list) {
     return list.filter((c) => c && c.code).map((c) => ({
       code: normalizeDiscountCode(c.code),
+      discountType: normType(c.discountType),
       percent: clampPct(c.percent),
+      amountCents: clampAmt(c.amountCents),
       expiresAt: c.expiresAt || null,
       maxRedemptions: Math.max(0, Math.floor(Number(c.maxRedemptions) || 0)),
       redemptions: Math.max(0, Math.floor(Number(c.redemptions) || 0)),
@@ -1332,7 +1350,10 @@ function sellerCoupons(seller) {
   if (!Number.isFinite(issuedAtMs) || Date.now() >= issuedAtMs + LEGACY_CODE_LIFETIME_MS) return [];
   return [{
     code: normalizeDiscountCode(seller.discountCode),
+    // The pre-list code only ever carried a percent.
+    discountType: 'percent',
     percent: clampPct(seller.discountPercent),
+    amountCents: 0,
     expiresAt: seller.discountExpiresAt || null,
     maxRedemptions: Math.max(0, Math.floor(Number(seller.discountMaxRedemptions) || 0)),
     redemptions: Math.max(0, Math.floor(Number(seller.discountRedemptions) || 0)),
@@ -1356,7 +1377,9 @@ function sellerCoupons(seller) {
  * set was worse than useless in a caption or a printed flyer.
  */
 function couponState(coupon, now = Date.now()) {
+  const discountType = coupon?.discountType === 'amount' ? 'amount' : 'percent';
   const percent = Math.min(Math.max(Math.round(Number(coupon?.percent) || 0), 0), MAX_DISCOUNT_PERCENT);
+  const amountCents = Math.max(0, Math.round(Number(coupon?.amountCents) || 0));
 
   const endsAtMs = coupon?.expiresAt ? Date.parse(`${coupon.expiresAt}T23:59:59`) : NaN;
   const dateExpired = Number.isFinite(endsAtMs) && now > endsAtMs;
@@ -1365,12 +1388,15 @@ function couponState(coupon, now = Date.now()) {
   const redemptions = Math.max(0, Math.floor(Number(coupon?.redemptions) || 0));
   const capped = maxRedemptions > 0 && redemptions >= maxRedemptions;
 
+  // Measured against whichever knob the coupon uses — a $0 amount is as dead as 0%.
+  const noDiscount = discountType === 'amount' ? amountCents <= 0 : percent <= 0;
+
   let reason = 'ok';
-  if (percent <= 0) reason = 'no-discount';
+  if (noDiscount) reason = 'no-discount';
   else if (dateExpired) reason = 'expired';
   else if (capped) reason = 'capped';
 
-  return { percent, active: reason === 'ok', reason, dateExpired, capped };
+  return { discountType, percent, amountCents, active: reason === 'ok', reason, dateExpired, capped };
 }
 
 /**
@@ -1416,9 +1442,26 @@ async function countCouponRedemption(sellerId, couponCode) {
   });
 }
 
-/** List price → what the buyer actually pays, at the expert's own rate. */
-function applyCouponDiscount(listAmount, couponValid, discountPercent = 0) {
-  const pct = couponValid ? Math.min(Math.max(Number(discountPercent) || 0, 0), MAX_DISCOUNT_PERCENT) : 0;
+/**
+ * List price → what the buyer actually pays, at the expert's own rate.
+ *
+ * `discount` is either a validated-coupon descriptor ({ discountType,
+ * discountPercent, discountAmountCents }) or — for older callers — a bare
+ * percent number. A flat amount is floored at the list price, so it can take an
+ * item to zero but never past it (which would hand the buyer money), and it is
+ * applied as-is in the item's own currency.
+ */
+function applyCouponDiscount(listAmount, couponValid, discount = 0) {
+  if (!couponValid) return { discountAmount: 0, chargedAmount: listAmount };
+
+  if (discount && typeof discount === 'object' && discount.discountType === 'amount') {
+    const amt = Math.max(0, Math.round(Number(discount.discountAmountCents) || 0));
+    const discountAmount = Math.min(amt, listAmount);
+    return { discountAmount, chargedAmount: listAmount - discountAmount };
+  }
+
+  const rawPct = (discount && typeof discount === 'object') ? discount.discountPercent : discount;
+  const pct = Math.min(Math.max(Number(rawPct) || 0, 0), MAX_DISCOUNT_PERCENT);
   const discountAmount = Math.round(listAmount * (pct / 100));
   return { discountAmount, chargedAmount: listAmount - discountAmount };
 }
@@ -1452,6 +1495,34 @@ async function getOrCreateOnceCoupon(stripe, percent) {
   }
 }
 
+// Reusable fixed-amount Stripe Coupons, the flat-discount counterpart of the
+// percent ones above. A Stripe amount_off coupon is bound to a single currency,
+// so the reusable object is keyed by BOTH the amount and the currency — a "$10
+// off" and a "€10 off" are different Stripe objects. Stripe already caps an
+// amount_off at the invoice total, so an amount larger than the price simply
+// makes the first invoice free; no clamping is needed here.
+function onceAmountCouponId(amountCents, currency) {
+  return `mindgigs_discount_amt_${amountCents}_${String(currency).toLowerCase()}_once`;
+}
+
+async function getOrCreateOnceAmountCoupon(stripe, amountCents, currency) {
+  const amt = Math.max(1, Math.round(Number(amountCents) || 0));
+  const cur = String(currency || DEFAULT_STRIPE_CURRENCY).toLowerCase();
+  const id = onceAmountCouponId(amt, cur);
+  try {
+    return await stripe.coupons.retrieve(id);
+  } catch (err) {
+    if (err?.statusCode !== 404 && err?.raw?.code !== 'resource_missing') throw err;
+    return await stripe.coupons.create({
+      id,
+      amount_off: amt,
+      currency: cur,
+      duration: 'once',
+      name: `mindGigs ${(amt / 100).toFixed(2)} ${cur.toUpperCase()} expert discount`,
+    });
+  }
+}
+
 /**
  * Overrides that turn a fully-discounted one-off sale into a VALID $0 Checkout
  * Session. A 100% coupon would make `unit_amount` 0, which Stripe rejects for a
@@ -1469,7 +1540,7 @@ async function getOrCreateOnceCoupon(stripe, percent) {
  */
 async function freeCheckoutOverrides(stripe, coupon, listAmount, email) {
   if (!coupon.valid) return null;
-  const { chargedAmount } = applyCouponDiscount(listAmount, coupon.valid, coupon.discountPercent);
+  const { chargedAmount } = applyCouponDiscount(listAmount, coupon.valid, coupon);
   if (chargedAmount !== 0) return null;
   return {
     unitAmount: listAmount,
@@ -1479,7 +1550,10 @@ async function freeCheckoutOverrides(stripe, coupon, listAmount, email) {
       payment_method_types: ['card'],
       adaptive_pricing: { enabled: false },
       customer_email: email,
-      discounts: [{ coupon: (await getOrCreateOnceCoupon(stripe, coupon.discountPercent)).id }],
+      // The sale is fully free, whichever coupon kind got it there (100% off, or
+      // a flat amount at least as big as the price), so a 100%-off once-coupon
+      // zeroes the full-price line in every case — no amount_off object needed.
+      discounts: [{ coupon: (await getOrCreateOnceCoupon(stripe, 100)).id }],
     },
   };
 }
@@ -2350,7 +2424,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       // as every other field derived from `booking`. The buyer is its clientId.
       const bookingCoupon = booking.couponCode || '';
       const coupon = await validateCheckoutCoupon(bookingCoupon, booking.clientId || null, sellerId);
-      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon.discountPercent);
+      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon);
       // A 100% coupon zeroes the charge; Stripe rejects a $0 one-off line item,
       // so switch to a full-price line with a Stripe discount coupon (see
       // freeCheckoutOverrides). null for every partial/zero-coupon sale, which
@@ -2414,7 +2488,15 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           quantity: 1,
         }],
         ...(coupon.valid
-          ? { discounts: [{ coupon: (await getOrCreateOnceCoupon(stripe, coupon.discountPercent)).id }] }
+          ? {
+              discounts: [{
+                coupon: (coupon.discountType === 'amount'
+                  // A flat amount on a subscription discounts the first invoice
+                  // by that sum, in the subscription's own currency.
+                  ? await getOrCreateOnceAmountCoupon(stripe, coupon.discountAmountCents, stripeCurrency)
+                  : await getOrCreateOnceCoupon(stripe, coupon.discountPercent)).id,
+              }],
+            }
           : {}),
         metadata: {
           saleType: 'subscription',
@@ -2435,7 +2517,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       if (!expertId || !title) return res.status(400).json({ error: 'expertId and title are required for product payments' });
 
       const coupon = await validateCheckoutCoupon(couponCode, buyerId || null, sellerId);
-      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon.discountPercent);
+      const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon);
       // A 100% coupon zeroes the charge; Stripe rejects a $0 one-off line item,
       // so switch to a full-price line + Stripe discount coupon. null for
       // partial/zero-coupon sales, which keep the baked-in unit_amount and

@@ -79,7 +79,14 @@ const LEGACY_CODE_LIFETIME_MS = 15 * 24 * 60 * 60 * 1000;
  * discount code.
  *
  * Each entry:
- *   { code, percent, expiresAt|null, maxRedemptions, redemptions, createdAt }
+ *   { code, discountType, percent, amountCents, expiresAt|null,
+ *     maxRedemptions, redemptions, createdAt }
+ *
+ * `discountType` is 'percent' (the default, and the only kind that existed
+ * before) or 'amount'. A percent coupon reads `percent`; an amount coupon reads
+ * `amountCents` — a flat sum in the ITEM's own currency, taken off whatever the
+ * buyer is charged in with no conversion. An entry missing `discountType` is a
+ * percent coupon, so every coupon written before this field existed keeps working.
  *
  * The expert names the code themselves ("SUMMER20"), which is the whole point
  * of holding more than one — a per-campaign code you can read in a caption and
@@ -102,6 +109,26 @@ function clampPercent(raw) {
 }
 
 /**
+ * Clamps a fixed-amount discount to whole minor units (cents), never negative.
+ *
+ * There is NO upper cap here the way there is for a percent: a flat amount only
+ * ever discounts a given item down to zero (couponDiscountCents floors it at the
+ * list price), so an amount larger than the item simply makes that item free.
+ * The amount is denominated in the ITEM's own currency — the same flat number is
+ * taken off whatever currency the buyer is charged in, never converted.
+ */
+function clampAmountCents(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n);
+}
+
+/** Normalises the stored discount kind. Anything but 'amount' means percent. */
+export function normalizeDiscountType(raw) {
+  return raw === 'amount' ? 'amount' : 'percent';
+}
+
+/**
  * An expert's coupons, normalized, from either storage shape.
  *
  * Falls back to the pre-list fields (`discountCode` + the `discount*` scalars)
@@ -117,7 +144,9 @@ export function expertCoupons(user) {
       .filter((c) => c && c.code)
       .map((c) => ({
         code: normalizeDiscountCode(c.code),
+        discountType: normalizeDiscountType(c.discountType),
         percent: clampPercent(c.percent),
+        amountCents: clampAmountCents(c.amountCents),
         expiresAt: c.expiresAt || null,
         maxRedemptions: Math.max(0, Math.floor(Number(c.maxRedemptions) || 0)),
         redemptions: Math.max(0, Math.floor(Number(c.redemptions) || 0)),
@@ -133,7 +162,10 @@ export function expertCoupons(user) {
   if (!Number.isFinite(issuedAtMs) || Date.now() >= issuedAtMs + LEGACY_CODE_LIFETIME_MS) return [];
   return [{
     code: normalizeDiscountCode(user.discountCode),
+    // The pre-list code only ever carried a percent — there was no amount kind.
+    discountType: 'percent',
     percent: clampPercent(user.discountPercent),
+    amountCents: 0,
     expiresAt: user.discountExpiresAt || null,
     maxRedemptions: Math.max(0, Math.floor(Number(user.discountMaxRedemptions) || 0)),
     redemptions: Math.max(0, Math.floor(Number(user.discountRedemptions) || 0)),
@@ -156,7 +188,9 @@ export function expertCoupons(user) {
  * @param {number} now     ms epoch, injectable for tests
  */
 export function couponState(coupon, now = Date.now()) {
+  const discountType = normalizeDiscountType(coupon?.discountType);
   const percent = clampPercent(coupon?.percent);
+  const amountCents = clampAmountCents(coupon?.amountCents);
   const maxRedemptions = Math.max(0, Math.floor(Number(coupon?.maxRedemptions) || 0));
   const redemptions = Math.max(0, Math.floor(Number(coupon?.redemptions) || 0));
 
@@ -166,14 +200,20 @@ export function couponState(coupon, now = Date.now()) {
   const dateExpired = Number.isFinite(endsAtMs) && now > endsAtMs;
   const capped = maxRedemptions > 0 && redemptions >= maxRedemptions;
 
+  // "Offers nothing" is measured against whichever knob this coupon actually
+  // uses: a 0% percent coupon and a $0 amount coupon are both dead.
+  const noDiscount = discountType === 'amount' ? amountCents <= 0 : percent <= 0;
+
   let reason = 'ok';
-  if (percent <= 0) reason = 'no-discount';
+  if (noDiscount) reason = 'no-discount';
   else if (dateExpired) reason = 'expired';
   else if (capped) reason = 'capped';
 
   return {
     ...coupon,
+    discountType,
     percent,
+    amountCents,
     redemptions,
     maxRedemptions,
     active: reason === 'ok',
@@ -235,10 +275,25 @@ export function couponRejectionMessage(status) {
   }
 }
 
-/** What a coupon takes off a list price, in cents, at the expert's own rate. */
-export function couponDiscountCents(listCents, discountPercent) {
-  const pct = Math.min(Math.max(Number(discountPercent) || 0, 0), MAX_DISCOUNT_PERCENT);
-  return Math.round((listCents || 0) * (pct / 100));
+/**
+ * What a coupon takes off a list price, in cents.
+ *
+ * `discount` is either a coupon-shaped descriptor ({ discountType, percent,
+ * amountCents }) or — for older callers — a bare percent number. A fixed amount
+ * is floored at the list price, so it can zero an item but never drive the
+ * charge negative, and it is applied as-is in the item's own currency.
+ */
+export function couponDiscountCents(listCents, discount) {
+  const list = Math.max(0, Number(listCents) || 0);
+  if (discount && typeof discount === 'object') {
+    if (normalizeDiscountType(discount.discountType) === 'amount') {
+      return Math.min(clampAmountCents(discount.amountCents), list);
+    }
+    const pct = Math.min(Math.max(Number(discount.percent) || 0, 0), MAX_DISCOUNT_PERCENT);
+    return Math.round(list * (pct / 100));
+  }
+  const pct = Math.min(Math.max(Number(discount) || 0, 0), MAX_DISCOUNT_PERCENT);
+  return Math.round(list * (pct / 100));
 }
 
 /**
@@ -252,12 +307,12 @@ export function couponDiscountCents(listCents, discountPercent) {
  * so a code only works on goods belonging to whoever owns it; anyone else's
  * code would be spending money its owner never offered.
  *
- * @returns {Promise<{status, ownerId, discountPercent}>}
+ * @returns {Promise<{status, ownerId, discountType, discountPercent, discountAmountCents}>}
  *   status: 'empty' | 'valid' | 'invalid' | 'self' | 'not-seller' | 'no-discount'
  */
 export async function validateCoupon(code, buyerUid, sellerId) {
   const trimmed = (code || '').trim();
-  const fail = (status) => ({ status, ownerId: null, discountPercent: 0 });
+  const fail = (status) => ({ status, ownerId: null, discountType: 'percent', discountPercent: 0, discountAmountCents: 0 });
 
   if (!trimmed) return fail('empty');
   // No seller means nothing to discount — a code is always against someone's
@@ -282,7 +337,13 @@ export async function validateCoupon(code, buyerUid, sellerId) {
   const state = couponState(coupon);
   if (!state.active) return fail(state.reason);
 
-  return { status: 'valid', ownerId: sellerId, discountPercent: state.percent };
+  return {
+    status: 'valid',
+    ownerId: sellerId,
+    discountType: state.discountType,
+    discountPercent: state.percent,
+    discountAmountCents: state.amountCents,
+  };
 }
 
 /**

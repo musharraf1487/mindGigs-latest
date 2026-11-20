@@ -177,8 +177,11 @@ export function BookingFlow({ nav, notify, expert, session }) {
   // null | checking | valid | invalid | self | not-seller | no-discount
   const [couponStatus, setCouponStatus] = useState(null);
   const [couponOwnerName, setCouponOwnerName] = useState('');
-  // The rate actually applied, returned by validateCoupon once a code checks out.
+  // What actually applied, returned by validateCoupon once a code checks out:
+  // either a percentage or a flat amount (in this item's currency, minor units).
   const [couponPercent, setCouponPercent] = useState(0);
+  const [couponType, setCouponType] = useState('percent');
+  const [couponAmountCents, setCouponAmountCents] = useState(0);
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -388,8 +391,14 @@ export function BookingFlow({ nav, notify, expert, session }) {
   // the expert's cut is calculated from the full list price either way, so a
   // discount here never reduces what they earn.
   const listCents = parsePriceCents(sessionPrice);
-  const discountCents = couponStatus === 'valid' ? couponDiscountCents(listCents, couponPercent) : 0;
+  const discountCents = couponStatus === 'valid'
+    ? couponDiscountCents(listCents, { discountType: couponType, percent: couponPercent, amountCents: couponAmountCents })
+    : 0;
   const chargedCents = listCents - discountCents;
+  // How the applied discount reads to the buyer: "20% off" or "£10.00 off".
+  const discountLabel = couponType === 'amount'
+    ? `${formatCents(discountCents, sessionCurrency)} off`
+    : `${couponPercent}% off`;
 
   // ── Coupon validation ──
   const checkCoupon = async () => {
@@ -400,7 +409,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
     }
     setCouponStatus('checking');
     try {
-      const { status, ownerId, discountPercent } = await validateCoupon(couponCode, currentUser?.uid, expertId);
+      const { status, ownerId, discountType, discountPercent, discountAmountCents } = await validateCoupon(couponCode, currentUser?.uid, expertId);
       if (status !== 'valid') {
         // 'self' is its own state — the buyer typed their own code, which gets
         // neither the discount nor a commission. Telling them "invalid" would
@@ -408,10 +417,14 @@ export function BookingFlow({ nav, notify, expert, session }) {
         setCouponStatus(status === 'empty' ? null : status);
         setCouponOwnerName('');
         setCouponPercent(0);
+        setCouponType('percent');
+        setCouponAmountCents(0);
         return;
       }
       setCouponStatus('valid');
       setCouponPercent(discountPercent);
+      setCouponType(discountType || 'percent');
+      setCouponAmountCents(discountAmountCents || 0);
       // Best-effort display name. A generated code belongs to an account with
       // no public profile, and firestore.rules only opens a user doc to its
       // owner (and to sellers) — so this read is EXPECTED to be denied for
@@ -870,7 +883,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 )}
                 {couponStatus === 'valid' && (
                   <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>
-                    ✓ Code applied — {couponPercent}% off{couponOwnerName ? ` (${couponOwnerName})` : ''}
+                    ✓ Code applied — {discountLabel}{couponOwnerName ? ` (${couponOwnerName})` : ''}
                   </div>
                 )}
                 {couponRejectionMessage(couponStatus) && (
@@ -940,7 +953,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ fontSize: '.82rem', color: 'var(--teal)' }}>
-                      Coupon {couponCode.trim()} ({couponPercent}% off)
+                      Coupon {couponCode.trim()} ({discountLabel})
                     </span>
                     <span style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--teal)' }}>
                       −{formatCents(discountCents, sessionCurrency)}

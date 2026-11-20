@@ -15,13 +15,14 @@ import {
   expertCouponStates,
   couponState,
   normalizeDiscountCode,
+  normalizeDiscountType,
   MAX_DISCOUNT_PERCENT,
   MAX_COUPONS,
 } from '../../../services/affiliateService';
 import { buildReferralLink, buildProfileReferralLink } from '../../../services/referralService';
 import { generateBrandedQRCode, downloadQRCode } from '../../../utils/qrCode';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
-import { formatMoney, formatGrouped, formatCents, currencyOf, groupByCurrency } from '../../../utils/currency';
+import { formatMoney, formatGrouped, formatCents, currencyOf, currencySymbol, toMinorUnits, groupByCurrency } from '../../../utils/currency';
 import { downloadWorkbook, todayStamp } from '../../../utils/excel';
 
 /**
@@ -299,18 +300,26 @@ export function Affiliate({ user, notify, view = 'links' }) {
   // coupon — what the "up to N% off" copy on this screen means.
   const savedDiscount = discountPercentOf(user);
   const savedSignature = JSON.stringify(
-    savedCoupons.map((c) => [c.code, c.percent, c.expiresAt, c.maxRedemptions, c.redemptions])
+    savedCoupons.map((c) => [c.code, c.discountType, c.percent, c.amountCents, c.expiresAt, c.maxRedemptions, c.redemptions])
   );
 
   const [couponDraft, setCouponDraft] = useState([]);
   const [savingCoupons, setSavingCoupons] = useState(false);
   const [addingCoupon, setAddingCoupon] = useState(false);
-  const [newCoupon, setNewCoupon] = useState({ code: '', percent: '10', expiresAt: '', maxRedemptions: '' });
+  const [newCoupon, setNewCoupon] = useState({ code: '', discountType: 'percent', percent: '10', amount: '', expiresAt: '', maxRedemptions: '' });
+  // The expert sets a flat amount in their own currency; it's then taken off
+  // each item in that item's own currency (a "10 off" coupon is 10 of whatever
+  // the buyer is charged in). All supported currencies share 100 minor units,
+  // so the stored minor-unit count reads back as the same major amount anywhere.
+  const couponCurrency = currencyOf(user);
+  const couponSymbol = currencySymbol(user);
 
   useEffect(() => {
     setCouponDraft(savedCoupons.map((c) => ({
       code: c.code,
+      discountType: normalizeDiscountType(c.discountType),
       percent: String(c.percent),
+      amount: c.amountCents ? String(c.amountCents / couponCurrency.minorUnits) : '',
       expiresAt: c.expiresAt || '',
       maxRedemptions: c.maxRedemptions ? String(c.maxRedemptions) : '',
       redemptions: c.redemptions,
@@ -321,17 +330,26 @@ export function Affiliate({ user, notify, view = 'links' }) {
   }, [savedSignature]);
 
   /** Draft row → the shape stored on the user doc. */
-  const toStored = (row) => ({
-    code: normalizeDiscountCode(row.code),
-    percent: Math.min(Math.max(Math.round(Number(row.percent) || 0), 0), MAX_DISCOUNT_PERCENT),
-    expiresAt: row.expiresAt || null,
-    maxRedemptions: Math.max(0, Math.floor(Number(row.maxRedemptions) || 0)),
-    redemptions: Math.max(0, Math.floor(Number(row.redemptions) || 0)),
-    createdAt: row.createdAt || new Date().toISOString(),
-  });
+  const toStored = (row) => {
+    const discountType = normalizeDiscountType(row.discountType);
+    return {
+      code: normalizeDiscountCode(row.code),
+      discountType,
+      percent: Math.min(Math.max(Math.round(Number(row.percent) || 0), 0), MAX_DISCOUNT_PERCENT),
+      // Major units in the input → minor units on the doc, in the expert's own
+      // currency (all supported currencies are ×100). A percent coupon stores 0.
+      amountCents: discountType === 'amount'
+        ? Math.max(0, toMinorUnits(row.amount, couponCurrency))
+        : 0,
+      expiresAt: row.expiresAt || null,
+      maxRedemptions: Math.max(0, Math.floor(Number(row.maxRedemptions) || 0)),
+      redemptions: Math.max(0, Math.floor(Number(row.redemptions) || 0)),
+      createdAt: row.createdAt || new Date().toISOString(),
+    };
+  };
 
   const draftSignature = JSON.stringify(
-    couponDraft.map(toStored).map((c) => [c.code, c.percent, c.expiresAt, c.maxRedemptions, c.redemptions])
+    couponDraft.map(toStored).map((c) => [c.code, c.discountType, c.percent, c.amountCents, c.expiresAt, c.maxRedemptions, c.redemptions])
   );
   const couponsDirty = draftSignature !== savedSignature;
 
@@ -350,8 +368,14 @@ export function Affiliate({ user, notify, view = 'links' }) {
     if (couponDraft.length >= MAX_COUPONS) {
       return notify?.(`${MAX_COUPONS} coupons is the limit — delete one to add another.`, 'warn');
     }
+    const discountType = normalizeDiscountType(newCoupon.discountType);
     const percent = Math.round(Number(newCoupon.percent) || 0);
-    if (percent <= 0 || percent > MAX_DISCOUNT_PERCENT) {
+    const amount = Number(newCoupon.amount) || 0;
+    if (discountType === 'amount') {
+      if (amount <= 0) {
+        return notify?.(`Set an amount greater than ${couponSymbol}0.`, 'warn');
+      }
+    } else if (percent <= 0 || percent > MAX_DISCOUNT_PERCENT) {
       return notify?.(`Set a discount between 1 and ${MAX_DISCOUNT_PERCENT}%.`, 'warn');
     }
     if (newCoupon.expiresAt && Number.isNaN(Date.parse(newCoupon.expiresAt))) {
@@ -359,13 +383,15 @@ export function Affiliate({ user, notify, view = 'links' }) {
     }
     setCouponDraft((prev) => [...prev, {
       code,
+      discountType,
       percent: String(percent),
+      amount: discountType === 'amount' ? String(amount) : '',
       expiresAt: newCoupon.expiresAt || '',
       maxRedemptions: newCoupon.maxRedemptions || '',
       redemptions: 0,
       createdAt: new Date().toISOString(),
     }]);
-    setNewCoupon({ code: '', percent: '10', expiresAt: '', maxRedemptions: '' });
+    setNewCoupon({ code: '', discountType: 'percent', percent: '10', amount: '', expiresAt: '', maxRedemptions: '' });
     setAddingCoupon(false);
   };
 
@@ -379,8 +405,8 @@ export function Affiliate({ user, notify, view = 'links' }) {
     if (new Set(codes).size !== codes.length) {
       return notify?.('Two coupons share the same code — codes must be unique.', 'warn');
     }
-    if (rows.some((r) => r.percent <= 0)) {
-      return notify?.(`Every coupon needs a discount between 1 and ${MAX_DISCOUNT_PERCENT}%. Delete one instead of setting it to 0.`, 'warn');
+    if (rows.some((r) => (r.discountType === 'amount' ? r.amountCents <= 0 : r.percent <= 0))) {
+      return notify?.(`Every coupon needs a discount above zero — a percentage (1–${MAX_DISCOUNT_PERCENT}%) or a flat amount. Delete one instead of zeroing it.`, 'warn');
     }
     setSavingCoupons(true);
     try {
@@ -866,15 +892,42 @@ export function Affiliate({ user, notify, view = 'links' }) {
                         <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
                           Discount
                         </div>
-                        <div style={{ position: 'relative' }}>
-                          <input
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <select
                             className="input"
-                            type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
-                            value={row.percent}
-                            onChange={(e) => updateCouponRow(i, 'percent', e.target.value)}
-                            style={{ width: '100%', paddingRight: 34 }}
-                          />
-                          <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                            value={row.discountType || 'percent'}
+                            onChange={(e) => updateCouponRow(i, 'discountType', e.target.value)}
+                            style={{ flex: '0 0 auto', width: 'auto', fontWeight: 700 }}
+                            title="Percentage off, or a flat amount off"
+                          >
+                            <option value="percent">%</option>
+                            <option value="amount">{couponSymbol}</option>
+                          </select>
+                          <div style={{ position: 'relative', flex: 1 }}>
+                            {row.discountType === 'amount' ? (
+                              <>
+                                <input
+                                  className="input"
+                                  type="number" min="0" step="0.01"
+                                  value={row.amount}
+                                  onChange={(e) => updateCouponRow(i, 'amount', e.target.value)}
+                                  style={{ width: '100%', paddingRight: 44 }}
+                                />
+                                <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>{couponSymbol}</span>
+                              </>
+                            ) : (
+                              <>
+                                <input
+                                  className="input"
+                                  type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
+                                  value={row.percent}
+                                  onChange={(e) => updateCouponRow(i, 'percent', e.target.value)}
+                                  style={{ width: '100%', paddingRight: 34 }}
+                                />
+                                <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <div>
@@ -928,15 +981,43 @@ export function Affiliate({ user, notify, view = 'links' }) {
                       <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
                         Discount
                       </div>
-                      <div style={{ position: 'relative' }}>
-                        <input
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <select
                           className="input"
-                          type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
-                          value={newCoupon.percent}
-                          onChange={(e) => setNewCoupon((p) => ({ ...p, percent: e.target.value }))}
-                          style={{ width: '100%', paddingRight: 34 }}
-                        />
-                        <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                          value={newCoupon.discountType}
+                          onChange={(e) => setNewCoupon((p) => ({ ...p, discountType: e.target.value }))}
+                          style={{ flex: '0 0 auto', width: 'auto', fontWeight: 700 }}
+                          title="Percentage off, or a flat amount off"
+                        >
+                          <option value="percent">%</option>
+                          <option value="amount">{couponSymbol}</option>
+                        </select>
+                        <div style={{ position: 'relative', flex: 1 }}>
+                          {newCoupon.discountType === 'amount' ? (
+                            <>
+                              <input
+                                className="input"
+                                type="number" min="0" step="0.01"
+                                value={newCoupon.amount}
+                                onChange={(e) => setNewCoupon((p) => ({ ...p, amount: e.target.value }))}
+                                placeholder="10"
+                                style={{ width: '100%', paddingRight: 44 }}
+                              />
+                              <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>{couponSymbol}</span>
+                            </>
+                          ) : (
+                            <>
+                              <input
+                                className="input"
+                                type="number" min="1" max={MAX_DISCOUNT_PERCENT} step="1"
+                                value={newCoupon.percent}
+                                onChange={(e) => setNewCoupon((p) => ({ ...p, percent: e.target.value }))}
+                                style={{ width: '100%', paddingRight: 34 }}
+                              />
+                              <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--mu)', fontWeight: 700, pointerEvents: 'none' }}>%</span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <div>
@@ -972,12 +1053,14 @@ export function Affiliate({ user, notify, view = 'links' }) {
                     <button
                       className="btn btn-gh btn-sm"
                       style={{ padding: '8px 16px' }}
-                      onClick={() => { setAddingCoupon(false); setNewCoupon({ code: '', percent: '10', expiresAt: '', maxRedemptions: '' }); }}
+                      onClick={() => { setAddingCoupon(false); setNewCoupon({ code: '', discountType: 'percent', percent: '10', amount: '', expiresAt: '', maxRedemptions: '' }); }}
                     >
                       Cancel
                     </button>
                     <span style={{ fontSize: '0.72rem', color: 'var(--mu)' }}>
-                      Leave the date and max blank for no end date and unlimited uses.
+                      {newCoupon.discountType === 'amount'
+                        ? `A flat ${couponSymbol} amount comes off in each item’s own currency, never below free. Leave date and max blank for no end date and unlimited uses.`
+                        : 'Leave the date and max blank for no end date and unlimited uses.'}
                     </span>
                   </div>
                 </div>

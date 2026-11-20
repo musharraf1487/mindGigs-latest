@@ -171,7 +171,8 @@ function ExpandableOfferingDesc({ desc }) {
 // (see isExplicitlyFree call sites) and grant access immediately, same as before.
 export function OrderSummaryModal({
   pendingPurchase, expert, onConfirm, onClose, loading,
-  couponCode, couponStatus, couponPercent = 0, onCouponChange, onCouponBlur, showCoupon = true,
+  couponCode, couponStatus, couponPercent = 0, couponType = 'percent', couponAmountCents = 0,
+  onCouponChange, onCouponBlur, showCoupon = true,
 }) {
   if (!pendingPurchase) return null;
   const { type, item } = pendingPurchase;
@@ -192,9 +193,13 @@ export function OrderSummaryModal({
   // surprise on the payment page. For a subscription it applies to the first
   // month only — the recurring price stays put (see functions/index.js).
   const listCents = parsePriceCents(item.price);
-  const discountCents = couponStatus === 'valid' ? couponDiscountCents(listCents, couponPercent) : 0;
+  const discountCents = couponStatus === 'valid'
+    ? couponDiscountCents(listCents, { discountType: couponType, percent: couponPercent, amountCents: couponAmountCents })
+    : 0;
   const totalCents = listCents - discountCents;
   const fmt = (cents) => formatCents(cents, cur);
+  // "20% off" or "£10.00 off", in this item's own currency.
+  const discountLabel = couponType === 'amount' ? `${fmt(discountCents)} off` : `${couponPercent}% off`;
   const totalLabel = discountCents > 0
     ? `${fmt(totalCents)}${type === 'subscription' ? ' first month' : ''}`
     : priceLabel;
@@ -273,7 +278,7 @@ export function OrderSummaryModal({
               onBlur={onCouponBlur}
             />
             {couponStatus === 'checking' && <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>}
-            {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied — {couponPercent}% off</div>}
+            {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied — {discountLabel}</div>}
             {couponRejectionMessage(couponStatus) && (
               <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>
                 {couponRejectionMessage(couponStatus)}
@@ -298,7 +303,7 @@ export function OrderSummaryModal({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                 <span style={{ fontSize: '.85rem', color: 'var(--teal)', fontWeight: 600 }}>
-                  Coupon discount ({couponPercent}%)
+                  Coupon discount ({couponType === 'amount' ? discountLabel : `${couponPercent}%`})
                 </span>
                 <span style={{ fontSize: '.85rem', color: 'var(--teal)', fontWeight: 700 }}>−{fmt(discountCents)}</span>
               </div>
@@ -475,9 +480,12 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const [couponCode, setCouponCode] = useState(() => getStoredReferralCode() || '');
   // null | 'checking' | 'valid' | 'invalid' | 'self' | 'not-seller' | 'no-discount'
   const [couponStatus, setCouponStatus] = useState(null);
-  // The owning expert's own rate, returned by validateCoupon — the modal needs
-  // it to show the discount line, and it's no longer a platform-wide constant.
+  // What validateCoupon returned — the modal needs it to show the discount line.
+  // Either a percentage or a flat amount (this item's currency, minor units);
+  // neither is a platform-wide constant any more.
   const [couponPercent, setCouponPercent] = useState(0);
+  const [couponType, setCouponType] = useState('percent');
+  const [couponAmountCents, setCouponAmountCents] = useState(0);
 
   // ── Newsletter signup ───────────────────────────────────────────────────────
   // Open to signed-out visitors on purpose — an email address is the whole ask,
@@ -491,18 +499,23 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const [showSubForm, setShowSubForm] = useState(false);
 
   const handleCouponBlur = async () => {
-    if (!couponCode.trim()) { setCouponStatus(null); setCouponPercent(0); return; }
+    if (!couponCode.trim()) { setCouponStatus(null); setCouponPercent(0); setCouponType('percent'); setCouponAmountCents(0); return; }
     setCouponStatus('checking');
     try {
       // Scoped to THIS expert — a code only discounts its own owner's items.
-      const { status, discountPercent } = await validateCoupon(
+      const { status, discountType, discountPercent, discountAmountCents } = await validateCoupon(
         couponCode, currentUser?.uid, expert?.id || expert?.uid,
       );
+      const valid = status === 'valid';
       setCouponStatus(status === 'empty' ? null : status);
-      setCouponPercent(status === 'valid' ? discountPercent : 0);
+      setCouponPercent(valid ? discountPercent : 0);
+      setCouponType(valid ? (discountType || 'percent') : 'percent');
+      setCouponAmountCents(valid ? (discountAmountCents || 0) : 0);
     } catch {
       setCouponStatus(null);
       setCouponPercent(0);
+      setCouponType('percent');
+      setCouponAmountCents(0);
     }
   };
 
@@ -1002,6 +1015,8 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         couponCode={couponCode}
         couponStatus={couponStatus}
         couponPercent={couponPercent}
+        couponType={couponType}
+        couponAmountCents={couponAmountCents}
         onCouponChange={(v) => { setCouponCode(v); setCouponStatus(null); }}
         onCouponBlur={handleCouponBlur}
         onConfirm={confirmPendingPurchase}
