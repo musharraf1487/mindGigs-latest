@@ -44,8 +44,12 @@ import {
 import { db } from '../config/firebase';
 import { isHandleAvailable } from './handleService';
 
-/** Ceiling on an expert's self-set discount. Mirrors MAX_DISCOUNT_PERCENT. */
-export const MAX_DISCOUNT_PERCENT = 50;
+/**
+ * Ceiling on an expert's self-set discount. Mirrors MAX_DISCOUNT_PERCENT in
+ * functions/index.js — KEEP IN SYNC. 100% is allowed: it's a deliberate free
+ * giveaway, fulfilled server-side via a $0 Stripe session (see createCheckoutSession).
+ */
+export const MAX_DISCOUNT_PERCENT = 100;
 
 /** How many coupons one expert may hold. A guard rail, not a product limit. */
 export const MAX_COUPONS = 20;

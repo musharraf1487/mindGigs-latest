@@ -141,7 +141,7 @@ setGlobalOptions({ region: 'us-central1' });
 const SELLER_RATE = 0.70;           // seller's cut of the CHARGED amount
 const REFERRAL_RATE = 0.075;        // each lifetime referrer's cut of the CHARGED amount
 const DEFAULT_DISCOUNT_PERCENT = 0; // an expert who has never set one gives no discount
-const MAX_DISCOUNT_PERCENT = 50;    // ceiling, so a typo can't zero out a sale
+const MAX_DISCOUNT_PERCENT = 100;   // ceiling; 100% is a deliberate free giveaway (see createCheckoutSession's $0 path)
 
 // A discount code lives 15 days and is then reissued, with its redemption
 // counter reset. Enforced HERE, at validation, rather than by a rotation job:
@@ -1451,6 +1451,38 @@ async function getOrCreateOnceCoupon(stripe, percent) {
   }
 }
 
+/**
+ * Overrides that turn a fully-discounted one-off sale into a VALID $0 Checkout
+ * Session. A 100% coupon would make `unit_amount` 0, which Stripe rejects for a
+ * one-off payment — so instead charge the full list price and hand Stripe the
+ * discount as a coupon. Stripe reduces the total to $0 and completes the
+ * session with `payment_status: 'no_payment_required'` (no card collected); the
+ * webhook fulfils it like any paid sale (charged 0, commission floors to 0, the
+ * coupon redemption is still counted).
+ *
+ * Returns null when the sale isn't free after the coupon, so the caller keeps
+ * its normal baked-in `unit_amount` and bank-transfer logic for partial- and
+ * no-coupon sales — nothing about the common path changes.
+ *
+ * @returns {Promise<null | { unitAmount: number, config: object }>}
+ */
+async function freeCheckoutOverrides(stripe, coupon, listAmount, email) {
+  if (!coupon.valid) return null;
+  const { chargedAmount } = applyCouponDiscount(listAmount, coupon.valid, coupon.discountPercent);
+  if (chargedAmount !== 0) return null;
+  return {
+    unitAmount: listAmount,
+    config: {
+      // Card-only with adaptive pricing off: there is nothing to collect or
+      // convert, and bank transfer is meaningless on a $0 total.
+      payment_method_types: ['card'],
+      adaptive_pricing: { enabled: false },
+      customer_email: email,
+      discounts: [{ coupon: (await getOrCreateOnceCoupon(stripe, coupon.discountPercent)).id }],
+    },
+  };
+}
+
 // ─── Helper: commission split ─────────────────────────────────────────────────
 // Three stacking channels — see the commission model block at the top of this
 // file for the rates and the margin warning.
@@ -2318,11 +2350,15 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       const bookingCoupon = booking.couponCode || '';
       const coupon = await validateCheckoutCoupon(bookingCoupon, booking.clientId || null, sellerId);
       const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon.discountPercent);
+      // A 100% coupon zeroes the charge; Stripe rejects a $0 one-off line item,
+      // so switch to a full-price line with a Stripe discount coupon (see
+      // freeCheckoutOverrides). null for every partial/zero-coupon sale, which
+      // keeps the baked-in unit_amount and bank-transfer path untouched.
+      const free = await freeCheckoutOverrides(stripe, coupon, amount, email);
 
       sessionConfig = {
-        ...paymentMethodConfig,
+        ...(free ? free.config : { ...paymentMethodConfig, ...customerParam }),
         mode: 'payment',
-        ...customerParam,
         line_items: [{
           price_data: {
             currency: stripeCurrency,
@@ -2330,7 +2366,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
               name: booking.sessionTitle || 'Expert Session',
               description: `with ${booking.expertName || 'Expert'} on ${booking.date || ''} at ${booking.time || ''}`,
             },
-            unit_amount: chargedAmount,
+            unit_amount: free ? free.unitAmount : chargedAmount,
           },
           quantity: 1,
         }],
@@ -2399,6 +2435,11 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
 
       const coupon = await validateCheckoutCoupon(couponCode, buyerId || null, sellerId);
       const { chargedAmount } = applyCouponDiscount(amount, coupon.valid, coupon.discountPercent);
+      // A 100% coupon zeroes the charge; Stripe rejects a $0 one-off line item,
+      // so switch to a full-price line + Stripe discount coupon. null for
+      // partial/zero-coupon sales, which keep the baked-in unit_amount and
+      // bank-transfer path untouched. See freeCheckoutOverrides.
+      const free = await freeCheckoutOverrides(stripe, coupon, amount, email);
 
       // A book hosted here has no link to email — its PDF is private and every
       // download is signed on demand. What the buyer gets instead is a
@@ -2408,14 +2449,13 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       const bookPortalLink = bookRef ? `${clientUrl}?book=${encodeURIComponent(bookRef)}` : null;
 
       sessionConfig = {
-        ...paymentMethodConfig,
+        ...(free ? free.config : { ...paymentMethodConfig, ...customerParam }),
         mode: 'payment',
-        ...customerParam,
         line_items: [{
           price_data: {
             currency: stripeCurrency,
             product_data: { name: title },
-            unit_amount: chargedAmount,
+            unit_amount: free ? free.unitAmount : chargedAmount,
           },
           quantity: 1,
         }],
@@ -2675,7 +2715,15 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
   // state (booking type only; product/subscription have no pre-existing doc
   // to update at this point) and stop. Fulfillment runs once payment_status
   // flips to 'paid' via async_payment_succeeded below.
-  if (event.type === 'checkout.session.completed' && session.payment_status !== 'paid') {
+  //
+  // 'no_payment_required' is a COMPLETED state, not a pending one: it's what
+  // Stripe returns when a 100% coupon reduces the total to $0, so there is no
+  // card to collect. Treat it like 'paid' and fulfil normally (charged 0,
+  // commission floors to 0, the redemption is still counted). This can only
+  // occur now that coupons go up to 100% — under the old 50% cap every priced
+  // sale had a positive total, so this is purely additive.
+  const isPaidOrFree = session.payment_status === 'paid' || session.payment_status === 'no_payment_required';
+  if (event.type === 'checkout.session.completed' && !isPaidOrFree) {
     if (saleType === 'booking' && bookingId) {
       await db.collection('bookings').doc(bookingId).update({
         paymentStatus: 'pending_bank_transfer',
