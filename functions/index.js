@@ -1103,7 +1103,7 @@ async function requireAdmin(req, res) {
  * functions/ has its own package.json and can't import from the Vite app.
  * KEEP THE TWO LISTS IN SYNC.
  */
-const SUPPORTED_STRIPE_CURRENCIES = new Set(['usd', 'gbp', 'eur', 'sar', 'aed', 'pkr']);
+const SUPPORTED_STRIPE_CURRENCIES = new Set(['usd', 'gbp', 'eur', 'cad', 'sar', 'aed', 'pkr']);
 const DEFAULT_STRIPE_CURRENCY = 'usd';
 
 /**
@@ -1120,6 +1120,7 @@ const STRIPE_CURRENCY_DISPLAY = {
   usd: { symbol: '$', space: false, minorUnits: 100 },
   gbp: { symbol: '£', space: false, minorUnits: 100 },
   eur: { symbol: '€', space: false, minorUnits: 100 },
+  cad: { symbol: 'C$', space: false, minorUnits: 100 },
   sar: { symbol: 'SR', space: true, minorUnits: 100 },
   aed: { symbol: 'AED', space: true, minorUnits: 100 },
   pkr: { symbol: 'Rs', space: true, minorUnits: 100 },

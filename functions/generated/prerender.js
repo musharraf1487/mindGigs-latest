@@ -906,6 +906,7 @@ const CURRENCIES = {
   USD: { code: "USD", stripe: "usd", symbol: "$", label: "US Dollar", position: "before", space: false, minorUnits: 100 },
   GBP: { code: "GBP", stripe: "gbp", symbol: "£", label: "Pound Sterling", position: "before", space: false, minorUnits: 100 },
   EUR: { code: "EUR", stripe: "eur", symbol: "€", label: "Euro", position: "before", space: false, minorUnits: 100 },
+  CAD: { code: "CAD", stripe: "cad", symbol: "C$", label: "Canadian Dollar", position: "before", space: false, minorUnits: 100 },
   SAR: { code: "SAR", stripe: "sar", symbol: "SR", label: "Saudi Riyal", position: "before", space: true, minorUnits: 100 },
   AED: { code: "AED", stripe: "aed", symbol: "AED", label: "UAE Dirham", position: "before", space: true, minorUnits: 100 },
   PKR: { code: "PKR", stripe: "pkr", symbol: "Rs", label: "Pakistani Rupee", position: "before", space: true, minorUnits: 100 }
