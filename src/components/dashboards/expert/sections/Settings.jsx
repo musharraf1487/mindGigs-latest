@@ -528,7 +528,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
           </div>
 
           <div style={{ marginBottom: '24px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Currency</label>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Account &amp; payout currency</label>
             <select
               className="input"
               value={currency}
@@ -540,22 +540,25 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
               ))}
             </select>
             <span style={{ display: 'block', marginTop: '6px', fontSize: '0.75rem', color: 'var(--mu)' }}>
-              The currency you price and get paid in. Every session, product, subscription and book
-              you sell is quoted in it. Buyers can still pay in their own currency — Stripe converts
-              at checkout.
+              Your account default: new offers start in this currency and your earnings totals are
+              shown in it. Each session, product, subscription and book now carries <strong>its own</strong>{' '}
+              currency, set when you create or edit it — so you can price different items in different
+              currencies. Buyers can still pay in their own currency; Stripe converts at checkout.
               {currency !== DEFAULT_CURRENCY && (
                 <>
-                  {' '}Note: bank transfer is only available on {DEFAULT_CURRENCY} prices, so your
-                  buyers will pay by card.
+                  {' '}Note: bank transfer is only available on {DEFAULT_CURRENCY}-priced items, so
+                  those buyers pay by card.
                 </>
               )}
             </span>
             {currencyChanged && (
               <div style={{ marginTop: '10px', padding: '12px 14px', borderRadius: 8, background: 'rgba(255,155,81,0.1)', border: '1px solid rgba(255,155,81,0.25)', fontSize: '0.78rem', color: 'var(--gd)' }}>
                 <div style={{ marginBottom: conversion.ok ? 10 : 0 }}>
-                  Saving on its own only <strong>re-labels</strong> your prices —{' '}
-                  {formatOfferPrice('100', user?.currency)} would become{' '}
-                  {formatOfferPrice('100', currency)}, which is a different amount of money.
+                  Saving on its own only changes your account/payout currency and the default for
+                  new offers — your existing offers keep their own currency. Use this to{' '}
+                  <strong>convert them all</strong> to {currencyOf(currency).code} at today's rate
+                  ({formatOfferPrice('100', user?.currency)} → {formatOfferPrice('100', currency)} is
+                  a different amount of money, so review each below).
                 </div>
 
                 {conversion.ok ? (

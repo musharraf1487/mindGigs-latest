@@ -1161,6 +1161,84 @@ async function expertStripeCurrency(expertId) {
   }
 }
 
+/**
+ * Which currency a SPECIFIC item is priced in, resolved server-side from the
+ * expert's stored lists — the per-item successor to expertStripeCurrency.
+ *
+ * Same threat model: the currency decides what the card is charged, so it is
+ * NEVER taken from the request body. We look up the item the buyer is paying
+ * for among the expert's own stored items and return ITS `currency`. A tampered
+ * body that matches nothing (a swapped code, a title pointing nowhere) can at
+ * worst fall back to the expert's account currency, then USD — never a currency
+ * the attacker chose or that the expert never set on one of their own items.
+ *
+ * Fallback chain: matched item's currency → expert's account currency
+ * (`users.currency`, what every pre-per-item price meant) → USD.
+ *
+ * `installment` is handled by its own branch in createCheckoutSession, which
+ * reads `offering.currency` off the doc resolveInstallmentPlan already loaded,
+ * so it never calls here (and lands on the account-currency fallback if it does).
+ *
+ * @param {object} args
+ * @param {string} args.saleType  'booking' | 'subscription' | 'product'
+ * @param {string} args.expertId
+ * @param {string} [args.title]     item title (subscription/product/booking session)
+ * @param {string} [args.duration]  session duration, to split same-titled sessions
+ * @param {string} [args.bookRef]   `${expertId}__${slug}` when the product is a hosted book
+ * @returns {Promise<string>} a lowercase Stripe currency code
+ */
+async function resolveItemCurrency({ saleType, expertId, title, duration, bookRef }) {
+  if (!expertId) return DEFAULT_STRIPE_CURRENCY;
+  try {
+    const snap = await db.collection('users').doc(expertId).get();
+    if (!snap.exists) return DEFAULT_STRIPE_CURRENCY;
+    const expert = snap.data();
+
+    // The account currency is the fallback for an unmatched item and for every
+    // item written before per-item currency existed.
+    const accountCode = String(expert.currency || '').toLowerCase();
+    const account = SUPPORTED_STRIPE_CURRENCIES.has(accountCode) ? accountCode : DEFAULT_STRIPE_CURRENCY;
+
+    const wanted = String(title || '').trim().toLowerCase();
+    const byTitle = (list) => (expert[list] || [])
+      .find((x) => String(x && x.title || '').trim().toLowerCase() === wanted) || null;
+
+    let item = null;
+    if (saleType === 'subscription') {
+      item = byTitle('subscriptionsList');
+    } else if (saleType === 'product') {
+      // A hosted book is sold as a product; match the book by its slug first
+      // (the same key downloads use), then fall back to a title match for a
+      // non-book product or a legacy book.
+      if (bookRef) {
+        const slug = String(bookRef).slice(String(bookRef).indexOf('__') + 2);
+        item = (expert.booksList || []).find((b) => bookSlugMatches(b, slug)) || null;
+      }
+      if (!item) item = byTitle('productsList') || byTitle('booksList');
+    } else if (saleType === 'booking') {
+      // Sessions have no stable id, so match on title and, when several share
+      // one, split them by the duration the booking was made for.
+      const sessions = (expert.sessionsList || [])
+        .filter((s) => String(s && s.title || '').trim().toLowerCase() === wanted);
+      item = sessions.length <= 1
+        ? sessions[0] || null
+        : (sessions.find((s) => String(s.duration || '') === String(duration || '')) || sessions[0]);
+    }
+
+    const itemCode = String(item && item.currency || '').toLowerCase();
+    if (SUPPORTED_STRIPE_CURRENCIES.has(itemCode)) return itemCode;
+    if (!item) {
+      // Observable so a rename/delete that breaks the match key is noticed —
+      // the charge still proceeds safely, in the expert's account currency.
+      console.warn(`[resolveItemCurrency] no ${saleType} item matched "${title}" for ${expertId}; using account currency ${account}`);
+    }
+    return account;
+  } catch (err) {
+    console.error('[resolveItemCurrency] lookup failed, defaulting to USD:', err);
+    return DEFAULT_STRIPE_CURRENCY;
+  }
+}
+
 // ─── Helper: validate a checkout coupon ───────────────────────────────────────
 /**
  * Decides whether a coupon entered at checkout is usable, and by extension
@@ -2193,10 +2271,18 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       }
     }
 
-    // The seller's own currency drives the whole session, resolved from their
-    // user doc rather than the request body — see expertStripeCurrency.
+    // The ITEM's own currency drives the whole session, resolved from the
+    // expert's stored lists rather than the request body — see
+    // resolveItemCurrency. For a booking the item is the session named on the
+    // booking doc; for an installment plan the authoritative currency is the
+    // offering's, read inside that branch below, so here it only seeds a
+    // fallback. `let` because the installment branch overrides it.
     const sellerId = booking?.expertId || expertId || null;
-    const stripeCurrency = await expertStripeCurrency(sellerId);
+    let stripeCurrency = await resolveItemCurrency(
+      saleType === 'booking'
+        ? { saleType, expertId: sellerId, title: booking?.sessionTitle, duration: booking?.sessionDuration }
+        : { saleType, expertId: sellerId, title, bookRef }
+    );
 
     // Bank transfer stays USD-only, on two independent counts: us_bank_transfer
     // issues a virtual account denominated in USD, and Stripe silently drops
@@ -2371,6 +2457,13 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
       if (!resolved.ok) return res.status(409).json({ error: resolved.error });
 
       const { schedule, offering, expert, start } = resolved;
+
+      // The plan's currency is the offering's own, read off the doc we just
+      // validated against — authoritative over the account-currency fallback
+      // seeded up front. The buyer signs a schedule in exactly this currency.
+      const offeringCode = String(offering.currency || '').toLowerCase();
+      if (SUPPORTED_STRIPE_CURRENCIES.has(offeringCode)) stripeCurrency = offeringCode;
+
       const text = String(agreementText || '');
       if (!text.trim()) {
         return res.status(400).json({ error: 'The agreement was not accepted.' });
@@ -3266,8 +3359,9 @@ exports.confirmFreeSale = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY'] 
       price: 0,
       // Zero is zero in any currency, but the buyer's purchase list renders
       // every row with its own — without this a free item from a SAR seller
-      // would read "$0.00" in a column of "SR 700.00".
-      currency: await expertStripeCurrency(expertId),
+      // would read "$0.00" in a column of "SR 700.00". Per-item: stamp the
+      // free item's own currency, not just the account's.
+      currency: await resolveItemCurrency({ saleType: 'product', expertId, title, bookRef }),
       stripeSessionId: null,
       createdAt: new Date().toISOString(),
     });
@@ -4561,6 +4655,75 @@ exports.adminBackfillRatings = onRequest({ secrets: ['CLIENT_URL'] }, async (req
     return res.status(200).json({ success: true, experts: updated, reviews: snap.size });
   } catch (err) {
     console.error('[adminBackfillRatings] Error:', err);
+    return res.status(500).json({ error: 'Backfill failed.' });
+  }
+});
+
+/**
+ * One-time backfill for per-item currency. Before this feature every item was
+ * priced in the expert's single account currency (`users.currency`); each item
+ * now carries its own `currency`. This stamps each existing item (and the
+ * denormalized `sessionPrice` scalar) with the expert's current account
+ * currency — which is exactly what those bare prices have always meant.
+ *
+ * Admin-only, POST, no body. Idempotent: an item that already has a supported
+ * currency is left untouched, and a user doc is written only when something
+ * changed, so re-running it is a cheap no-op. Read paths fall back
+ * item.currency → users.currency → USD regardless, so the app is correct both
+ * before and after this runs; the backfill just makes the stored data explicit.
+ */
+exports.adminBackfillItemCurrencies = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const caller = await requireAdmin(req, res);
+  if (!caller) return;
+
+  const LISTS = ['sessionsList', 'subscriptionsList', 'productsList', 'booksList', 'customOfferingsList'];
+
+  try {
+    const snap = await db.collection('users').get();
+    let usersUpdated = 0;
+    let itemsStamped = 0;
+
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data();
+      const baseCode = String(data.currency || '').toUpperCase();
+      const base = SUPPORTED_STRIPE_CURRENCIES.has(baseCode.toLowerCase()) ? baseCode : 'USD';
+
+      const updates = {};
+      for (const list of LISTS) {
+        const items = data[list];
+        if (!Array.isArray(items) || items.length === 0) continue;
+        let listChanged = false;
+        const next = items.map((item) => {
+          if (!item || typeof item !== 'object') return item;
+          const code = String(item.currency || '').toLowerCase();
+          if (SUPPORTED_STRIPE_CURRENCIES.has(code)) return item; // already explicit
+          listChanged = true;
+          itemsStamped += 1;
+          return { ...item, currency: base };
+        });
+        if (listChanged) updates[list] = next;
+      }
+
+      // The directory scalar's companion — set only if the scalar exists and the
+      // companion is missing or unsupported.
+      if (data.sessionPrice != null && data.sessionPrice !== '') {
+        const compCode = String(data.sessionPriceCurrency || '').toLowerCase();
+        if (!SUPPORTED_STRIPE_CURRENCIES.has(compCode)) updates.sessionPriceCurrency = base;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await docSnap.ref.update(updates);
+        usersUpdated += 1;
+      }
+    }
+
+    return res.status(200).json({ success: true, usersScanned: snap.size, usersUpdated, itemsStamped });
+  } catch (err) {
+    console.error('[adminBackfillItemCurrencies] Error:', err);
     return res.status(500).json({ error: 'Backfill failed.' });
   }
 });

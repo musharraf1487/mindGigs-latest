@@ -6,6 +6,7 @@ import { db } from '../../../../config/firebase';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
+import { CurrencySelect } from '../../../common/CurrencySelect';
 import { formatOfferPrice } from '../../../../utils/price';
 import { offerSlug } from '../../../../utils/slug';
 import { toPlainText } from '../../../../utils/richTextSyntax';
@@ -193,6 +194,8 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
     ...(offering || {}),
     title: String(offering?.title ?? ''),
     price: String(offering?.price ?? ''),
+    // Per-item currency, seeded from the account currency for a new offering.
+    currency: currencyOf(offering?.currency || currency).code,
     // normalizeInstallments rather than a spread: an offering saved before this
     // existed has no `installments` key at all, and a half-written one would
     // otherwise reach Firestore with undefined inside it.
@@ -250,7 +253,11 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                 </div>
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="opt">(optional)</span></label>
-                  <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 500 or leave blank" />
+                  <PriceInput currency={form.currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 500 or leave blank" />
+                </div>
+                <div className="mg-field is-short">
+                  <label className="mg-field-label">Currency <span className="req">*</span></label>
+                  <CurrencySelect value={form.currency} onChange={(v) => set('currency', v)} />
                 </div>
               </div>
 
@@ -272,7 +279,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                 <InstallmentFields
                   config={form.installments}
                   priceCents={priceCents}
-                  currency={currency}
+                  currency={form.currency}
                   onChange={(next) => set('installments', next)}
                 />
               </div>
@@ -442,7 +449,7 @@ export function CustomOfferings({ user, expertData, notify }) {
                 <div className="offer-card-head">
                   <h3 className="offer-card-title">{o.title}</h3>
                   <div className="offer-card-price">
-                    {o.price ? formatOfferPrice(o.price, user) : 'Custom'}
+                    {o.price ? formatOfferPrice(o.price, o.currency || user) : 'Custom'}
                   </div>
                 </div>
 

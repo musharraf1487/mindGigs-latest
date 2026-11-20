@@ -9,7 +9,8 @@ import { X } from 'lucide-react';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
-import { formatMoney } from '../../../../utils/currency';
+import { formatMoney, currencyOf } from '../../../../utils/currency';
+import { CurrencySelect } from '../../../common/CurrencySelect';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 import { AutoTextarea } from '../../../common/AutoTextarea';
 
@@ -75,6 +76,8 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
     title: String(product?.title ?? ''),
     price: String(product?.price ?? ''),
     deliveryLink: String(product?.deliveryLink ?? ''),
+    // Per-item currency, seeded from the account currency for a new product.
+    currency: currencyOf(product?.currency || currency).code,
   });
   const [productFile, setProductFile] = useState(null);
   const [imageFile, setImageFile] = useState(null);
@@ -197,7 +200,12 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
 
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
-                  <PriceInput currency={currency} value={form.price} onChange={v => set('price', v)} placeholder="e.g. 79" required />
+                  <PriceInput currency={form.currency} value={form.price} onChange={v => set('price', v)} placeholder="e.g. 79" required />
+                </div>
+
+                <div className="mg-field is-short">
+                  <label className="mg-field-label">Currency <span className="req">*</span></label>
+                  <CurrencySelect value={form.currency} onChange={v => set('currency', v)} />
                 </div>
 
                 <div className="mg-field">
@@ -394,7 +402,7 @@ function StatsModal({ product, onClose }) {
           <div style={{ display: 'flex', gap: 16 }}>
             <div style={{ flex: 1, padding: '14px 18px', borderRadius: 10, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.05)' }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--mu)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>Price</div>
-              <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--gb)' }}>{formatOfferPrice(product.price, currency)}</div>
+              <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--gb)' }}>{formatOfferPrice(product.price, product.currency || currency)}</div>
             </div>
             <div style={{ flex: 1, padding: '14px 18px', borderRadius: 10, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.05)' }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--mu)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>Status</div>
@@ -539,7 +547,7 @@ export function Products({ user, expertData, notify }) {
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
                   <h3 style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: '#0F172A', lineHeight: 1.4 }}>{product.title}</h3>
                   <div style={{ flexShrink: 0, fontSize: 16, fontWeight: 800, color: '#19B5A6', whiteSpace: 'nowrap' }}>
-                    {formatOfferPrice(product.price, user)}
+                    {formatOfferPrice(product.price, product.currency || user)}
                   </div>
                 </div>
 

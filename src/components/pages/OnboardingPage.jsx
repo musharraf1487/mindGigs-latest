@@ -289,18 +289,21 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
         photoUrl = avatarPreview;
       }
 
+      // Per-item currency: every offer created here is stamped with the currency
+      // chosen on this wizard. It seeds each item; the expert can later give any
+      // one its own currency from the dashboard editors.
       const newSession = sessionTitle
-        ? { title: sessionTitle, price: sessionPrice ? String(sessionPrice) : null, priceNum: Number(sessionPrice) || 0, desc: sessionDesc, duration: sessionDuration }
+        ? { title: sessionTitle, price: sessionPrice ? String(sessionPrice) : null, priceNum: Number(sessionPrice) || 0, desc: sessionDesc, duration: sessionDuration, currency }
         : null;
       const newSub = subTitle
-        ? { title: subTitle, price: subPrice ? String(subPrice) : null, priceNum: Number(subPrice) || 0, desc: subDesc }
+        ? { title: subTitle, price: subPrice ? String(subPrice) : null, priceNum: Number(subPrice) || 0, desc: subDesc, currency }
         : null;
       const newCustom = customTitle
-        ? { title: customTitle, type: customType || 'Custom', price: customPrice ? String(customPrice) : null, priceNum: Number(customPrice) || 0, desc: customDesc }
+        ? { title: customTitle, type: customType || 'Custom', price: customPrice ? String(customPrice) : null, priceNum: Number(customPrice) || 0, desc: customDesc, currency }
         : null;
 
       let newProduct = productTitle
-        ? { title: productTitle, price: productPrice ? String(productPrice) : null, priceNum: Number(productPrice) || 0, desc: productDesc }
+        ? { title: productTitle, price: productPrice ? String(productPrice) : null, priceNum: Number(productPrice) || 0, desc: productDesc, currency }
         : null;
 
       if (newProduct && productFile) {

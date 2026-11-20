@@ -5,8 +5,10 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { PriceInput } from '../../../common/PriceInput';
+import { CurrencySelect } from '../../../common/CurrencySelect';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { formatOfferPrice } from '../../../../utils/price';
+import { currencyOf } from '../../../../utils/currency';
 import { toPlainText } from '../../../../utils/richTextSyntax';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
@@ -33,6 +35,8 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
     ...(session || {}),
     title: String(session?.title ?? ''),
     price: String(session?.price ?? ''),
+    // Per-item currency, seeded from the account currency for a new session.
+    currency: currencyOf(session?.currency || currency).code,
   });
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -70,7 +74,11 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
                 </div>
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
-                  <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 250" required />
+                  <PriceInput currency={form.currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 250" required />
+                </div>
+                <div className="mg-field is-short">
+                  <label className="mg-field-label">Currency <span className="req">*</span></label>
+                  <CurrencySelect value={form.currency} onChange={(v) => set('currency', v)} />
                 </div>
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Duration</label>
@@ -221,7 +229,7 @@ export function Sessions({ user, expertData, notify }) {
               <div key={s.id} className="offer-card">
                 <div className="offer-card-head">
                   <h3 className="offer-card-title">{s.title}</h3>
-                  <div className="offer-card-price">{formatOfferPrice(s.price, user)}</div>
+                  <div className="offer-card-price">{formatOfferPrice(s.price, s.currency || user)}</div>
                 </div>
 
                 <div className="offer-card-meta">

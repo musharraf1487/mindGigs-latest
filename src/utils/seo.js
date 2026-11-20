@@ -692,7 +692,10 @@ function expertLd(expert, canonical) {
   // `description` — the old code put it in `termsOfService`, which is a
   // policy/URL field, not a human-readable duration.
   const offerFrom = (item, itemType) => {
-    const offer = offerNode(item?.price, expert, canonical);
+    // Per-item currency: the Offer's priceCurrency must match what the buyer is
+    // charged for THIS item, not the expert's account currency — else search
+    // results mislabel the price. Falls back to the expert's account currency.
+    const offer = offerNode(item?.price, item?.currency || expert, canonical);
     if (!offer) return null;
     const title = normalizeText(item?.title);
     const duration = normalizeText(item?.duration);
@@ -777,7 +780,7 @@ function bookLd(book, expert, canonical) {
   const author = normalizeText(book.author) || normalizeText(expert?.name);
   const image = safeImageUrl(book.coverUrl);
   const description = truncate(normalizeText(book.tagline) || plainText(book.overview), 300);
-  const offer = offerNode(book.price, expert, canonical);
+  const offer = offerNode(book.price, book.currency || expert, canonical);
   const expertUrl = siteUrl(normalizeText(expert?.handle).toLowerCase());
 
   return [

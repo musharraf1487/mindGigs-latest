@@ -10,8 +10,10 @@ import { getExpertSubscriptions } from '../../../../services/subscriptionService
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
+import { CurrencySelect } from '../../../common/CurrencySelect';
 import { toPlainText } from '../../../../utils/richTextSyntax';
 import { formatOfferPrice } from '../../../../utils/price';
+import { currencyOf } from '../../../../utils/currency';
 import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
@@ -93,6 +95,8 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
     ...(sub || {}),
     title: String(sub?.title ?? ''),
     price: String(sub?.price ?? ''),
+    // Per-item currency, seeded from the account currency for a new plan.
+    currency: currencyOf(sub?.currency || currency).code,
     // A plan with nothing stored (the wizard writes no benefits at all) opens
     // with the same three blank rows a new plan does — blanks are filtered out
     // of the card, so an expert who wants none simply leaves them empty.
@@ -263,7 +267,12 @@ function SubModal({ sub, onSave, onClose, onDelete, notify }) {
 
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Monthly Price <span className="req">*</span></label>
-                  <PriceInput currency={currency} value={form.price} onChange={v => setForm(p => ({ ...p, price: v }))} placeholder="e.g. 199/mo" required />
+                  <PriceInput currency={form.currency} value={form.price} onChange={v => setForm(p => ({ ...p, price: v }))} placeholder="e.g. 199/mo" required />
+                </div>
+
+                <div className="mg-field is-short">
+                  <label className="mg-field-label">Currency <span className="req">*</span></label>
+                  <CurrencySelect value={form.currency} onChange={v => setForm(p => ({ ...p, currency: v }))} />
                 </div>
 
                 <div className="mg-field">
@@ -555,7 +564,7 @@ export function Subscriptions({ user, expertData, notify }) {
                           and the buyer read the same period off a price stored
                           as either "199" or "199/mo". */}
                       <div className="offer-card-price">
-                        {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], user) : '—'}
+                        {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], sub.currency || user) : '—'}
                         <span>/month</span>
                       </div>
                     </div>

@@ -104,7 +104,10 @@ export function BookingFlow({ nav, notify, expert, session }) {
   const expertDiscount = discountPercentOf(expert);
   const isFreeCall = !!session?.freeCall;
   const rawSessionPrice = session?.price;
-  const sessionPrice = isFreeCall ? 'Free' : formatOfferPrice(rawSessionPrice, expert);
+  // Quote the SESSION's own currency (what the server charges, see
+  // resolveItemCurrency), falling back to the expert's account currency.
+  const sessionCurrency = session?.currency || expert;
+  const sessionPrice = isFreeCall ? 'Free' : formatOfferPrice(rawSessionPrice, sessionCurrency);
 
   const [step, setStep] = useState(0);
 
@@ -933,14 +936,14 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ fontSize: '.82rem', color: 'var(--mu)' }}>Subtotal</span>
-                    <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--gd)' }}>{formatCents(listCents, expert)}</span>
+                    <span style={{ fontSize: '.82rem', fontWeight: 600, color: 'var(--gd)' }}>{formatCents(listCents, sessionCurrency)}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <span style={{ fontSize: '.82rem', color: 'var(--teal)' }}>
                       Coupon {couponCode.trim()} ({couponPercent}% off)
                     </span>
                     <span style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--teal)' }}>
-                      −${(discountCents / 100).toFixed(2)}
+                      −{formatCents(discountCents, sessionCurrency)}
                     </span>
                   </div>
                 </>
@@ -948,7 +951,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, paddingTop: 14 }}>
                 <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>Total</span>
                 <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
-                  {discountCents > 0 ? formatCents(chargedCents, expert) : sessionPrice}
+                  {discountCents > 0 ? formatCents(chargedCents, sessionCurrency) : sessionPrice}
                 </span>
               </div>
             </div>

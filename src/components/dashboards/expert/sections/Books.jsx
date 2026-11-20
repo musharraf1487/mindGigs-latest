@@ -9,6 +9,8 @@ import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
+import { currencyOf } from '../../../../utils/currency';
+import { CurrencySelect } from '../../../common/CurrencySelect';
 import { getBookPurchaseFlags, formatFileSize } from '../../../../utils/book';
 import { normalizeSlug, normalizeSlugInput, bookSlugOf } from '../../../../utils/slug';
 import { generateBrandedQRCode, downloadQRCode } from '../../../../utils/qrCode';
@@ -98,7 +100,9 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
   const { currentUser, currency } = useAuth();
   const isNew = !book;
   const [form, setForm] = useState(() => {
-    if (!book) return EMPTY_BOOK;
+    // Per-item currency: a new book is seeded from the account currency; an
+    // existing one keeps its own (see the merged return below).
+    if (!book) return { ...EMPTY_BOOK, currency: currencyOf(currency).code };
     const { buyNow, amazon, custom } = getBookPurchaseFlags(book);
     // Layered over EMPTY_BOOK so a partially-populated record still opens with
     // every input controlled and no undefined in the payload Firestore
@@ -111,6 +115,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
       ...book,
       title: String(book.title ?? ''),
       price: String(book.price ?? ''),
+      currency: currencyOf(book.currency || currency).code,
       websiteUrl: String(book.websiteUrl ?? ''),
       link: String(book.link ?? ''),
       customLabel: String(book.customLabel ?? ''),
@@ -393,7 +398,12 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
 
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
-                  <PriceInput currency={currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 24" required />
+                  <PriceInput currency={form.currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 24" required />
+                </div>
+
+                <div className="mg-field is-short">
+                  <label className="mg-field-label">Currency <span className="req">*</span></label>
+                  <CurrencySelect value={form.currency} onChange={(v) => set('currency', v)} />
                 </div>
               </div>
 
@@ -799,7 +809,7 @@ export function Books({ user, expertData, notify }) {
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
                   <h3 style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: '#0F172A', lineHeight: 1.4 }}>{book.title}</h3>
                   <div style={{ flexShrink: 0, fontSize: 16, fontWeight: 800, color: '#19B5A6', whiteSpace: 'nowrap' }}>
-                    {formatOfferPrice(book.price, user)}
+                    {formatOfferPrice(book.price, book.currency || user)}
                   </div>
                 </div>
                 {book.author && <div style={{ fontSize: 12, color: 'var(--mu)' }}>by {book.author}</div>}

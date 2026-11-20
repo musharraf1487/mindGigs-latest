@@ -175,11 +175,14 @@ export function OrderSummaryModal({
 }) {
   if (!pendingPurchase) return null;
   const { type, item } = pendingPurchase;
-  // Everything on this modal is quoted in the SELLER's currency — that's what
-  // the Stripe session is created in. Adaptive pricing may show the buyer their
-  // own currency once they reach Stripe, but we can't know the rate here, so we
-  // don't guess at it.
-  const cur = currencyOf(expert);
+  // Everything on this modal is quoted in the ITEM's own currency — that's what
+  // the Stripe session is created in (the server resolves the same per-item
+  // currency, see resolveItemCurrency). Showing the account currency here while
+  // charging the item's would be the exact "shown one figure, billed another"
+  // failure the whole multi-currency system guards against. Adaptive pricing may
+  // show the buyer their own currency at Stripe, but we can't know that rate
+  // here, so we don't guess. Falls back to the expert's account currency.
+  const cur = currencyOf(item?.currency || expert);
   const priceLabel = type === 'subscription'
     ? (item.price ? `${formatOfferPrice(String(item.price).split('/')[0], cur)}/mo` : `${cur.symbol}—`)
     : formatOfferPrice(item.price, cur);
@@ -1427,7 +1430,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   </div>
                   <div style={{ marginTop: 'auto', paddingTop: 6 }}>
                     <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
-                      {formatOfferPrice(b.price, expert)}<ApproxPrice amount={b.price} from={expert} />
+                      {formatOfferPrice(b.price, b.currency || expert)}<ApproxPrice amount={b.price} from={b.currency || expert} />
                     </div>
                     {(() => {
                       const { buyNow, amazon, custom } = getBookPurchaseFlags(b);
@@ -1498,7 +1501,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                   <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                    {formatOfferPrice(s.price, expert)}<ApproxPrice amount={s.price} from={expert} />
+                    {formatOfferPrice(s.price, s.currency || expert)}<ApproxPrice amount={s.price} from={s.currency || expert} />
                   </div>
                   {/* No auth gate here — see handleBookCall: the calendar is
                       public and BookingFlow asks for the account once a slot is
@@ -1537,7 +1540,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                     {c.price && (
-                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price, expert)}<ApproxPrice amount={c.price} from={expert} /></div>
+                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price, c.currency || expert)}<ApproxPrice amount={c.price} from={c.currency || expert} /></div>
                     )}
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>
@@ -1683,7 +1686,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'flex-end', gap: 14, minWidth: 140 }}>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontFamily: 'var(--fu)', fontSize: '1.9rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                      {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], expert) : `${currencyOf(expert).symbol}—`}<ApproxPrice amount={sub.price} from={expert} />
+                      {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], sub.currency || expert) : `${currencyOf(sub.currency || expert).symbol}—`}<ApproxPrice amount={sub.price} from={sub.currency || expert} />
                     </div>
                     <div style={{ fontSize: '.8rem', color: 'var(--mu)' }}>/month</div>
                   </div>
@@ -1757,7 +1760,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   </div>
                   <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontFamily: 'var(--fu)', fontSize: '1.15rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatOfferPrice(p.price, expert)}<ApproxPrice amount={p.price} from={expert} />
+                      {formatOfferPrice(p.price, p.currency || expert)}<ApproxPrice amount={p.price} from={p.currency || expert} />
                     </span>
                     <button
                       className="btn btn-pr btn-sm"

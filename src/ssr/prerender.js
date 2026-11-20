@@ -124,8 +124,11 @@ function rich(value) {
   return raw ? syntaxToHtml(raw) : '';
 }
 
-function price(raw, expert) {
-  const formatted = formatOfferPrice(raw, expert);
+// `currencySource` is the ITEM's own currency (per-item), the caller passing
+// `item.currency || expert` so a crawler sees the price in the same currency the
+// buyer is charged, falling back to the expert's account currency.
+function price(raw, currencySource) {
+  const formatted = formatOfferPrice(raw, currencySource);
   return formatted ? `<p class="ssr-price">${esc(formatted)}</p>` : '';
 }
 
@@ -306,20 +309,20 @@ function profileBody(expert, posts) {
     + (expert.bio ? `<section><h2>About ${esc(name)}</h2>${rich(expert.bio)}</section>` : '')
     + itemsSection('1:1 Sessions', sessions, (s) => `<li><h3>${esc(text(s.title) || `Session with ${name}`)}</h3>`
       + (text(s.duration) ? `<p class="ssr-muted">${esc(text(s.duration))}</p>` : '')
-      + rich(s.desc) + price(s.price, expert) + '</li>')
+      + rich(s.desc) + price(s.price, s.currency || expert) + '</li>')
     + itemsSection('Subscriptions', subscriptions, (s) => text(s.title) && `<li><h3>${esc(text(s.title))}</h3>`
-      + rich(s.desc) + price(s.price, expert) + '</li>')
+      + rich(s.desc) + price(s.price, s.currency || expert) + '</li>')
     + itemsSection('Books', books, (b) => {
       const title = text(b.title);
       if (!title) return '';
       return `<li>${image(b.coverUrl, title, 120)}<h3>${link(href(handle, bookSlugOf(b)), title)}</h3>`
-        + (text(b.tagline) ? `<p>${esc(text(b.tagline))}</p>` : '') + price(b.price, expert) + '</li>';
+        + (text(b.tagline) ? `<p>${esc(text(b.tagline))}</p>` : '') + price(b.price, b.currency || expert) + '</li>';
     })
     + itemsSection('Products', products, (p) => text(p.title) && `<li><h3>${esc(text(p.title))}</h3>`
-      + rich(p.description || p.desc) + price(p.price, expert) + '</li>')
+      + rich(p.description || p.desc) + price(p.price, p.currency || expert) + '</li>')
     + itemsSection('Custom Offerings', custom, (c) => text(c.title) && `<li><h3>${esc(text(c.title))}</h3>`
       + (text(c.duration) ? `<p class="ssr-muted">${esc(text(c.duration))}</p>` : '')
-      + rich(c.desc) + price(c.price, expert) + '</li>')
+      + rich(c.desc) + price(c.price, c.currency || expert) + '</li>')
     + itemsSection('Highlights', highlights, (h) => {
       const title = text(h.title);
       if (!title) return '';
@@ -364,7 +367,7 @@ function bookBody(book, expert) {
     + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : '')
     + (text(book.format) ? `<p class="ssr-muted">${esc(text(book.format))}</p>` : '')
     + (websiteUrl ? `<p>${link(websiteUrl, 'Visit Website', ' target="_blank" rel="noopener noreferrer nofollow"')}</p>` : '')
-    + price(book.price, expert)
+    + price(book.price, book.currency || expert)
     + (book.overview ? `<section><h2>About this book</h2>${rich(book.overview)}</section>` : '')
     + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p>`
     + '</article>'

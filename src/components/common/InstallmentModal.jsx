@@ -25,7 +25,10 @@ import { buildInstallmentAgreement } from '../../utils/installmentAgreement';
  * same way OrderSummaryModal hands its confirmation back to PublicProfile.
  */
 export function InstallmentModal({ offering, expert, buyer, onConfirm, onClose, loading }) {
-  const cur = currencyOf(expert);
+  // The offering's own currency — what the server bills the plan in (it reads
+  // the same offering.currency, see resolveItemCurrency / the installment
+  // branch). Falls back to the expert's account currency.
+  const cur = currencyOf(offering?.currency || expert);
   const totalCents = parsePriceCents(offering?.price);
   const config = normalizeInstallments(offering?.installments);
   const available = installmentsOffered(config, totalCents);

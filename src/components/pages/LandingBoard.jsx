@@ -626,7 +626,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
             role: e.headline || toPlainText(e.bio).slice(0, 60) || 'Expert',
             image: e.image || null,
             expertise: e.expertise || e.skills || e.tags || [],
-            price: e.sessionPrice ? `${formatOfferPrice(e.sessionPrice, e)}/session` : null,
+            price: e.sessionPrice ? `${formatOfferPrice(e.sessionPrice, e.sessionPriceCurrency || e)}/session` : null,
             rating: typeof e.rating === 'number' ? e.rating : (e.averageRating || 0),
             reviews: e.reviewCount || e.reviews || 0,
             // `verified` is the flag an admin writes; the older `isVerified`

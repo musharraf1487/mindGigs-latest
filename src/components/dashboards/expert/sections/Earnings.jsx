@@ -38,6 +38,21 @@ export function Earnings({ user, notify }) {
   const pendingPayout = (user?.pendingPayout || 0) / 100;
   const pendingCount = commissions.filter((c) => c.status === 'pending').length;
 
+  // These running totals are single numbers in the account currency. With
+  // per-item currency an expert can sell in several at once, and summing
+  // amounts from different currencies into one figure is only indicative — so
+  // say so, but only when they actually have items in more than one currency.
+  const sellsInMultipleCurrencies = (() => {
+    const codes = new Set();
+    for (const list of ['sessionsList', 'subscriptionsList', 'productsList', 'booksList', 'customOfferingsList']) {
+      for (const item of (user?.[list] || [])) {
+        codes.add(currencyOf(item?.currency || user).code);
+        if (codes.size > 1) return true;
+      }
+    }
+    return false;
+  })();
+
   const handleExportCSV = () => {
     if (commissions.length === 0) {
       notify('No transactions to export', 'warn');
@@ -124,6 +139,13 @@ export function Earnings({ user, notify }) {
           </div>
         ))}
       </div>
+
+      {sellsInMultipleCurrencies && (
+        <div style={{ marginTop: '-18px', marginBottom: '28px', fontSize: '0.78rem', color: 'var(--mu)' }}>
+          You sell in more than one currency. These totals are shown in {currencyOf(user).code} and are
+          indicative — the per-transaction amounts below each carry their own currency.
+        </div>
+      )}
 
       {plans.length > 0 && (
         <div className="card" style={{ marginBottom: '30px', overflow: 'hidden' }}>

@@ -8,6 +8,8 @@ import { offerSlug } from '../../../../utils/slug';
 import { toPlainText } from '../../../../utils/richTextSyntax';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
+import { CurrencySelect } from '../../../common/CurrencySelect';
+import { currencyOf } from '../../../../utils/currency';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
 const EMPTY_OFFER = {
@@ -39,6 +41,9 @@ function OfferModal({ offer, onSave, onClose }) {
     ...(offer || {}),
     title: String(offer?.title ?? ''),
     price: String(offer?.price ?? ''),
+    // Per-item currency: an existing offer keeps its own; a new one is seeded
+    // from the account currency but the pick is explicit and saved on the item.
+    currency: currencyOf(offer?.currency || currency).code,
   });
   const [showCategoryError, setShowCategoryError] = useState(false);
   const isNew = !offer;
@@ -126,12 +131,17 @@ function OfferModal({ offer, onSave, onClose }) {
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
                   <PriceInput
-                    currency={currency}
+                    currency={form.currency}
                     value={form.price}
                     onChange={v => set('price', v)}
                     placeholder={form.category === 'Subscription' ? '199/mo' : '250'}
                     required
                   />
+                </div>
+
+                <div className="mg-field is-short">
+                  <label className="mg-field-label">Currency <span className="req">*</span></label>
+                  <CurrencySelect value={form.currency} onChange={v => set('currency', v)} />
                 </div>
 
                 {form.category === 'Session' && (
@@ -391,7 +401,7 @@ export function Offers({ user, notify }) {
                     neighbour's. */}
                 <div className="offer-card-head">
                   <h3 className="offer-card-title">{offer.title}</h3>
-                  <div className="offer-card-price">{formatOfferPrice(offer.price, user)}</div>
+                  <div className="offer-card-price">{formatOfferPrice(offer.price, offer.currency || user)}</div>
                 </div>
 
                 <div className="offer-card-meta">
