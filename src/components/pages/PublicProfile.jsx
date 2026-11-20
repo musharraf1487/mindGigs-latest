@@ -1978,9 +1978,9 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
  * side by side with a Copy and a Download.
  *
  * The point of the panel is that for a signed-in affiliate both of those carry
- * THEIR code: `mindgigs.com/manzoorahmed?a=amiranzur` opens Manzoor's profile
- * and credits Amir for anyone who signs up off it. See `buildPromoLink` in
- * referralService for why landing on Manzoor's page doesn't overwrite Amir —
+ * THEIR code: `mindgigs.com/manzoorahmed?a=ahmedrauf999` opens Manzoor's profile
+ * and credits Ahmed for anyone who signs up off it. See `buildPromoLink` in
+ * referralService for why landing on Manzoor's page doesn't overwrite Ahmed —
  * the short version is that the `?a=` code outranks the profile visit at
  * signup, in the form and in AuthContext both.
  *

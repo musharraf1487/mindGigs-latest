@@ -52,8 +52,8 @@ export function buildReferralLink(code) {
  * Any expert's vanity URL with an affiliate's code attached: the link that lets
  * one person promote ANOTHER person's profile and still get the credit.
  *
- * `mindgigs.com/manzoorahmed?a=amiranzur` opens Manzoor's profile while
- * crediting Amir for anyone who signs up off it. That works because the two
+ * `mindgigs.com/manzoorahmed?a=ahmedrauf999` opens Manzoor's profile while
+ * crediting Ahmed for anyone who signs up off it. That works because the two
  * attributions on that page are ranked, not merged:
  *
  *   1. `?a=` lands in `mindgigs_referral` (App.jsx, on first paint)
@@ -61,13 +61,13 @@ export function buildReferralLink(code) {
  *
  * SignupPage pre-fills its coupon field from (1) first — `getStoredReferralCode`
  * ahead of `getVisitedExpertHandle` — and AuthContext ranks a resolved coupon
- * code above both the followed link and the stored visit. So Amir's code is
+ * code above both the followed link and the stored visit. So Ahmed's code is
  * what the field shows and what gets recorded, even though `mg_referrer` holds
  * Manzoor's uid the whole time. Clear the field and it falls back to Manzoor,
- * which is the right answer once Amir's code is gone.
+ * which is the right answer once Ahmed's code is gone.
  *
- * Nothing here credits Amir for Manzoor's own sales — that is what Manzoor's
- * 70% and the commission split are for. It credits Amir for the SIGNUP.
+ * Nothing here credits Ahmed for Manzoor's own sales — that is what Manzoor's
+ * 70% and the commission split are for. It credits Ahmed for the SIGNUP.
  */
 export function buildPromoLink(targetHandle, code) {
   if (!targetHandle || !code) return null;

@@ -499,7 +499,7 @@ export async function prerenderPath(rawPath, store) {
   }
 
   // The canonical and every link below are built from the handle ON THE DOC,
-  // not the one typed in the address bar, so /AmirAnzur and /amiranzur/ both
+  // not the one typed in the address bar, so /AhmedRauf999 and /ahmedrauf999/ both
   // point at the same canonical URL.
   const expert = { ...found.expert, handle: normalizeHandle(found.expert.handle) || handle };
   const experts = await store.listExperts();

@@ -13,14 +13,14 @@ import '../../styles/makemoney.css';
  * as a vanity URL and shadow it.
  *
  * ── Why it looks like a document and not a landing page ─────────────────────
- * It IS a document — Amir's guide to making money here — and it was first
+ * It IS a document — Ahmed's guide to making money here — and it was first
  * built with the landing page's furniture: dark hero, tinted quote panels,
  * cards for every list. That treatment fights the job. Someone on this page is
  * reading, not being sold to, so the whole thing is white, one column, one
  * accent colour, and the only rule on the page is the hairline between
  * sections. Anything that would have been a card is a list.
  *
- * The copy is Amir's, kept word-for-word wherever it carries a number or a
+ * The copy is Ahmed's, kept word-for-word wherever it carries a number or a
  * promise — the split, the 7.5%, the payout terms.
  *
  * Copy lives in the data structures below rather than as a wall of JSX for the
@@ -153,7 +153,7 @@ export function MakeMoneyPage({ nav }) {
         <h1 className="mm-h1">Make Money on mindGigs</h1>
         <p className="mm-standfirst">Turn what you know, and who you know, into income.</p>
         <p className="mm-byline">
-          Hi! I am <strong>Amir Anzur</strong> and I am a cofounder of mindGigs. In this short guide
+          Hi! I am <strong>Ahmed Rauf Qureshi</strong> and I am a cofounder of mindGigs. In this short guide
           I will teach you how to make money through the mindgigs.com platform.
         </p>
       </div>
@@ -195,10 +195,10 @@ export function MakeMoneyPage({ nav }) {
             Want to see how it works in practice? Look at my own profile at{' '}
             {/* A real link, not a nav() call: nav('public-profile') resolves an
                 expert by uid against the loaded roster, and all we have here is
-                a handle. A plain href hands /amiranzur to App's vanity-URL
+                a handle. A plain href hands /ahmedrauf999 to App's vanity-URL
                 resolver, which is the path built to turn a handle into a
                 profile. */}
-            <a href="/amiranzur" className="mm-link">mindgigs.com/AmirAnzur</a>. You will notice:
+            <a href="/ahmedrauf999" className="mm-link">mindgigs.com/ahmedrauf999</a>. You will notice:
           </p>
           <ul className="mm-list">
             <li>
@@ -289,7 +289,7 @@ export function MakeMoneyPage({ nav }) {
             <strong>Have a Referral Code? (Optional)</strong>
           </p>
           <p className="mm-p">
-            Your referral code is just your username. Mine is <strong>amiranzur</strong>. You can
+            Your referral code is just your username. Mine is <strong>ahmedrauf999</strong>. You can
             also share links that fill this in automatically — just add{' '}
             <span className="mm-code">?a=<em>yourusername</em></span> to any page on mindgigs.com.
             For example:
@@ -301,7 +301,7 @@ export function MakeMoneyPage({ nav }) {
             </li>
             <li>
               Promote someone’s services and earn from it:
-              <span className="mm-code mm-code-block">mindgigs.com/amiranzur?a=<em>yourusername</em></span>
+              <span className="mm-code mm-code-block">mindgigs.com/ahmedrauf999?a=<em>yourusername</em></span>
             </li>
           </ul>
 
