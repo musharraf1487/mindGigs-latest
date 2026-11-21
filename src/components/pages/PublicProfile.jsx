@@ -553,7 +553,9 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const [contactNumber, setContactNumber] = useState('');
   // Active pill in the custom-offerings category tab bar. 'All' shows every
   // offering; otherwise only the offerings whose category matches.
-  const [offerCat, setOfferCat] = useState('All');
+  // The active profile section tab (sessions / a category / products / books /
+  // highlights). null falls back to the first available tab each render.
+  const [activeTab, setActiveTab] = useState(null);
 
   // ── Newsletter signup ───────────────────────────────────────────────────────
   // Open to signed-out visitors on purpose — an email address is the whole ask,
@@ -608,13 +610,17 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   // the same transform the router matched the URL on. getElementById (not
   // querySelector) is deliberate — the slug can contain a colon ("1:1session"),
   // which a CSS selector would choke on but a raw id lookup handles fine.
-  // A deep link can target a custom offering in any category. Now that the
-  // category tab-bar has no "All" pill, the targeted card would be hidden unless
-  // its own category is the one selected — so select it before the scroll runs.
+  // A deep link can target any section, but only the active tab's content is in
+  // the DOM — so switch to the tab that holds the targeted item before the
+  // scroll runs. Sessions and offerings carry `offer-{slug}` ids; products too.
   useEffect(() => {
     if (!focusOffer || !expert) return;
-    const match = (expert.customOfferingsList || []).find((o) => offerSlug(o.title) === focusOffer);
-    if (match) setOfferCat(offeringCategoryOf(match));
+    const bySlug = (list) => (list || []).find((x) => offerSlug(x?.title || '') === focusOffer);
+    if (bySlug(expert.sessionsList)) { setActiveTab('__sessions'); return; }
+    const off = bySlug(expert.customOfferingsList);
+    if (off) { setActiveTab(`cat:${offeringCategoryOf(off)}`); return; }
+    if (bySlug(expert.productsList)) { setActiveTab('__products'); return; }
+    if (bySlug(expert.booksList)) { setActiveTab('__books'); return; }
   }, [focusOffer, expert]);
 
   useEffect(() => {
@@ -1096,18 +1102,27 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const customOfferings = (expert.customOfferingsList || []).filter(isListed);
   const highlights = (expert.highlightsList || []).filter(isListed);
 
-  // Custom offerings are grouped under a pill tab-bar by category (their `type`).
-  // The bar shows one pill per category (no "All") and only appears when there's
-  // more than one category to switch between.
+  // ── Unified section tab-bar ─────────────────────────────────────────────────
+  // Every content section becomes a pill tab, in a fixed order: 1:1 Sessions,
+  // each custom-offering category (in the expert's saved order), Digital
+  // Products, Books, then Highlights last (rightmost). Clicking a tab shows only
+  // that section; an empty section gets no tab.
   const offeringCategories = orderedOfferingCategories(customOfferings, expert.offeringCategoryOrder);
-  const showOfferTabs = offeringCategories.length > 1;
-  const offerTabs = showOfferTabs ? offeringCategories : [];
-  // Default to the first category; guard against a stale selection (e.g. the
-  // expert renamed/removed a category between renders).
-  const activeOfferCat = offerTabs.includes(offerCat) ? offerCat : (offeringCategories[0] || null);
-  const visibleOfferings = showOfferTabs
-    ? customOfferings.filter((o) => offeringCategoryOf(o) === activeOfferCat)
-    : customOfferings;
+  const profileTabs = [
+    ...(sessions.length > 0 ? [{ key: '__sessions', label: '1:1 Sessions', kind: 'sessions' }] : []),
+    ...offeringCategories.map((c) => ({ key: `cat:${c}`, label: c, kind: 'category', cat: c })),
+    ...(products.length > 0 ? [{ key: '__products', label: 'Digital Products', kind: 'products' }] : []),
+    ...(books.length > 0 ? [{ key: '__books', label: 'Books', kind: 'books' }] : []),
+    ...(highlights.length > 0 ? [{ key: '__highlights', label: 'Highlights', kind: 'highlights' }] : []),
+  ];
+  // Fall back to the first tab when nothing's selected or the selection no longer
+  // exists (e.g. a category was renamed/removed between renders).
+  const activeTabKey = profileTabs.some((t) => t.key === activeTab) ? activeTab : (profileTabs[0]?.key || null);
+  const activeTabObj = profileTabs.find((t) => t.key === activeTabKey) || null;
+  // The offerings shown when a category tab is active.
+  const visibleOfferings = activeTabObj?.kind === 'category'
+    ? customOfferings.filter((o) => offeringCategoryOf(o) === activeTabObj.cat)
+    : [];
 
   // ── Summary-card price range + "Book Consultation" CTA ──────────────────────
   // The range is min–max across every priced item quoted in the expert's own
@@ -1133,24 +1148,21 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   );
   const hasBookable = sessions.length > 0 || customOfferings.length > 0;
 
-  // Smooth-scroll a profile section into view by its id (ids added on the
-  // Sessions and Other Offers section wrappers below).
-  const scrollToSection = (id) => {
+  // Smooth-scroll the section tab-bar into view (id on the bar below).
+  const scrollToTabs = () => {
     requestAnimationFrame(() => {
-      const el = document.getElementById(id);
+      const el = document.getElementById('profile-sections');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   };
 
   const handleBookConsultation = () => {
-    if (consultCategory) {
-      setOfferCat(consultCategory);
-      scrollToSection('profile-offerings');
-    } else if (sessions.length > 0) {
-      scrollToSection('profile-sessions');
-    } else {
-      scrollToSection('profile-offerings');
-    }
+    // Select the consultation/coaching tab if there is one, else 1:1 Sessions,
+    // else the first category, then scroll the tabs into view.
+    if (consultCategory) setActiveTab(`cat:${consultCategory}`);
+    else if (sessions.length > 0) setActiveTab('__sessions');
+    else if (offeringCategories.length > 0) setActiveTab(`cat:${offeringCategories[0]}`);
+    scrollToTabs();
   };
 
   return (
@@ -1457,9 +1469,30 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           </div>{/* /profile-hero-main */}
         </div>{/* /profile-hero-grid */}
 
+        {/* Unified section tabs — 1:1 Sessions, each offering category, Digital
+            Products, Books, then Highlights (rightmost). Only one section's
+            content shows at a time; the pill-bar styling lives in components.css
+            (.offer-tabs / .offer-tab). */}
+        {profileTabs.length > 0 && (
+          <div id="profile-sections" className="offer-tabs" role="tablist" aria-label="Profile sections" style={{ marginTop: 40 }}>
+            {profileTabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={activeTabKey === t.key}
+                className={`offer-tab${activeTabKey === t.key ? ' is-active' : ''}`}
+                onClick={() => setActiveTab(t.key)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* 1:1 Sessions */}
-        {sessions.length > 0 && (
-        <div id="profile-sessions" style={{ marginTop: 56 }}>
+        {sessions.length > 0 && activeTabKey === '__sessions' && (
+        <div id="profile-sessions" style={{ marginTop: 28 }}>
           <SectionHeader
             eyebrow="1:1 Sessions"
             title={`Book time with ${firstName}`}
@@ -1512,32 +1545,10 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         </div>
         )}
 
-        {/* Other Offers */}
-        {customOfferings.length > 0 && (
-          <div id="profile-offerings" style={{ marginTop: 56 }}>
-            <SectionHeader
-              eyebrow="Other Offers"
-
-            />
-            {/* Category pill tab-bar — only when there's more than one category
-                to switch between. The glassy capsule style lives in
-                components.css (.offer-tabs / .offer-tab). */}
-            {offerTabs.length > 0 && (
-              <div className="offer-tabs" role="tablist" aria-label="Offering categories">
-                {offerTabs.map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeOfferCat === tab}
-                    className={`offer-tab${activeOfferCat === tab ? ' is-active' : ''}`}
-                    onClick={() => setOfferCat(tab)}
-                  >
-                    {tab}
-                  </button>
-                ))}
-              </div>
-            )}
+        {/* Custom offerings for the active category tab — the tab label already
+            names the category, so no section header here. */}
+        {activeTabObj?.kind === 'category' && (
+          <div id="profile-offerings" style={{ marginTop: 28 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {visibleOfferings.map((c) => (
                 <div key={c.title} id={`offer-${offerSlug(c.title)}`} className="card" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
@@ -1613,8 +1624,8 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         )}
 
         {/* Digital Products */}
-        {products.length > 0 && (
-        <div style={{ marginTop: 56 }}>
+        {products.length > 0 && activeTabKey === '__products' && (
+        <div style={{ marginTop: 28 }}>
           <SectionHeader
             eyebrow="Digital Products"
             title="Templates & guides"
@@ -1679,10 +1690,9 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         </div>
         )}
 
-        {/* Books — listed below the offers (sessions, custom offerings,
-            products), in a 4-up responsive grid rather than a horizontal rail */}
-        {books.length > 0 && (
-        <div style={{ marginTop: 56 }}>
+        {/* Books — a 4-up responsive grid, shown on the Books tab */}
+        {books.length > 0 && activeTabKey === '__books' && (
+        <div style={{ marginTop: 28 }}>
           <SectionHeader
             eyebrow="Books"
             title="Published work"
@@ -1780,8 +1790,8 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         )}
 
         {/* Highlights */}
-        {highlights.length > 0 && (
-        <div style={{ marginTop: 56 }}>
+        {highlights.length > 0 && activeTabKey === '__highlights' && (
+        <div style={{ marginTop: 28 }}>
           <SectionHeader
             title="Highlights"
           />
