@@ -13,6 +13,7 @@ import { toPlainText } from '../../../../utils/richTextSyntax';
 import { formatCents, currencyOf } from '../../../../utils/currency';
 import { parsePriceCents } from '../../../../utils/price';
 import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
+import { OFFERING_CATEGORIES } from '../../../../data/categories';
 import {
   INSTALLMENT_PLAN_OPTIONS, MIN_INSTALLMENT_TOTAL, DEFAULT_INSTALLMENTS,
   normalizeInstallments, buildSchedule, validateInstallments, minDepositPercent,
@@ -218,6 +219,14 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
     installments: normalizeInstallments(offering?.installments),
   });
 
+  // The Category field is a preset dropdown with an "Other…" escape hatch. An
+  // offering whose stored `type` isn't one of the presets opens straight into
+  // the custom text input so the expert sees what they'd set.
+  const [customType, setCustomType] = useState(() => {
+    const t = String(offering?.type || '').trim();
+    return !!t && !OFFERING_CATEGORIES.includes(t);
+  });
+
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
   const priceCents = parsePriceCents(form.price);
@@ -328,7 +337,31 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
 
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Category <span className="opt">(optional)</span></label>
-                  <input className="input" type="text" value={form.type} onChange={(e) => set('type', e.target.value)} placeholder="e.g. Workshop" style={{ width: '100%' }} />
+                  <select
+                    className="input"
+                    value={customType ? '__custom__' : form.type}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v === '__custom__') { setCustomType(true); set('type', ''); }
+                      else { setCustomType(false); set('type', v); }
+                    }}
+                    style={{ width: '100%' }}
+                  >
+                    <option value="">None</option>
+                    {OFFERING_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    <option value="__custom__">Other…</option>
+                  </select>
+                  {customType && (
+                    <input
+                      className="input"
+                      type="text"
+                      value={form.type}
+                      onChange={(e) => set('type', e.target.value)}
+                      placeholder="e.g. Workshop"
+                      style={{ width: '100%', marginTop: 8 }}
+                    />
+                  )}
+                  <div className="mg-field-hint">Groups this offering on your public profile.</div>
                 </div>
                 <div className="mg-field is-short">
                   <label className="mg-field-label">

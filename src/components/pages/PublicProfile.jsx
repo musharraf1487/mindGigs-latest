@@ -38,6 +38,7 @@ import { safeExternalUrl } from '../../utils/externalUrl';
 import { displayFirstName } from '../../utils/names';
 import { spaClick, profilePath } from '../../utils/spaLink';
 import { bookSlugOf, offerSlug } from '../../utils/slug';
+import { offeringCategoryOf, orderedOfferingCategories } from '../../data/categories';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
 import { ApproxPrice } from '../common/ApproxPrice';
@@ -550,6 +551,9 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   // Buyer's contact number, collected on the Order Summary modal for a
   // subscription and handed to the expert (Messages + email) after checkout.
   const [contactNumber, setContactNumber] = useState('');
+  // Active pill in the custom-offerings category tab bar. 'All' shows every
+  // offering; otherwise only the offerings whose category matches.
+  const [offerCat, setOfferCat] = useState('All');
 
   // ── Newsletter signup ───────────────────────────────────────────────────────
   // Open to signed-out visitors on purpose — an email address is the whole ask,
@@ -1078,6 +1082,17 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const customOfferings = (expert.customOfferingsList || []).filter(isListed);
   const highlights = (expert.highlightsList || []).filter(isListed);
 
+  // Custom offerings are grouped under a pill tab-bar by category (their `type`).
+  // The bar only appears when there's more than one category to switch between.
+  const offeringCategories = orderedOfferingCategories(customOfferings);
+  const offerTabs = offeringCategories.length > 1 ? ['All', ...offeringCategories] : [];
+  // Guard against a stale selection (e.g. the expert renamed/removed a category
+  // between renders) by falling back to 'All'.
+  const activeOfferCat = offerTabs.includes(offerCat) ? offerCat : 'All';
+  const visibleOfferings = activeOfferCat === 'All'
+    ? customOfferings
+    : customOfferings.filter((o) => offeringCategoryOf(o) === activeOfferCat);
+
   return (
     <div className="lb-nav-offset" style={{ background: 'var(--cr)', minHeight: '100vh' }}>
       <OrderSummaryModal
@@ -1546,10 +1561,29 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           <div style={{ marginTop: 56 }}>
             <SectionHeader
               eyebrow="Other Offers"
-              
+
             />
+            {/* Category pill tab-bar — only when there's more than one category
+                to switch between. The glassy capsule style lives in
+                components.css (.offer-tabs / .offer-tab). */}
+            {offerTabs.length > 0 && (
+              <div className="offer-tabs" role="tablist" aria-label="Offering categories">
+                {offerTabs.map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeOfferCat === tab}
+                    className={`offer-tab${activeOfferCat === tab ? ' is-active' : ''}`}
+                    onClick={() => setOfferCat(tab)}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {customOfferings.map((c) => (
+              {visibleOfferings.map((c) => (
                 <div key={c.title} id={`offer-${offerSlug(c.title)}`} className="card" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 240 }}>
                     <div style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)', fontSize: '1.05rem', marginBottom: 4 }}>{c.title}</div>

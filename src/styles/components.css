@@ -490,6 +490,50 @@
   gap: 20px;
 }
 
+/* ── Category tab-bar for custom offerings on the public profile ──
+   The glassy capsule from the brief, reworked into the light theme: a soft
+   translucent track holding pill tabs, the active one lifted to white. Scrolls
+   horizontally rather than wrapping so it keeps the single-capsule shape when an
+   expert uses many categories. */
+.offer-tabs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 6px;
+  margin-bottom: 24px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.offer-tabs::-webkit-scrollbar { display: none; }
+
+.offer-tab {
+  flex-shrink: 0;
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 9px 20px;
+  border-radius: 999px;
+  font-family: var(--fu);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--mu);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.18s, color 0.18s, box-shadow 0.18s;
+}
+
+.offer-tab:hover { color: var(--teal); }
+
+.offer-tab.is-active {
+  background: #ffffff;
+  color: var(--gd);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12);
+}
+
 .offer-card {
   display: flex;
   flex-direction: column;

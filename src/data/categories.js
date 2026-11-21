@@ -524,3 +524,40 @@ export function offerTitlesFromProfile(profile = {}) {
     ...(profile.booksList || []),
   ].map((o) => o?.title).filter(Boolean);
 }
+
+/**
+ * Offering categories — the KIND of a custom offering (what it is), distinct
+ * from EXPERT_CATEGORIES above (the field the expert works in). The expert picks
+ * one of these — or types their own — in the Custom Offerings editor, and the
+ * public profile groups the cards under a pill tab-bar driven by them. Stored on
+ * the offering's existing `type` field.
+ *
+ * This is a STARTER list, not a closed one: the editor allows a custom value, so
+ * an expert is never boxed in. The public profile orders known categories by
+ * this list first, then any custom ones, then uncategorised ("Other") last.
+ */
+export const OFFERING_CATEGORIES = [
+  'Coaching & Consultation',
+  'Publishing',
+  'Authorship',
+];
+
+/** The bucket an offering falls under — its `type`, or 'Other' when unset. */
+export function offeringCategoryOf(offering) {
+  const t = String(offering?.type || '').trim();
+  return t || 'Other';
+}
+
+/**
+ * The ordered, de-duplicated list of categories present among a set of
+ * offerings: preset categories in OFFERING_CATEGORIES order, then any custom
+ * ones alphabetically, then 'Other' last if any offering is uncategorised.
+ */
+export function orderedOfferingCategories(offerings = []) {
+  const present = new Set(offerings.map(offeringCategoryOf));
+  const presets = OFFERING_CATEGORIES.filter((c) => present.has(c));
+  const custom = [...present]
+    .filter((c) => c !== 'Other' && !OFFERING_CATEGORIES.includes(c))
+    .sort((a, b) => a.localeCompare(b));
+  return [...presets, ...custom, ...(present.has('Other') ? ['Other'] : [])];
+}
