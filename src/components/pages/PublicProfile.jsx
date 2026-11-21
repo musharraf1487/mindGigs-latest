@@ -603,6 +603,15 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   // the same transform the router matched the URL on. getElementById (not
   // querySelector) is deliberate — the slug can contain a colon ("1:1session"),
   // which a CSS selector would choke on but a raw id lookup handles fine.
+  // A deep link can target a custom offering in any category. Now that the
+  // category tab-bar has no "All" pill, the targeted card would be hidden unless
+  // its own category is the one selected — so select it before the scroll runs.
+  useEffect(() => {
+    if (!focusOffer || !expert) return;
+    const match = (expert.customOfferingsList || []).find((o) => offerSlug(o.title) === focusOffer);
+    if (match) setOfferCat(offeringCategoryOf(match));
+  }, [focusOffer, expert]);
+
   useEffect(() => {
     if (!focusOffer || !expert) return;
     let raf = 0;
@@ -1083,15 +1092,17 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const highlights = (expert.highlightsList || []).filter(isListed);
 
   // Custom offerings are grouped under a pill tab-bar by category (their `type`).
-  // The bar only appears when there's more than one category to switch between.
+  // The bar shows one pill per category (no "All") and only appears when there's
+  // more than one category to switch between.
   const offeringCategories = orderedOfferingCategories(customOfferings);
-  const offerTabs = offeringCategories.length > 1 ? ['All', ...offeringCategories] : [];
-  // Guard against a stale selection (e.g. the expert renamed/removed a category
-  // between renders) by falling back to 'All'.
-  const activeOfferCat = offerTabs.includes(offerCat) ? offerCat : 'All';
-  const visibleOfferings = activeOfferCat === 'All'
-    ? customOfferings
-    : customOfferings.filter((o) => offeringCategoryOf(o) === activeOfferCat);
+  const showOfferTabs = offeringCategories.length > 1;
+  const offerTabs = showOfferTabs ? offeringCategories : [];
+  // Default to the first category; guard against a stale selection (e.g. the
+  // expert renamed/removed a category between renders).
+  const activeOfferCat = offerTabs.includes(offerCat) ? offerCat : (offeringCategories[0] || null);
+  const visibleOfferings = showOfferTabs
+    ? customOfferings.filter((o) => offeringCategoryOf(o) === activeOfferCat)
+    : customOfferings;
 
   return (
     <div className="lb-nav-offset" style={{ background: 'var(--cr)', minHeight: '100vh' }}>
