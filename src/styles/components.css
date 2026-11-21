@@ -451,6 +451,17 @@
   }
 }
 
+/* Two-column profile hero (layout experiment). Collapses to a single stacked
+   column on narrow screens, where the left summary card stops being sticky. */
+@media (max-width: 820px) {
+  .profile-hero-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .profile-hero-card {
+    position: static !important;
+  }
+}
+
 /* ── SELLING SECTION CARDS ──────────────────────────────────────────────────
    One card anatomy for every "things I sell" list: Offers, 1:1 Sessions,
    Subscriptions and Custom Offerings — and, for the shell and the action

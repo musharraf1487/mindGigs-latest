@@ -14,8 +14,14 @@ import {
   Copy,
   Download,
   X,
-  MessageSquare,
   Star,
+  Twitter,
+  Linkedin,
+  Youtube,
+  MessageCircle,
+  Globe,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -26,7 +32,6 @@ import { initiateSubscriptionPayment, initiateProductPayment, confirmFreeProduct
 import { validateCoupon, couponDiscountCents, couponRejectionMessage } from '../../services/affiliateService';
 import { getStoredReferralCode, trackExpertVisit, buildPromoLink } from '../../services/referralService';
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
-import { avatarUrl } from '../../services/messagingService';
 import { subscribeToExpert } from '../../services/newsletterService';
 import { getPublishedPosts } from '../../services/blogService';
 import { getExpertReviews } from '../../services/reviewService';
@@ -46,12 +51,26 @@ import { installmentsOffered, normalizeInstallments } from '../../utils/installm
 import { initiateInstallmentPlan } from '../../services/stripeService';
 
 const BADGE_BG = 'rgba(25, 181, 166, 0.08)';
+// One round icon-button shell for the profile's social links (hero left card).
+const SOCIAL_ICON_BTN = {
+  width: 36,
+  height: 36,
+  borderRadius: '50%',
+  border: '1px solid rgba(15,23,42,0.08)',
+  background: '#fff',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  textDecoration: 'none',
+  boxShadow: '0 1px 3px rgba(15,23,42,0.06)',
+  transition: 'transform .12s ease, box-shadow .12s ease',
+};
 // How many lines of the bio are visible before the "more" toggle. Line-based
 // rather than character-based: a fixed character cut lands on a different
 // number of lines at every viewport width, so the card's height jumped around.
 const BIO_PREVIEW_LINES = 4;
 
-function ExpandableBio({ bio }) {
+function ExpandableBio({ bio, textStyle, learnMore = false, previewLines = BIO_PREVIEW_LINES }) {
   const [expanded, setExpanded] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const textRef = useRef(null);
@@ -95,10 +114,13 @@ function ExpandableBio({ bio }) {
           // Media bleeds out to the bio card's own 32px horizontal padding, so
           // a picture or player reaches the card edge (the "immersive" look).
           '--rt-bleed': '32px',
+          // Caller-supplied typography overrides (e.g. a larger, airier About
+          // block). Spread before the clamp so the line-clamp always wins.
+          ...(textStyle || {}),
           ...(clamp
             ? {
                 display: '-webkit-box',
-                WebkitLineClamp: BIO_PREVIEW_LINES,
+                WebkitLineClamp: previewLines,
                 WebkitBoxOrient: 'vertical',
                 overflow: 'hidden',
               }
@@ -108,12 +130,22 @@ function ExpandableBio({ bio }) {
         {renderFormattedText(bio)}
       </div>
       {!hasMedia && (isOverflowing || expanded) && (
-        <span
-          onClick={() => setExpanded((v) => !v)}
-          style={{ color: 'var(--gd)', fontWeight: 600, cursor: 'pointer', fontSize: '.9rem', display: 'inline-block', marginTop: 4 }}
-        >
-          {expanded ? 'less' : 'more'}
-        </span>
+        learnMore ? (
+          <span
+            onClick={() => setExpanded((v) => !v)}
+            style={{ color: 'var(--teal)', fontWeight: 700, cursor: 'pointer', fontSize: '.92rem', display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 12 }}
+          >
+            {expanded ? 'Show less' : 'Learn more'}
+            {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </span>
+        ) : (
+          <span
+            onClick={() => setExpanded((v) => !v)}
+            style={{ color: 'var(--gd)', fontWeight: 600, cursor: 'pointer', fontSize: '.9rem', display: 'inline-block', marginTop: 4 }}
+          >
+            {expanded ? 'less' : 'more'}
+          </span>
+        )
       )}
     </div>
   );
@@ -1119,49 +1151,72 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         </div>
       </nav>
 
-      <div style={{ maxWidth: 880, margin: '0 auto', padding: '48px 24px 64px' }}>
-        {/* Profile Header */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-          {/* Portrait, unchanged and still centred. The newsletter box hangs
-              off the right edge out of the flow, so it can't shift the photo —
-              see .profile-hero in components.css for the narrow-screen fallback. */}
-          <div className="profile-hero">
-            <div style={{ position: 'relative', width: 200, height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: -24,
-                  borderRadius: 24,
-                  background: 'radial-gradient(circle, rgba(25,148,136,0.22) 0%, rgba(15,23,42,0.12) 55%, rgba(15,23,42,0) 75%)',
-                  filter: 'blur(2px)',
-                }}
-              />
-              <div
-                style={{
-                  position: 'relative',
-                  width: 200,
-                  height: 250,
-                  borderRadius: 16,
-                  background: 'linear-gradient(135deg, var(--gd), var(--teal))',
-                  boxShadow: '0 12px 32px rgba(15,23,42,0.25)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                }}
-              >
+      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '40px 24px 64px' }}>
+        {/* Profile Header — two-column hero (layout experiment per reference
+            mockup): a sticky summary card on the left, identity + specialties +
+            about on the right. */}
+        <div className="profile-hero-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(210px, 240px) 1fr', gap: 22, alignItems: 'start' }}>
+
+          {/* LEFT — summary card */}
+          <div className="card profile-hero-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 14 }}>
+            <div style={{ position: 'relative', width: '100%', maxWidth: 190, aspectRatio: '1 / 1' }}>
+              <div style={{ position: 'absolute', inset: -10, borderRadius: '50%', background: 'radial-gradient(circle, rgba(25,148,136,0.18) 0%, rgba(15,23,42,0.08) 60%, rgba(15,23,42,0) 78%)', filter: 'blur(2px)' }} />
+              <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', background: 'linear-gradient(135deg, var(--gd), var(--teal))', boxShadow: '0 10px 28px rgba(15,23,42,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', border: '4px solid #fff' }}>
                 {expert.image ? (
                   <img src={expert.image} alt={expert.name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center' }} />
                 ) : (
-                  <span style={{ fontFamily: 'var(--fu)', fontSize: 72, fontWeight: 700, color: '#fff' }}>{initials}</span>
+                  <span style={{ fontFamily: 'var(--fu)', fontSize: 64, fontWeight: 700, color: '#fff' }}>{initials}</span>
                 )}
               </div>
             </div>
 
-            {/* Newsletter signup — only on a finished profile (an unpublished one
-                has no newsletter to send yet) and never on your own. */}
+            {reviewsLoaded && ratingCount > 0 && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--teal)', color: '#fff', fontWeight: 700, fontSize: '.82rem', padding: '5px 12px', borderRadius: 99 }}>
+                <Star size={13} fill="#fff" color="#fff" /> {ratingAvg.toFixed(1)}
+              </div>
+            )}
+
+            {/* Social links — recognisable round icon buttons, each rendered
+                only when the expert filled that field in. */}
+            {(hasBlog || expert.twitter || expert.linkedin || expert.youtube || expert.whatsapp || expert.website) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 168 }}>
+                {hasBlog && (
+                  <a href={`/${expert.handle}/blog`} onClick={(e) => { e.preventDefault(); nav('blog', { expertId: expert?.id || expert?.uid, expert }); }} title="Blog" aria-label="Blog" style={SOCIAL_ICON_BTN}>
+                    <FileText size={18} color="var(--teal)" />
+                  </a>
+                )}
+                {expert.twitter && (
+                  <a href={expert.twitter.startsWith('http') ? expert.twitter : `https://${expert.twitter}`} target="_blank" rel="noopener noreferrer" title="Twitter (X)" aria-label="Twitter" style={SOCIAL_ICON_BTN}>
+                    <Twitter size={18} color="var(--gd)" />
+                  </a>
+                )}
+                {expert.linkedin && (
+                  <a href={expert.linkedin.startsWith('http') ? expert.linkedin : `https://${expert.linkedin}`} target="_blank" rel="noopener noreferrer" title="LinkedIn" aria-label="LinkedIn" style={SOCIAL_ICON_BTN}>
+                    <Linkedin size={18} color="#0A66C2" />
+                  </a>
+                )}
+                {expert.youtube && (
+                  <a href={expert.youtube.startsWith('http') ? expert.youtube : `https://${expert.youtube}`} target="_blank" rel="noopener noreferrer" title="YouTube" aria-label="YouTube" style={SOCIAL_ICON_BTN}>
+                    <Youtube size={18} color="#FF0000" />
+                  </a>
+                )}
+                {expert.whatsapp && (
+                  <a href={`https://wa.me/${expert.whatsapp}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" aria-label="WhatsApp" style={SOCIAL_ICON_BTN}>
+                    <MessageCircle size={18} color="#25D366" />
+                  </a>
+                )}
+                {expert.website && (
+                  <a href={expert.website.startsWith('http') ? expert.website : `https://${expert.website}`} target="_blank" rel="noopener noreferrer" title="Website" aria-label="Website" style={SOCIAL_ICON_BTN}>
+                    <Globe size={18} color="var(--teal)" />
+                  </a>
+                )}
+              </div>
+            )}
+
+
+            {/* Newsletter signup — only on a finished profile and never on your own. */}
             {expert.onboardingComplete && !isOwnProfile && (
-              <div className="profile-hero-aside">
+              <div style={{ width: '100%', marginTop: 4 }}>
                 {!showSubForm ? (
                   <button
                     onClick={() => {
@@ -1169,41 +1224,39 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                       if (!subEmail && currentUser?.email) setSubEmail(currentUser.email);
                     }}
                     style={{
-                      width: '100%', padding: '16px 18px', borderRadius: 12,
+                      width: '100%', padding: '14px 16px', borderRadius: 12,
                       border: '1px solid rgba(25,181,166,0.22)', background: 'rgba(25,181,166,0.04)',
                       cursor: 'pointer', textAlign: 'left',
                     }}
                   >
-                    <Mail size={18} color="var(--teal)" />
-                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--gd)', marginTop: 8 }}>
+                    <Mail size={17} color="var(--teal)" />
+                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--gd)', marginTop: 7 }}>
                       {firstName}'s newsletter
                     </div>
-                    <div style={{ fontSize: '0.76rem', color: 'var(--mu)', marginTop: 4, lineHeight: 1.5 }}>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--mu)', marginTop: 3, lineHeight: 1.5 }}>
                       Straight to your inbox. Unsubscribe any time.
                     </div>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--teal)', marginTop: 10 }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--teal)', marginTop: 9 }}>
                       Subscribe →
                     </div>
                   </button>
                 ) : subStatus === 'subscribed' || subStatus === 'resubscribed' ? (
                   <div style={{
-                    padding: '16px 18px', borderRadius: 12,
+                    padding: '14px 16px', borderRadius: 12,
                     background: 'rgba(25,181,166,0.06)', border: '1px solid rgba(25,181,166,0.15)',
                   }}>
-                    <p style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--teal)', margin: 0, lineHeight: 1.5 }}>
+                    <p style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--teal)', margin: 0, lineHeight: 1.5 }}>
                       ✓ Subscribed to {firstName}'s newsletter
                     </p>
                   </div>
                 ) : (
                   <div style={{
-                    padding: '16px 18px', borderRadius: 12,
-                    border: '1px solid rgba(25,181,166,0.22)', background: '#fff',
+                    padding: '14px 16px', borderRadius: 12,
+                    border: '1px solid rgba(25,181,166,0.22)', background: '#fff', textAlign: 'left',
                   }}>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 10 }}>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 9 }}>
                       Get {firstName}'s newsletter
                     </div>
-                    {/* Stacked, not side by side — at this width an inline input
-                        and button leave room for neither. */}
                     <input
                       className="input"
                       placeholder="Your email"
@@ -1221,156 +1274,69 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                       {subLoading ? '…' : 'Subscribe'}
                     </button>
                     {subStatus === 'already_subscribed' && (
-                      <p style={{ fontSize: '0.74rem', color: 'var(--mu)', marginTop: 8, lineHeight: 1.5 }}>
+                      <p style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 8, lineHeight: 1.5 }}>
                         You're already subscribed to this newsletter.
                       </p>
                     )}
                   </div>
                 )}
-
-                <button
-                  className="btn btn-gr"
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                    marginTop: 12,
-                    padding: '12px 18px',
-                    fontSize: '0.92rem',
-                    fontWeight: 600,
-                  }}
-                  onClick={() => {
-                    const targetUser = {
-                      uid: expert?.id || expert?.uid,
-                      name: expert?.name || expert?.handle || 'Expert',
-                      image: avatarUrl(expert?.image || expert?.avatarUrl),
-                      handle: expert?.handle || '',
-                    };
-                    if (!currentUser) {
-                      // Parked so logging in lands on a draft to this expert
-                      // instead of on the homepage — see intentDestination.
-                      savePendingIntent({ type: 'message', targetUser });
-                      notify('Please log in to send a message.', 'warn');
-                      nav('login');
-                      return;
-                    }
-                    if (isOwnProfile) {
-                      notify('You cannot message yourself.', 'warn');
-                      return;
-                    }
-                    nav('dashboard', { section: 'messages', targetUser });
-                  }}
-                >
-                  <MessageSquare size={17} /> Message {firstName || 'Expert'}
-                </button>
               </div>
             )}
           </div>
 
-          <div style={{ marginTop: 24 }}>
+          {/* RIGHT — identity, specialties, about, and all the selling sections.
+              minWidth:0 is essential: without it the horizontal book/card
+              scrollers below force this grid column wider than the page
+              (grid items default to min-width:auto), which overflowed the
+              About text off the right edge. */}
+          <div className="profile-hero-main" style={{ minWidth: 0 }}>
+          <div>
             {/* An <h1>, not a <div>: this is the page's subject, and an expert
                 profile is the single most common way a visitor arrives from
-                search. `margin: 0` cancels the UA stylesheet's heading margin
-                so the rendered layout is byte-for-byte what it was as a div. */}
-            <h1 style={{ margin: 0, fontFamily: 'var(--fu)', fontSize: '2rem', fontWeight: 800, color: 'var(--gd)', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                search. `margin: 0` cancels the UA stylesheet's heading margin. */}
+            <h1 style={{ margin: 0, fontFamily: 'var(--fu)', fontSize: '2.4rem', fontWeight: 800, color: 'var(--gd)', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 10, lineHeight: 1.1 }}>
               {expert.name}
-              {expert.verified && <VerifiedBadge size={24} />}
+              {expert.verified && <VerifiedBadge size={26} />}
             </h1>
             {expert.headline && (
-              <div style={{ fontSize: '.92rem', color: 'var(--sl)', fontWeight: 500, marginTop: 6 }}>{expert.headline}</div>
+              <div style={{ fontSize: '1rem', color: 'var(--sl)', fontWeight: 500, marginTop: 8 }}>{expert.headline}</div>
             )}
           </div>
 
-          {(expert.tags?.length > 0 || hasBlog || expert.twitter || expert.linkedin || expert.youtube || expert.whatsapp || expert.website) && (
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 }}>
-              {expert.tags?.map((t) => (
-                <span key={t} className="tag tag-gr">{t}</span>
-              ))}
-              {hasBlog && (
-                <a
-                  href={`/${expert.handle}/blog`}
-                  onClick={(e) => { e.preventDefault(); nav('blog', { expertId: expert?.id || expert?.uid, expert }); }}
-                  style={{ fontSize: '.85rem', color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
-                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
-                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
-                >
-                  <FileText size={15} /> Blog
-                </a>
-              )}
-              {expert.twitter && (
-                <a
-                  href={expert.twitter.startsWith('http') ? expert.twitter : `https://${expert.twitter}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ fontSize: '.85rem', color: 'var(--gd)', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
-                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
-                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
-                >
-                  Twitter(X)
-                </a>
-              )}
-              {expert.linkedin && (
-                <a
-                  href={expert.linkedin.startsWith('http') ? expert.linkedin : `https://${expert.linkedin}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ fontSize: '.85rem', color: '#0A66C2', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
-                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
-                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
-                >
-                  LinkedIn
-                </a>
-              )}
-              {expert.youtube && (
-                <a
-                  href={expert.youtube.startsWith('http') ? expert.youtube : `https://${expert.youtube}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ fontSize: '.85rem', color: '#FF0000', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
-                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
-                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
-                >
-                  YouTube
-                </a>
-              )}
-              {expert.whatsapp && (
-                <a
-                  href={`https://wa.me/${expert.whatsapp}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ fontSize: '.85rem', color: '#25D366', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
-                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
-                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
-                >
-                  WhatsApp
-                </a>
-              )}
-              {expert.website && (
-                <a
-                  href={expert.website.startsWith('http') ? expert.website : `https://${expert.website}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ fontSize: '.85rem', color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 6, textDecoration: 'none', fontWeight: 600 }}
-                  onMouseEnter={(e) => (e.currentTarget.style.textDecoration = 'underline')}
-                  onMouseLeave={(e) => (e.currentTarget.style.textDecoration = 'none')}
-                >
-                  Website
-                </a>
-              )}
+          {expert.tags?.length > 0 && (
+            <div style={{ marginTop: 20 }}>
+              <div style={{ fontSize: '.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: 'var(--mu)', marginBottom: 8 }}>
+                Specialties
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {expert.tags.map((t) => (
+                  <span key={t} className="tag tag-gr">{t}</span>
+                ))}
+              </div>
             </div>
           )}
 
           {expert.bio && (
-            <div className="card" style={{ marginTop: 20, width: '100%', padding: '24px 32px', textAlign: 'left' }}>
-              <ExpandableBio bio={expert.bio} />
+            <div style={{ marginTop: 24, width: '100%' }}>
+              {/* Reference-style About: a plain bold heading, muted body copy,
+                  and a "Learn more ⌄" toggle. */}
+              <div style={{ fontFamily: 'var(--fu)', fontSize: '1.3rem', fontWeight: 800, color: 'var(--gd)', marginBottom: 12 }}>
+                About
+              </div>
+              <ExpandableBio
+                bio={expert.bio}
+                learnMore
+                previewLines={10}
+                textStyle={{ fontSize: '0.92rem', lineHeight: 1.7, color: 'var(--sl)', fontWeight: 400 }}
+              />
             </div>
           )}
 
-        </div>
+          </div>{/* /profile-hero-main */}
+        </div>{/* /profile-hero-grid */}
 
-        {/* Books — listed first, right below the bio and above all other offers */}
+        {/* Books — listed first, full width right after the hero, above all
+            other offers */}
         {books.length > 0 && (
         <div style={{ marginTop: 56 }}>
           <SectionHeader
