@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
-  RefreshCw,
   Share2,
   BookOpen,
   FileText,
@@ -205,9 +204,17 @@ export function OrderSummaryModal({
   pendingPurchase, expert, onConfirm, onClose, loading,
   couponCode, couponStatus, couponPercent = 0, couponType = 'percent', couponAmountCents = 0,
   onCouponChange, onCouponBlur, showCoupon = true,
+  contactNumber = '', onContactNumberChange,
 }) {
   if (!pendingPurchase) return null;
   const { type, item } = pendingPurchase;
+  // A subscription recurs monthly or yearly; everything else is a one-off.
+  const period = item?.billingPeriod === 'year' ? 'year' : 'month';
+  const periodShort = period === 'year' ? '/yr' : '/mo';
+  // The contact number is required for a subscription so the expert can always
+  // reach the new subscriber — it's delivered to their Messages and by email.
+  const needsContact = type === 'subscription';
+  const contactMissing = needsContact && !String(contactNumber || '').trim();
   // Everything on this modal is quoted in the ITEM's own currency — that's what
   // the Stripe session is created in (the server resolves the same per-item
   // currency, see resolveItemCurrency). Showing the account currency here while
@@ -217,7 +224,7 @@ export function OrderSummaryModal({
   // here, so we don't guess. Falls back to the expert's account currency.
   const cur = currencyOf(item?.currency || expert);
   const priceLabel = type === 'subscription'
-    ? (item.price ? `${formatOfferPrice(String(item.price).split('/')[0], cur)}/mo` : `${cur.symbol}—`)
+    ? (item.price ? `${formatOfferPrice(String(item.price).split('/')[0], cur)}${periodShort}` : `${cur.symbol}—`)
     : formatOfferPrice(item.price, cur);
 
   // A valid coupon takes 5% off what the buyer pays. Shown as its own line so
@@ -233,7 +240,7 @@ export function OrderSummaryModal({
   // "20% off" or "£10.00 off", in this item's own currency.
   const discountLabel = couponType === 'amount' ? `${fmt(discountCents)} off` : `${couponPercent}% off`;
   const totalLabel = discountCents > 0
-    ? `${fmt(totalCents)}${type === 'subscription' ? ' first month' : ''}`
+    ? `${fmt(totalCents)}${type === 'subscription' ? (period === 'year' ? ' first year' : ' first month') : ''}`
     : priceLabel;
 
   return (
@@ -280,7 +287,7 @@ export function OrderSummaryModal({
               </div>
               {type === 'subscription' && (
                 <div style={{ fontSize: '.78rem', color: 'var(--gb)', marginTop: 4, fontWeight: 600 }}>
-                  Billed monthly
+                  {period === 'year' ? 'Billed yearly' : 'Billed monthly'}
                 </div>
               )}
             </div>
@@ -298,6 +305,23 @@ export function OrderSummaryModal({
             </div>
           </div>
         </div>
+
+        {needsContact && (
+          <div className="field">
+            <label className="label">Contact Number <span style={{ color: '#e84444' }}>*</span></label>
+            <input
+              className="input"
+              type="tel"
+              placeholder="e.g. +1 555 123 4567"
+              value={contactNumber}
+              onChange={(e) => onContactNumberChange && onContactNumberChange(e.target.value)}
+              required
+            />
+            <div style={{ fontSize: '.72rem', color: 'var(--mu)', marginTop: 6 }}>
+              Shared with {expert?.name || 'the expert'} so they can welcome you and set up your access.
+            </div>
+          </div>
+        )}
 
         {showCoupon && (
           <div className="field">
@@ -351,7 +375,7 @@ export function OrderSummaryModal({
           </div>
           {discountCents > 0 && type === 'subscription' && (
             <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6, textAlign: 'right' }}>
-              Then {priceLabel} — the discount applies to your first month.
+              Then {priceLabel} — the discount applies to your first {period === 'year' ? 'year' : 'month'}.
             </div>
           )}
         </div>
@@ -364,16 +388,21 @@ export function OrderSummaryModal({
             fontFamily: 'var(--fu)',
             fontWeight: 700,
             fontSize: '1rem',
-            opacity: loading ? 0.8 : 1,
-            cursor: loading ? 'wait' : 'pointer',
+            opacity: (loading || contactMissing) ? 0.8 : 1,
+            cursor: loading ? 'wait' : contactMissing ? 'not-allowed' : 'pointer',
           }}
           onClick={onConfirm}
-          disabled={loading}
+          disabled={loading || contactMissing}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
             {loading ? 'Processing...' : (<><Lock size={16} /> Continue to Payment</>)}
           </div>
         </button>
+        {contactMissing && (
+          <p style={{ textAlign: 'center', fontSize: '.72rem', color: '#e84444', marginTop: 8 }}>
+            Enter a contact number to continue.
+          </p>
+        )}
         <p style={{ textAlign: 'center', fontSize: '.72rem', color: 'var(--mu)', marginTop: 12 }}>
           Secured by Stripe · 256-bit encryption
         </p>
@@ -518,6 +547,9 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const [couponPercent, setCouponPercent] = useState(0);
   const [couponType, setCouponType] = useState('percent');
   const [couponAmountCents, setCouponAmountCents] = useState(0);
+  // Buyer's contact number, collected on the Order Summary modal for a
+  // subscription and handed to the expert (Messages + email) after checkout.
+  const [contactNumber, setContactNumber] = useState('');
 
   // ── Newsletter signup ───────────────────────────────────────────────────────
   // Open to signed-out visitors on purpose — an email address is the whole ask,
@@ -768,6 +800,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     // Non-free — pause on the Order Summary modal rather than charging immediately.
     setCouponCode(getStoredReferralCode() || '');
     setCouponStatus(null);
+    setContactNumber('');
     setPendingPurchase({ type: 'subscription', item: sub });
   };
 
@@ -820,6 +853,11 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
       return;
     }
     const { type, item } = pendingPurchase;
+    // A subscription can't start without a contact number for the expert.
+    if (type === 'subscription' && !String(contactNumber || '').trim()) {
+      notify('Please enter a contact number to continue.', 'warn');
+      return;
+    }
     const appliedCoupon = couponCode.trim() || null;
     const amount = parsePriceCents(item.price);
     const loadingKey = `${type === 'subscription' ? 'sub' : 'prod'}-${item.title}`;
@@ -832,7 +870,9 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           amount,
           currentUser.email,
           currentUser.uid,
-          appliedCoupon
+          appliedCoupon,
+          item.billingPeriod === 'year' ? 'year' : 'month',
+          contactNumber.trim()
         );
       } else {
         await initiateProductPayment(
@@ -1033,7 +1073,6 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   // ever reach the public profile.
   const isListed = (item) => item.active !== false;
   const sessions = (expert.sessionsList || []).filter(isListed);
-  const subscriptions = (expert.subscriptionsList || expert.subscriptions || []).filter(isListed);
   const products = (expert.productsList || []).filter(isListed);
   const books = (expert.booksList || []).filter(isListed);
   const customOfferings = (expert.customOfferingsList || []).filter(isListed);
@@ -1051,6 +1090,8 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         couponAmountCents={couponAmountCents}
         onCouponChange={(v) => { setCouponCode(v); setCouponStatus(null); }}
         onCouponBlur={handleCouponBlur}
+        contactNumber={contactNumber}
+        onContactNumberChange={setContactNumber}
         onConfirm={confirmPendingPurchase}
         onClose={() => setPendingPurchase(null)}
         loading={
@@ -1521,27 +1562,44 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                     {c.price && (
-                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>{formatOfferPrice(c.price, c.currency || expert)}<ApproxPrice amount={c.price} from={c.currency || expert} /></div>
+                      <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
+                        {formatOfferPrice(c.price, c.currency || expert)}<ApproxPrice amount={c.price} from={c.currency || expert} />
+                        {c.isSubscription && <span style={{ fontSize: '.8rem', fontWeight: 600, color: 'var(--mu)' }}>{c.billingPeriod === 'year' ? '/yr' : '/mo'}</span>}
+                      </div>
                     )}
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>
                         Book a Call
                       </button>
-                      <button
-                        className="btn btn-gr btn-sm"
-                        disabled={checkoutLoading === `prod-${c.title}`}
-                        onClick={() => handleBuyNow(c)}
-                      >
-                        {checkoutLoading === `prod-${c.title}` ? '...' : 'Buy Now'}
-                      </button>
+                      {c.isSubscription ? (
+                        <button
+                          className="btn btn-gr btn-sm"
+                          disabled={checkoutLoading === `sub-${c.title}`}
+                          onClick={() => handleSubscribe(c)}
+                          style={safeExternalUrl(c.link) ? { display: 'flex', alignItems: 'center', gap: 6 } : undefined}
+                        >
+                          {safeExternalUrl(c.link)
+                            ? (<>Subscribe <ExternalLink size={14} /></>)
+                            : checkoutLoading === `sub-${c.title}` ? '...' : 'Subscribe'}
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn-gr btn-sm"
+                          disabled={checkoutLoading === `prod-${c.title}`}
+                          onClick={() => handleBuyNow(c)}
+                        >
+                          {checkoutLoading === `prod-${c.title}` ? '...' : 'Buy Now'}
+                        </button>
+                      )}
                     </div>
                     {/* Deliberately quiet, and under the two real buttons: paying
                         in full is still the default and should stay the loudest
                         thing here. This is the line that stops a high price from
                         ending the visit — it only has to be findable, not sold.
                         Rendered only when the plan would genuinely work, so it
-                        can never open a modal that refuses to charge. */}
-                    {installmentsOffered(normalizeInstallments(c.installments), parsePriceCents(c.price)) && (
+                        can never open a modal that refuses to charge. Never shown
+                        for a subscription — a recurring plan has no installments. */}
+                    {!c.isSubscription && installmentsOffered(normalizeInstallments(c.installments), parsePriceCents(c.price)) && (
                       <button
                         type="button"
                         onClick={() => handlePayInInstallments(c)}
@@ -1562,133 +1620,6 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
               ))}
             </div>
           </div>
-        )}
-
-        {/* Subscriptions */}
-        {subscriptions.length > 0 && (
-        <div style={{ marginTop: 56 }}>
-          <SectionHeader
-            eyebrow="Subscriptions"
-            title="Ongoing advisory access"
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {subscriptions.map((sub) => (
-              <div
-                key={sub.id || sub.title}
-                id={`offer-${offerSlug(sub.title)}`}
-                className="card"
-                style={{
-                  position: 'relative',
-                  padding: 32,
-                  borderTop: '3px solid var(--teal)',
-                  display: 'flex',
-                  gap: 24,
-                  flexWrap: 'wrap',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: -11,
-                    left: 32,
-                    background: 'var(--teal)',
-                    color: '#fff',
-                    fontSize: '.65rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.05em',
-                    textTransform: 'uppercase',
-                    padding: '4px 12px',
-                    borderRadius: 999,
-                  }}
-                >
-                  Featured
-                </span>
-                <div style={{ flex: 1, minWidth: 280, display: 'flex', gap: 18 }}>
-                  <div
-                    style={{
-                      width: 76,
-                      height: 76,
-                      borderRadius: 12,
-                      overflow: 'hidden',
-                      flexShrink: 0,
-                      background: sub.imageUrl ? '#eef1f4' : PRODUCT_GRADIENTS[0],
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {sub.imageUrl ? (
-                      <img src={sub.imageUrl} alt={sub.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      <RefreshCw size={26} color="#fff" opacity={0.9} />
-                    )}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', fontSize: '1.2rem' }}>
-                      {sub.title}
-                    </div>
-                    {sub.desc && (
-                      // Was raw {sub.desc}: unformatted, left-ragged, and with
-                      // every line break the expert typed collapsed into one
-                      // run-on block. Sessions and custom offerings already go
-                      // through this component — justified, formatted, and
-                      // clamped with a Read more toggle, which these need most
-                      // (plan descriptions here run past 1,400 characters).
-                      <div style={{ marginTop: 6, maxWidth: 420 }}>
-                        <ExpandableOfferingDesc desc={sub.desc} />
-                      </div>
-                    )}
-                    {sub.benefits?.filter((b) => b.trim() !== '').length > 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 11, marginTop: 18 }}>
-                        {sub.benefits.filter((b) => b.trim() !== '').map((f) => (
-                          <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '.9rem', color: 'var(--sl)' }}>
-                            <span
-                              style={{
-                                width: 19,
-                                height: 19,
-                                borderRadius: '50%',
-                                background: 'var(--teal)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flexShrink: 0,
-                              }}
-                            >
-                              <Check size={11} color="#fff" strokeWidth={3} />
-                            </span>
-                            {f}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', justifyContent: 'flex-end', gap: 14, minWidth: 140 }}>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontFamily: 'var(--fu)', fontSize: '1.9rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                      {sub.price ? formatOfferPrice(String(sub.price).split('/')[0], sub.currency || expert) : `${currencyOf(sub.currency || expert).symbol}—`}<ApproxPrice amount={sub.price} from={sub.currency || expert} />
-                    </div>
-                    <div style={{ fontSize: '.8rem', color: 'var(--mu)' }}>/month</div>
-                  </div>
-                  <button
-                    className="btn btn-gr"
-                    disabled={checkoutLoading === `sub-${sub.title}`}
-                    onClick={() => handleSubscribe(sub)}
-                    style={safeExternalUrl(sub.link) ? { display: 'flex', alignItems: 'center', gap: 6 } : undefined}
-                  >
-                    {safeExternalUrl(sub.link)
-                      ? (<>Subscribe <ExternalLink size={14} /></>)
-                      : checkoutLoading === `sub-${sub.title}` ? 'Redirecting...' : 'Subscribe →'}
-                  </button>
-                  <a href="#" className="affiliate-link" style={{ display: 'block', fontSize: '0.72rem' }} onClick={(e) => { e.preventDefault(); nav('signup', { role: 'client', expertId: expert?.id || expert?.uid }); }}>
-                    Start earning referral commissions
-                  </a>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
         )}
 
         {/* Digital Products */}
@@ -1880,7 +1811,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         </div>
         )}
 
-        {sessions.length === 0 && subscriptions.length === 0 && products.length === 0 && books.length === 0 && customOfferings.length === 0 && highlights.length === 0 && (
+        {sessions.length === 0 && products.length === 0 && books.length === 0 && customOfferings.length === 0 && highlights.length === 0 && (
           <div style={{ marginTop: 56, textAlign: 'center', padding: '48px 24px', color: 'var(--mu)' }}>
             <div style={{ fontSize: '.95rem' }}>{firstName} hasn't published any offerings yet. Check back soon!</div>
           </div>

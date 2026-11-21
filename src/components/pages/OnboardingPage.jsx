@@ -295,8 +295,11 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
       const newSession = sessionTitle
         ? { title: sessionTitle, price: sessionPrice ? String(sessionPrice) : null, priceNum: Number(sessionPrice) || 0, desc: sessionDesc, duration: sessionDuration, currency }
         : null;
+      // Subscriptions are now custom offerings with isSubscription set, so the
+      // onboarding plan is written into customOfferingsList rather than its own
+      // list. Legacy monthly billing.
       const newSub = subTitle
-        ? { title: subTitle, price: subPrice ? String(subPrice) : null, priceNum: Number(subPrice) || 0, desc: subDesc, currency }
+        ? { title: subTitle, type: 'Subscription', price: subPrice ? String(subPrice) : null, priceNum: Number(subPrice) || 0, desc: subDesc, currency, isSubscription: true, billingPeriod: 'month', link: '' }
         : null;
       const newCustom = customTitle
         ? { title: customTitle, type: customType || 'Custom', price: customPrice ? String(customPrice) : null, priceNum: Number(customPrice) || 0, desc: customDesc, currency }
@@ -381,9 +384,9 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
         // even the same value from a stale userData would get the
         // whole profile write denied.
         sessionsList: newSession ? [newSession] : [],
-        subscriptionsList: newSub ? [newSub] : [],
+        subscriptionsList: [],
         productsList: newProduct ? [newProduct] : [],
-        customOfferingsList: newCustom ? [newCustom] : [],
+        customOfferingsList: [newSub, newCustom].filter(Boolean),
         highlightsList: newHighlight ? [newHighlight] : [],
         // Read server-side by getAvailableSlots to generate the
         // booking calendar. Every time here is wall-clock in

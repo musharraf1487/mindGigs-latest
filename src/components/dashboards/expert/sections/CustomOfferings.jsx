@@ -12,6 +12,7 @@ import { offerSlug } from '../../../../utils/slug';
 import { toPlainText } from '../../../../utils/richTextSyntax';
 import { formatCents, currencyOf } from '../../../../utils/currency';
 import { parsePriceCents } from '../../../../utils/price';
+import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
 import {
   INSTALLMENT_PLAN_OPTIONS, MIN_INSTALLMENT_TOTAL, DEFAULT_INSTALLMENTS,
   normalizeInstallments, buildSchedule, validateInstallments, minDepositPercent,
@@ -25,9 +26,19 @@ const EMPTY_OFFERING = {
   price: '',
   desc: '',
   active: true,
+  // A subscription is now just a custom offering with these set. `price` is the
+  // recurring amount for the chosen period. See the public profile's Subscribe
+  // flow and the `subscription` saleType in functions/index.js.
+  isSubscription: false,
+  billingPeriod: 'month', // 'month' | 'year'
+  // Optional external subscription URL (Substack/Patreon/etc). When set on a
+  // subscription offering, the public Subscribe button opens it instead of
+  // starting a Stripe checkout — carried over from the old Subscriptions tab.
+  link: '',
   // The shape of the payment plans this offering allows, pre-approved by the
   // expert here so the buyer never proposes terms and nobody has to approve a
-  // sale after the money has moved. See utils/installments.js.
+  // sale after the money has moved. See utils/installments.js. Never offered on
+  // a subscription — a recurring plan can't also be paid in installments.
   installments: { ...DEFAULT_INSTALLMENTS },
 };
 
@@ -196,6 +207,11 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
     price: String(offering?.price ?? ''),
     // Per-item currency, seeded from the account currency for a new offering.
     currency: currencyOf(offering?.currency || currency).code,
+    // Coerced so an offering written before these fields existed opens with
+    // every input controlled and no undefined in the Firestore payload.
+    isSubscription: Boolean(offering?.isSubscription),
+    billingPeriod: offering?.billingPeriod === 'year' ? 'year' : 'month',
+    link: String(offering?.link ?? ''),
     // normalizeInstallments rather than a spread: an offering saved before this
     // existed has no `installments` key at all, and a half-written one would
     // otherwise reach Firestore with undefined inside it.
@@ -205,7 +221,15 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
   const priceCents = parsePriceCents(form.price);
-  const installmentCheck = validateInstallments(form.installments, priceCents);
+  // Installments are never offered on a subscription, so their validity can't
+  // block a subscription save even if a stale config lingers on the record.
+  const installmentCheck = form.isSubscription
+    ? { valid: true }
+    : validateInstallments(form.installments, priceCents);
+
+  // Shown inline under the link field. Blank is fine (optional), so only a
+  // non-empty value that won't normalize counts as wrong.
+  const linkInvalid = form.isSubscription && !isBlankOrSafeUrl(form.link);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -214,11 +238,24 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
     // Blocked rather than silently saved: an incoherent plan would take the
     // button off the public profile with nothing on this screen saying why.
     if (!installmentCheck.valid) return;
+    if (linkInvalid) return;
+    const isSub = Boolean(form.isSubscription);
     onSave({
       ...form,
       title,
       price: String(form.price ?? '').trim(),
-      installments: normalizeInstallments(form.installments),
+      isSubscription: isSub,
+      // Only meaningful for a subscription; normalized to one of the two values.
+      billingPeriod: isSub ? (form.billingPeriod === 'year' ? 'year' : 'month') : 'month',
+      // Stored normalized ("substack.com/x" -> "https://substack.com/x"); only
+      // kept for a subscription, cleared otherwise so a one-time offering never
+      // carries a stray link.
+      link: isSub ? (safeExternalUrl(form.link) || '') : '',
+      // A subscription can't also be paid in installments — force the plan off
+      // regardless of what the (hidden) toggle last held.
+      installments: isSub
+        ? { ...normalizeInstallments(form.installments), enabled: false }
+        : normalizeInstallments(form.installments),
     });
   };
 
@@ -247,14 +284,80 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                   <label className="mg-field-label">Title <span className="req">*</span></label>
                   <input className="input" type="text" value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Custom Workshop for Your Team" required style={{ width: '100%' }} />
                 </div>
+
+                <div className="mg-field is-short">
+                  <label className="mg-field-label">Payment type <span className="req">*</span></label>
+                  <select
+                    className="input"
+                    value={form.isSubscription ? 'subscription' : 'onetime'}
+                    onChange={(e) => set('isSubscription', e.target.value === 'subscription')}
+                    style={{ width: '100%' }}
+                  >
+                    <option value="onetime">One-time payment</option>
+                    <option value="subscription">Subscription</option>
+                  </select>
+                </div>
+
+                {form.isSubscription && (
+                  <div className="mg-field is-short">
+                    <label className="mg-field-label">Billing period <span className="req">*</span></label>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {[['month', 'Monthly'], ['year', 'Yearly']].map(([val, label]) => {
+                        const on = form.billingPeriod === val;
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() => set('billingPeriod', val)}
+                            aria-pressed={on}
+                            style={{
+                              flex: 1, padding: '9px 12px', borderRadius: 8, border: '1.5px solid',
+                              borderColor: on ? 'var(--teal)' : 'rgba(0,0,0,0.1)',
+                              background: on ? 'rgba(26,184,160,0.08)' : '#fff',
+                              color: on ? 'var(--teal)' : 'var(--sl)',
+                              fontWeight: 600, fontSize: '0.82rem', cursor: 'pointer', transition: 'all 0.15s',
+                            }}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Category <span className="opt">(optional)</span></label>
                   <input className="input" type="text" value={form.type} onChange={(e) => set('type', e.target.value)} placeholder="e.g. Workshop" style={{ width: '100%' }} />
                 </div>
                 <div className="mg-field is-short">
-                  <label className="mg-field-label">Price <span className="opt">(optional)</span></label>
-                  <PriceInput currency={form.currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 500 or leave blank" />
+                  <label className="mg-field-label">
+                    {form.isSubscription
+                      ? (form.billingPeriod === 'year' ? 'Yearly price ' : 'Monthly price ')
+                      : 'Price '}
+                    <span className={form.isSubscription ? 'req' : 'opt'}>{form.isSubscription ? '*' : '(optional)'}</span>
+                  </label>
+                  <PriceInput currency={form.currency} value={form.price} onChange={(v) => set('price', v)} placeholder={form.isSubscription ? 'e.g. 199' : 'e.g. 500 or leave blank'} />
                 </div>
+
+                {form.isSubscription && (
+                  <div className="mg-field">
+                    <label className="mg-field-label">External Subscription Link <span className="opt">(optional)</span></label>
+                    <input
+                      className="input"
+                      type="url"
+                      value={form.link || ''}
+                      onChange={(e) => set('link', e.target.value)}
+                      placeholder="https://yourname.substack.com"
+                      style={{ width: '100%' }}
+                    />
+                    <div className="mg-field-hint" style={{ color: linkInvalid ? '#e84444' : 'var(--mu)' }}>
+                      {linkInvalid
+                        ? 'That doesn’t look like a valid web address. Use a full https:// link.'
+                        : 'Leave blank to sell through mindGigs. With a link, Subscribe sends visitors straight there — no checkout, and no commission.'}
+                    </div>
+                  </div>
+                )}
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Currency <span className="req">*</span></label>
                   <CurrencySelect value={form.currency} onChange={(v) => set('currency', v)} />
@@ -274,15 +377,19 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
               </div>
 
               {/* Full width: the plan preview lists a line per plan, and it
-                  reads as a block of terms rather than as a field. */}
-              <div className="mg-form-group">
-                <InstallmentFields
-                  config={form.installments}
-                  priceCents={priceCents}
-                  currency={form.currency}
-                  onChange={(next) => set('installments', next)}
-                />
-              </div>
+                  reads as a block of terms rather than as a field. Hidden for a
+                  subscription — a recurring plan can't also be paid in
+                  installments. */}
+              {!form.isSubscription && (
+                <div className="mg-form-group">
+                  <InstallmentFields
+                    config={form.installments}
+                    priceCents={priceCents}
+                    currency={form.currency}
+                    onChange={(next) => set('installments', next)}
+                  />
+                </div>
+              )}
 
               <div className="mg-form-group">
                 <div className="mg-switch-row">
@@ -310,7 +417,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
             )}
             <div className="mg-modal-actions">
               <button type="button" onClick={onClose} className="btn btn-gh">Cancel</button>
-              <button type="submit" className="btn btn-gr" disabled={!installmentCheck.valid}>{isNew ? 'List Offering' : 'Save Changes'}</button>
+              <button type="submit" className="btn btn-gr" disabled={!installmentCheck.valid || linkInvalid}>{isNew ? 'List Offering' : 'Save Changes'}</button>
             </div>
           </div>
         </form>
@@ -450,17 +557,21 @@ export function CustomOfferings({ user, expertData, notify }) {
                   <h3 className="offer-card-title">{o.title}</h3>
                   <div className="offer-card-price">
                     {o.price ? formatOfferPrice(o.price, o.currency || user) : 'Custom'}
+                    {o.isSubscription && o.price && <span>{o.billingPeriod === 'year' ? '/year' : '/month'}</span>}
                   </div>
                 </div>
 
                 <div className="offer-card-meta">
+                  {o.isSubscription && (
+                    <span className="offer-card-type">Subscription · {o.billingPeriod === 'year' ? 'Yearly' : 'Monthly'}</span>
+                  )}
                   {o.type && <span className="offer-card-type">{o.type}</span>}
                   {!o.active && <span className="offer-card-status">Inactive</span>}
                   {/* Every custom offering shows both buttons on the public
                       profile. It was a line of its own under the description;
                       as a meta chip it says the same thing without adding a
                       row to every card. */}
-                  <span className="offer-card-meta-text">Book a Call · Buy Now</span>
+                  <span className="offer-card-meta-text">{o.isSubscription ? 'Book a Call · Subscribe' : 'Book a Call · Buy Now'}</span>
                   {/* Only when the plan would actually work — an expert can
                       leave the toggle on and drop the price below the floor,
                       and the chip must not promise what the profile won't

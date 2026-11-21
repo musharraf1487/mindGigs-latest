@@ -283,7 +283,6 @@ function profileBody(expert, posts) {
   const categoryUrl = category && EXPERT_CATEGORIES.includes(category) ? href('experts', categorySlug(category)) : null;
 
   const sessions = (expert.sessionsList || []).filter(isListed);
-  const subscriptions = (expert.subscriptionsList || expert.subscriptions || []).filter(isListed);
   const products = (expert.productsList || []).filter(isListed);
   const books = (expert.booksList || []).filter(isListed);
   const custom = (expert.customOfferingsList || []).filter(isListed);
@@ -309,8 +308,6 @@ function profileBody(expert, posts) {
     + (expert.bio ? `<section><h2>About ${esc(name)}</h2>${rich(expert.bio)}</section>` : '')
     + itemsSection('1:1 Sessions', sessions, (s) => `<li><h3>${esc(text(s.title) || `Session with ${name}`)}</h3>`
       + (text(s.duration) ? `<p class="ssr-muted">${esc(text(s.duration))}</p>` : '')
-      + rich(s.desc) + price(s.price, s.currency || expert) + '</li>')
-    + itemsSection('Subscriptions', subscriptions, (s) => text(s.title) && `<li><h3>${esc(text(s.title))}</h3>`
       + rich(s.desc) + price(s.price, s.currency || expert) + '</li>')
     + itemsSection('Books', books, (b) => {
       const title = text(b.title);

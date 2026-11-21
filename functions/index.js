@@ -1030,6 +1030,147 @@ async function sendPurchaseConfirmationEmail({ buyerEmail, itemTitle, deliveryLi
   console.log(`[Resend] Purchase confirmation email sent to ${buyerEmail}`);
 }
 
+/**
+ * Emails the EXPERT the details of a new subscriber — name, email, and the
+ * contact number collected at checkout — so they can reach out and set up
+ * access. Best-effort: a missing key or address just skips the send.
+ */
+async function sendSubscriberDetailsEmail({ expertEmail, expertName, itemTitle, buyerEmail, buyerName, contactNumber, billingPeriod, price, currency }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.warn('[Resend] RESEND_API_KEY not set — skipping subscriber details email');
+    return;
+  }
+  if (!expertEmail) {
+    console.warn('[sendSubscriberDetailsEmail] No expert email — skipping');
+    return;
+  }
+
+  const resend = new Resend(apiKey);
+  const title = itemTitle || 'Subscription';
+  const period = billingPeriod === 'year' ? 'Yearly' : 'Monthly';
+  const code = String(currency || 'usd').toUpperCase();
+  const priceLabel = typeof price === 'number' ? `${code} ${(price / 100).toFixed(2)}/${billingPeriod === 'year' ? 'yr' : 'mo'}` : null;
+  const firstName = (expertName || '').trim().split(/\s+/)[0];
+
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">New subscriber</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">
+        ${firstName ? `${escapeEmailHtml(firstName)}, you` : 'You'} have a new subscriber
+      </h1>
+      <p style="font-size:14px;color:#6b7280;margin:0 0 32px;">Someone just subscribed to <strong>${escapeEmailHtml(title)}</strong>. Reach out to welcome them and set up their access.</p>
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin-bottom:32px;">
+        ${emailDetailRows([
+          { label: 'Plan', value: title },
+          { label: 'Billing', value: period },
+          { label: 'Price', value: priceLabel },
+          { label: 'Subscriber', value: buyerName || null },
+          { label: 'Email', value: buyerEmail || null },
+          { label: 'Contact number', value: contactNumber || null },
+        ])}
+      </div>
+      <div style="border-top:1px solid #e5e7eb;padding-top:24px;">
+        <p style="font-size:12px;color:#9ca3af;margin:0;line-height:1.6;">
+          You're also seeing this subscriber's details in your mindGigs Messages.
+        </p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  await resend.emails.send({
+    from: 'bookings@mindgigs.com',
+    to: expertEmail,
+    subject: `New subscriber to ${title}`,
+    html,
+  });
+  console.log(`[Resend] Subscriber details email sent to ${expertEmail}`);
+}
+
+/**
+ * Drops the new subscriber's details into the expert's mindGigs inbox as a
+ * message from the buyer, so the expert can see — and reply to — them in one
+ * place. Written with the admin SDK (bypasses the client messaging rules) but
+ * shaped exactly like src/services/messagingService.js sendMessage so the live
+ * inbox, unread badge, and notifyNewMessage email all pick it up unchanged.
+ */
+async function postSubscriberMessageToExpert({ expertId, expert, buyerId, buyerEmail, buyerName, contactNumber, itemTitle, billingPeriod }) {
+  if (!buyerId || !expertId || buyerId === expertId) return;
+
+  let buyer = null;
+  try {
+    const buyerSnap = await db.collection('users').doc(buyerId).get();
+    buyer = buyerSnap.exists ? buyerSnap.data() : null;
+  } catch (err) {
+    console.error('[postSubscriberMessageToExpert] Failed to load buyer:', err);
+  }
+
+  const httpUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
+  const buyerDisplay = buyer?.name || buyerName || buyerEmail || 'A new subscriber';
+  const period = billingPeriod === 'year' ? 'yearly' : 'monthly';
+
+  const text =
+    `New ${period} subscriber via mindGigs — ${itemTitle || 'Subscription'}.\n` +
+    `Name: ${buyerDisplay}\n` +
+    (buyerEmail ? `Email: ${buyerEmail}\n` : '') +
+    (contactNumber ? `Contact number: ${contactNumber}\n` : '') +
+    `\nReach out to welcome them and set up their access.`;
+
+  const conversationId = [buyerId, expertId].sort().join('_');
+  const batch = db.batch();
+
+  const messageRef = db.collection(`conversations/${conversationId}/messages`).doc();
+  batch.set(messageRef, {
+    senderId: buyerId,
+    receiverId: expertId,
+    text,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+
+  const conversationRef = db.collection('conversations').doc(conversationId);
+  batch.set(conversationRef, {
+    participants: [buyerId, expertId].sort(),
+    participantDetails: {
+      [buyerId]: {
+        name: buyer?.name || buyerName || '',
+        image: httpUrl(buyer?.profileImage || buyer?.image || buyer?.photoURL),
+        handle: buyer?.handle || '',
+      },
+      [expertId]: {
+        name: expert?.name || '',
+        image: httpUrl(expert?.profileImage || expert?.image || expert?.photoURL),
+        handle: expert?.handle || '',
+      },
+    },
+    lastMessage: {
+      text: text.slice(0, 200),
+      senderId: buyerId,
+      createdAt: FieldValue.serverTimestamp(),
+    },
+    unreadCount: {
+      [expertId]: FieldValue.increment(1),
+      [buyerId]: 0,
+    },
+    lastReadAt: {
+      [buyerId]: FieldValue.serverTimestamp(),
+    },
+    updatedAt: FieldValue.serverTimestamp(),
+    status: 'active',
+  }, { merge: true });
+
+  await batch.commit();
+  console.log(`[Subscriptions] Posted subscriber message to expert ${expertId} (conversation ${conversationId})`);
+}
+
 // ─── Helper: CORS headers ─────────────────────────────────────────────────────
 // The apex domain and `www.` are both served live (no canonical redirect
 // between them at the host), so hardcoding a single Access-Control-Allow-Origin
@@ -1206,7 +1347,10 @@ async function resolveItemCurrency({ saleType, expertId, title, duration, bookRe
 
     let item = null;
     if (saleType === 'subscription') {
-      item = byTitle('subscriptionsList');
+      // Subscriptions now live in customOfferingsList (folded in from the old
+      // Subscriptions tab); subscriptionsList is the fallback for any straggler
+      // not yet migrated.
+      item = byTitle('customOfferingsList') || byTitle('subscriptionsList');
     } else if (saleType === 'product') {
       // A hosted book is sold as a product; match the book by its slug first
       // (the same key downloads use), then fall back to a title match for a
@@ -2332,7 +2476,9 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
   };
 
   try {
-    const { saleType = 'booking', bookingId, amount, email, title, expertId, deliveryLink, buyerId, couponCode, bookRef } = req.body;
+    const { saleType = 'booking', bookingId, amount, email, title, expertId, deliveryLink, buyerId, couponCode, bookRef, contactNumber } = req.body;
+    // Subscriptions recur monthly or yearly; everything else ignores this.
+    const billingInterval = req.body.billingInterval === 'year' ? 'year' : 'month';
 
     if (!amount || !email) {
       return res.status(400).json({ error: 'amount and email are required' });
@@ -2483,7 +2629,7 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
             // first payment. A duration:'once' Stripe coupon discounts the
             // first invoice and leaves renewals at full price.
             unit_amount: amount,
-            recurring: { interval: 'month' },
+            recurring: { interval: billingInterval },
           },
           quantity: 1,
         }],
@@ -2508,6 +2654,10 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           // commission docs record what the stored numbers actually mean.
           currency: stripeCurrency,
           couponCode: coupon.valid ? (couponCode || '') : '',
+          // Carried to the webhook so the expert is told how to reach the new
+          // subscriber and how often the plan recurs.
+          billingPeriod: billingInterval,
+          contactNumber: contactNumber || '',
         },
         success_url: `${clientUrl}?payment=success`,
         cancel_url:  `${clientUrl}?payment=cancelled`,
@@ -2747,7 +2897,7 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
   }
 
   const session = event.data.object;
-  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, bookRef, buyerId, couponCode, listAmount: listAmountMeta, currency: currencyMeta } = session.metadata || {};
+  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, bookRef, buyerId, couponCode, listAmount: listAmountMeta, currency: currencyMeta, contactNumber: contactNumberMeta, billingPeriod: billingPeriodMeta } = session.metadata || {};
 
   // The seller's currency — what every stored amount below is denominated in.
   // Sessions created before multi-currency carry no metadata.currency and were
@@ -2986,21 +3136,27 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
     // ── 1f. Record subscription sign-up (subscription type only) ──
     if (saleType === 'subscription') {
       const buyerEmail = session.customer_details?.email || session.customer_email || null;
+      const buyerName = session.customer_details?.name || null;
+      const contactNumber = contactNumberMeta || null;
+      const billingPeriod = billingPeriodMeta === 'year' ? 'year' : 'month';
 
-      let expertName = null;
+      let expert = null;
       try {
         if (expertId) {
           const expertSnap = await db.collection('users').doc(expertId).get();
-          expertName = expertSnap.exists ? (expertSnap.data().name || null) : null;
+          expert = expertSnap.exists ? expertSnap.data() : null;
         }
       } catch (err) {
-        console.error('[Subscriptions] Failed to look up expert name:', err);
+        console.error('[Subscriptions] Failed to look up expert:', err);
       }
+      const expertName = expert?.name || null;
 
       try {
         await db.collection('subscriptions').add({
           buyerId: buyerId || null,
           buyerEmail,
+          contactNumber,
+          billingPeriod,
           expertId: expertId || null,
           expertName,
           itemTitle: itemTitle || 'Subscription',
@@ -3013,6 +3169,45 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
         console.log(`[Subscriptions] Recorded subscription "${itemTitle || 'Subscription'}" (session ${session.id})`);
       } catch (err) {
         console.error('[Subscriptions] Failed to record subscription:', err);
+      }
+
+      // Get the new subscriber's details to the expert two ways, both
+      // best-effort so neither can fail the webhook: an email to their account
+      // address, and a message that lands in their mindGigs inbox (which the
+      // notifyNewMessage trigger also emails as a nudge).
+      try {
+        await sendSubscriberDetailsEmail({
+          expertEmail: expert?.email || null,
+          expertName,
+          itemTitle: itemTitle || 'Subscription',
+          buyerEmail,
+          buyerName,
+          contactNumber,
+          billingPeriod,
+          // The recurring list price, not the (possibly coupon-discounted) first
+          // charge — that's what the expert will keep collecting each period.
+          price: listAmount,
+          currency,
+        });
+      } catch (err) {
+        console.error('[Subscriptions] Failed to email subscriber details:', err);
+      }
+
+      try {
+        if (buyerId && expertId) {
+          await postSubscriberMessageToExpert({
+            expertId,
+            expert,
+            buyerId,
+            buyerEmail,
+            buyerName,
+            contactNumber,
+            itemTitle: itemTitle || 'Subscription',
+            billingPeriod,
+          });
+        }
+      } catch (err) {
+        console.error('[Subscriptions] Failed to post subscriber message:', err);
       }
     }
 
@@ -4856,6 +5051,72 @@ exports.adminBackfillItemCurrencies = onRequest({ secrets: ['CLIENT_URL'] }, asy
   } catch (err) {
     console.error('[adminBackfillItemCurrencies] Error:', err);
     return res.status(500).json({ error: 'Backfill failed.' });
+  }
+});
+
+/**
+ * One-time migration: fold every expert's old subscriptionsList plans into
+ * customOfferingsList as subscription-type offerings, then clear the old list.
+ * Admin-only. Idempotent — once a user's subscriptionsList is emptied there is
+ * nothing left to move, so a re-run is a no-op.
+ *
+ * The plan's image is dropped (offerings don't render one) and its benefits are
+ * folded into the description so nothing the expert wrote is lost.
+ */
+exports.adminMigrateSubscriptionsToOfferings = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const caller = await requireAdmin(req, res);
+  if (!caller) return;
+
+  try {
+    const snap = await db.collection('users').get();
+    let usersUpdated = 0;
+    let plansMigrated = 0;
+
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data();
+      const subs = data.subscriptionsList;
+      if (!Array.isArray(subs) || subs.length === 0) continue;
+
+      const migrated = subs.map((sub) => {
+        const s = sub && typeof sub === 'object' ? sub : {};
+        const benefits = Array.isArray(s.benefits)
+          ? s.benefits.map((b) => String(b || '').trim()).filter(Boolean)
+          : [];
+        const baseDesc = String(s.desc || '').trim();
+        const desc = benefits.length
+          ? `${baseDesc}${baseDesc ? '\n\n' : ''}${benefits.map((b) => `• ${b}`).join('\n')}`
+          : baseDesc;
+        plansMigrated += 1;
+        return {
+          title: String(s.title || 'Subscription'),
+          type: 'Subscription',
+          price: String(s.price ?? ''),
+          ...(s.currency ? { currency: s.currency } : {}),
+          desc,
+          active: s.active ?? true,
+          isSubscription: true,
+          // Every legacy subscription billed monthly.
+          billingPeriod: 'month',
+          link: String(s.link || ''),
+        };
+      });
+
+      const existing = Array.isArray(data.customOfferingsList) ? data.customOfferingsList : [];
+      await docSnap.ref.update({
+        customOfferingsList: [...migrated, ...existing],
+        subscriptionsList: [],
+      });
+      usersUpdated += 1;
+    }
+
+    return res.status(200).json({ success: true, usersScanned: snap.size, usersUpdated, plansMigrated, note: 'Plan images were not carried over (offerings have no image); benefits were folded into the description.' });
+  } catch (err) {
+    console.error('[adminMigrateSubscriptionsToOfferings] Error:', err);
+    return res.status(500).json({ error: 'Migration failed.' });
   }
 });
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  LayoutDashboard, LayoutGrid, Briefcase, Calendar, RefreshCw, Package, BookOpen, Award,
+  LayoutDashboard, LayoutGrid, Briefcase, Calendar, Package, BookOpen, Award,
   Sparkles, DollarSign, LogOut, Search, User as UserIcon, Bell, CreditCard,
   Mail, PenSquare, ShoppingBag, ArrowRight, TrendingUp, ChevronDown, Link2, History,
   UserRound, ExternalLink, MessageSquare,
@@ -22,7 +22,6 @@ import { Messaging } from './sections/Messaging';
 import { Offers } from './expert/sections/Offers';
 import { Bookings as ExpertBookings } from './expert/sections/Bookings';
 import { Sessions } from './expert/sections/Sessions';
-import { Subscriptions } from './expert/sections/Subscriptions';
 import { Products } from './expert/sections/Products';
 import { Books } from './expert/sections/Books';
 import { Highlights } from './expert/sections/Highlights';
@@ -100,7 +99,6 @@ const NAV = [
   { key: 'incoming-bookings', label: 'Incoming Bookings', icon: <Calendar size={18} />, group: 'SELL' },
   { key: 'earnings', label: 'Earnings', icon: <DollarSign size={18} />, group: 'SELL' },
   { key: 'sessions', label: '1:1 Sessions', icon: <Calendar size={18} />, group: 'SELL' },
-  { key: 'subscriptions', label: 'Subscriptions', icon: <RefreshCw size={18} />, group: 'SELL' },
   { key: 'products', label: 'Digital Products', icon: <Package size={18} />, group: 'SELL' },
   { key: 'books', label: 'Books', icon: <BookOpen size={18} />, group: 'SELL' },
   { key: 'highlights', label: 'Highlights', icon: <Award size={18} />, group: 'SELL' },
@@ -552,7 +550,6 @@ export function Dashboard({ user, nav, logout, notify, initialSection, targetUse
       case 'offers': return <Offers user={user} notify={notify} />;
       case 'incoming-bookings': return <ExpertBookings user={user} notify={notify} />;
       case 'sessions': return <Sessions user={user} notify={notify} />;
-      case 'subscriptions': return <Subscriptions user={user} notify={notify} />;
       case 'products': return <Products user={user} notify={notify} />;
       case 'books': return <Books user={user} notify={notify} />;
       case 'highlights': return <Highlights user={user} notify={notify} />;

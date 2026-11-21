@@ -50,8 +50,10 @@ export async function initiatePayment(bookingId, amount, email) {
  * @param {string} email      Customer email
  * @param {string|null} buyerId  Firestore uid of the buyer, so the webhook can look up their referral/affiliate status
  * @param {string|null} couponCode  Coupon entered at checkout (expert handle or affiliate code)
+ * @param {string} billingInterval  'month' | 'year' — how often the plan recurs (default 'month')
+ * @param {string|null} contactNumber  Buyer's phone number, delivered to the expert so they can reach the new subscriber
  */
-export async function initiateSubscriptionPayment(expertId, title, amount, email, buyerId, couponCode) {
+export async function initiateSubscriptionPayment(expertId, title, amount, email, buyerId, couponCode, billingInterval = 'month', contactNumber = null) {
   if (!FUNCTIONS_URL) {
     throw new Error('Payment system is not configured. Please contact support.');
   }
@@ -59,7 +61,14 @@ export async function initiateSubscriptionPayment(expertId, title, amount, email
   const response = await fetch(`${FUNCTIONS_URL}/createCheckoutSession`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ saleType: 'subscription', expertId, title, amount, email, buyerId: buyerId || null, couponCode: couponCode || null }),
+    body: JSON.stringify({
+      saleType: 'subscription',
+      expertId, title, amount, email,
+      buyerId: buyerId || null,
+      couponCode: couponCode || null,
+      billingInterval: billingInterval === 'year' ? 'year' : 'month',
+      contactNumber: contactNumber || null,
+    }),
   });
 
   if (!response.ok) {
