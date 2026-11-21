@@ -85,10 +85,10 @@ const NAV = [
   { key: 'my-bookings', label: 'My Bookings', icon: <Calendar size={18} />, group: 'BUY' },
   { key: 'purchases', label: 'My Purchases', icon: <ShoppingBag size={18} />, group: 'BUY' },
 
-  // One referral identity, three faces of it — see Affiliate.jsx `view`.
+  // One referral identity — see Affiliate.jsx `view`. History is folded into the
+  // Earnings view, so there's no separate History row.
   { key: 'affiliate', label: 'Links & Codes', icon: <Link2 size={18} />, group: 'AFFILIATE' },
-  { key: 'affiliate-earnings', label: 'Earnings & Payouts', icon: <DollarSign size={18} />, group: 'AFFILIATE' },
-  { key: 'affiliate-history', label: 'History', icon: <History size={18} />, group: 'AFFILIATE' },
+  { key: 'affiliate-earnings', label: 'Earnings & History', icon: <DollarSign size={18} />, group: 'AFFILIATE' },
 
   // The storefront itself, first: it's the thing every row under it feeds. It
   // opens Settings on its `expert` tab — same page as the Account rows, filed
@@ -96,7 +96,7 @@ const NAV = [
   // account admin.
   { key: 'account-expert', label: 'Expert Profile', icon: <UserIcon size={18} />, group: 'SELL', tab: 'expert' },
   { key: 'offers', label: 'My Offers', icon: <Briefcase size={18} />, group: 'SELL' },
-  { key: 'incoming-bookings', label: 'Incoming Bookings', icon: <Calendar size={18} />, group: 'SELL' },
+  { key: 'incoming-bookings', label: 'History', icon: <History size={18} />, group: 'SELL' },
   { key: 'earnings', label: 'Earnings', icon: <DollarSign size={18} />, group: 'SELL' },
   { key: 'sessions', label: '1:1 Sessions', icon: <Calendar size={18} />, group: 'SELL' },
   { key: 'products', label: 'Digital Products', icon: <Package size={18} />, group: 'SELL' },
@@ -538,7 +538,9 @@ export function Dashboard({ user, nav, logout, notify, initialSection, targetUse
       case 'messages': return <Messaging currentUser={currentUser} user={user} initialTargetUser={targetUser} notify={notify} nav={nav} />;
       case 'affiliate': return <Affiliate user={user} notify={notify} view="links" />;
       case 'affiliate-earnings': return <Affiliate user={user} notify={notify} view="earnings" />;
-      case 'affiliate-history': return <Affiliate user={user} notify={notify} view="history" />;
+      // History was merged into the Earnings view; keep the case so any lingering
+      // deep link still lands on the combined page.
+      case 'affiliate-history': return <Affiliate user={user} notify={notify} view="earnings" />;
 
       // Buying
       case 'my-bookings': return (

@@ -718,6 +718,11 @@ export function Affiliate({ user, notify, view = 'links' }) {
   if (features['Affiliate Program'] === false) return <AffiliateProgramDisabled />;
   if (loading) return <div style={{ padding: 60, textAlign: 'center', color: 'var(--mu)' }}>Loading affiliate data...</div>;
 
+  // History is now folded into the Earnings view (its own tab was removed), so
+  // the earnings tab shows the summary AND the full referral/commission tables.
+  const showEarnings = view === 'earnings';
+  const showHistory = view === 'history' || view === 'earnings';
+
   return (
     <div>
       {showInvite && <InviteModal onClose={() => setShowInvite(false)} notify={notify} couponCode={couponCode} />}
@@ -725,18 +730,18 @@ export function Affiliate({ user, notify, view = 'links' }) {
       <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 4 }}>
-            {view === 'earnings' ? 'Affiliate Earnings' : view === 'history' ? 'Referral History' : 'Referral Links'}
+            {showEarnings ? 'Affiliate Earnings & History' : view === 'history' ? 'Referral History' : 'Referral Links'}
           </h2>
           <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>
-            {view === 'earnings'
-              ? 'What your referrals and coupon have earned you, and what is ready to withdraw.'
+            {showEarnings
+              ? 'What your referrals and coupon have earned you and what is ready to withdraw — plus everyone you referred, every coupon redemption, and every commission.'
               : view === 'history'
                 ? 'Everyone you referred, every coupon redemption, every commission.'
                 : 'One referral identity for your whole account — it works the same whether you\'re buying or selling.'}
           </p>
         </div>
         {/* Every table, as one .xlsx with a sheet each — lives with the tables. */}
-        {view === 'history' && (
+        {showHistory && (
         <button
           className="btn btn-gh btn-sm"
           onClick={handleExportExcel}
@@ -1173,7 +1178,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
         </>
       )}
 
-      {view === 'earnings' && (
+      {showEarnings && (
         <>
         {/* Earnings by channel */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 16 }}>
@@ -1243,7 +1248,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
         </>
       )}
 
-      {view === 'history' && (
+      {showHistory && (
         <>
         {/* People referred — the lifetime source, both directions */}
         <Collapsible

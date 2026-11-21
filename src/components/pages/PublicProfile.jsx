@@ -1118,10 +1118,12 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     .filter((it) => currencyOf(it?.currency || expert).code === acctCurrency.code)
     .map((it) => parsePriceCents(it?.price))
     .filter((c) => c > 0);
+  // Whole amounts only — no ".00" tail on the summary-card range.
+  const fmtRange = (cents) => formatCents(cents, acctCurrency, { decimals: 0 });
   const priceRange = rangeCents.length
     ? (Math.min(...rangeCents) === Math.max(...rangeCents)
-        ? formatCents(rangeCents[0], acctCurrency)
-        : `${formatCents(Math.min(...rangeCents), acctCurrency)} – ${formatCents(Math.max(...rangeCents), acctCurrency)}`)
+        ? fmtRange(rangeCents[0])
+        : `${fmtRange(Math.min(...rangeCents))} – ${fmtRange(Math.max(...rangeCents))}`)
     : null;
   // A coaching/consultation offering category, if the expert has one — the
   // "Book Consultation" button jumps to it; otherwise it falls back to the 1:1

@@ -2,13 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { ProfIcon } from '../../../common/ProfIcon';
 import { useAuth } from '../../../../context/AuthContext';
 import { getExpertBookings, cancelBooking } from '../../../../services/bookingService';
+import { getExpertPurchases } from '../../../../services/purchaseService';
 import { isSessionJoinable } from '../../../../services/availabilityService';
 import { describeBookingTime, getUserTimezone } from '../../../../utils/timezone';
+import { formatCents } from '../../../../utils/currency';
 
 export function Bookings({ user, expertData, notify }) {
   const { currentUser } = useAuth();
   // Start with empty state — real bookings load from Firestore
   const [bookings, setBookings] = useState([]);
+  // Book purchases through mindGigs — so the expert can see how many people got
+  // their books, alongside their session bookings. See the fetch below.
+  const [bookPurchases, setBookPurchases] = useState([]);
   const [filter, setFilter] = useState('all');
   const [actionLoading, setActionLoading] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -34,6 +39,30 @@ export function Bookings({ user, expertData, notify }) {
 
     return () => { cancelled = true; };
   }, [currentUser?.uid]);
+
+  // Book purchases from the `purchases` collection (written by stripeWebhook /
+  // confirmFreeSale). A purchase is a book when it carries a `bookRef` (a book
+  // hosted here) or its title matches one of the expert's listed books (a priced
+  // book sold as a product). Everything else — digital products, offerings — is
+  // left out so this stays a book-specific log.
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    let cancelled = false;
+    getExpertPurchases(currentUser.uid)
+      .then((rows) => {
+        if (cancelled) return;
+        const bookTitles = new Set(
+          (user?.booksList || expertData?.booksList || [])
+            .map((b) => String(b?.title || '').trim().toLowerCase())
+            .filter(Boolean)
+        );
+        setBookPurchases(
+          rows.filter((p) => p.bookRef || bookTitles.has(String(p.itemTitle || '').trim().toLowerCase()))
+        );
+      })
+      .catch((err) => { console.error('Failed to fetch book purchases:', err); });
+    return () => { cancelled = true; };
+  }, [currentUser?.uid, user, expertData]);
 
   const filteredBookings = filter === 'all'
     ? bookings
@@ -151,8 +180,8 @@ export function Bookings({ user, expertData, notify }) {
         </div>
       )}
       <div style={{ marginBottom: '30px' }}>
-        <h2 style={{ fontSize: '24px', fontWeight: '600', marginBottom: '4px' }}>All Bookings</h2>
-        <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Track and manage your upcoming and past client sessions.</p>
+        <h2 style={{ fontSize: '24px', fontWeight: '600', marginBottom: '4px' }}>History</h2>
+        <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Your client session bookings and book purchases.</p>
       </div>
 
       {/* Filter tabs */}
@@ -278,6 +307,48 @@ export function Bookings({ user, expertData, notify }) {
           </div>
         )}
       </div>
+
+      {/* ── Book purchases ── so the expert can see how many people got their
+          books. Only rendered once at least one book has sold through mindGigs
+          (external/Amazon buys never reach the platform, so they can't appear). */}
+      {bookPurchases.length > 0 && (
+        <div style={{ marginTop: 40 }}>
+          <div style={{ marginBottom: 16, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>Book Purchases</h3>
+            <span style={{ fontSize: '0.85rem', color: 'var(--mu)' }}>
+              {bookPurchases.length} {bookPurchases.length === 1 ? 'purchase' : 'purchases'}
+            </span>
+          </div>
+          <div className="card" style={{ overflow: 'hidden' }}>
+            <div className="table-scroll">
+              <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
+                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Buyer</th>
+                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Book</th>
+                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Price</th>
+                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bookPurchases.map((p, i) => (
+                    <tr key={p.id || i} style={{ borderBottom: i === bookPurchases.length - 1 ? 'none' : '1px solid rgba(0,0,0,0.03)' }}>
+                      <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>{p.buyerEmail || 'Buyer'}</td>
+                      <td style={{ padding: '16px 20px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem' }}>{p.itemTitle || 'Book'}</td>
+                      <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
+                        {Number(p.price) > 0 ? formatCents(p.price, p.currency || user) : 'Free'}
+                      </td>
+                      <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
+                        {p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
