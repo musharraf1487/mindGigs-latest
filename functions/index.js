@@ -5621,6 +5621,104 @@ async function gmailClientFor(subject, credentials) {
 }
 
 /**
+ * On a newsletter signup, emails both parties, best-effort:
+ *   1. the new subscriber — a branded confirmation (with a one-click unsubscribe)
+ *   2. the expert — a "you have a new subscriber" notification to their account
+ *      email.
+ * A missing RESEND_API_KEY or address just skips that send; a failure is logged
+ * and never fails the subscription itself.
+ */
+async function sendNewsletterSignupEmails({ expert, subscriberEmail, subscriberName, subscriberId }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.warn('[Resend] RESEND_API_KEY not set — skipping newsletter signup emails');
+    return;
+  }
+  const resend = new Resend(apiKey);
+  const expertName = (expert?.name || 'the expert').trim();
+
+  // 1) Confirmation to the new subscriber.
+  if (subscriberEmail) {
+    const unsub = subscriberId ? unsubscribeUrl(subscriberId) : null;
+    const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">Newsletter</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">You're subscribed ✓</h1>
+      <p style="font-size:14px;color:#374151;margin:0 0 24px;line-height:1.6;">
+        You're now on <strong>${escapeEmailHtml(expertName)}</strong>'s newsletter. New updates will land straight in your inbox.
+      </p>
+      <div style="border-top:1px solid #e5e7eb;padding-top:20px;">
+        <p style="font-size:12px;color:#9ca3af;margin:0;line-height:1.6;">
+          Didn't mean to subscribe?${unsub ? ` <a href="${unsub}" style="color:#1ab8a0;">Unsubscribe</a>.` : ' You can unsubscribe from any email you receive.'}
+        </p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+    try {
+      await resend.emails.send({
+        from: 'bookings@mindgigs.com',
+        to: subscriberEmail,
+        subject: `You're subscribed to ${expertName}'s newsletter`,
+        html,
+        ...(unsub ? { headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
+      });
+      console.log(`[Resend] Newsletter confirmation sent to ${subscriberEmail}`);
+    } catch (err) {
+      console.error('[Resend] Newsletter confirmation failed:', err);
+    }
+  }
+
+  // 2) Notification to the expert.
+  if (expert?.email) {
+    const firstName = expertName.split(/\s+/)[0];
+    const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">New subscriber</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">
+        ${firstName ? `${escapeEmailHtml(firstName)}, you` : 'You'} have a new newsletter subscriber
+      </h1>
+      <p style="font-size:14px;color:#6b7280;margin:0 0 28px;">Someone just joined your newsletter.</p>
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;">
+        ${emailDetailRows([
+          { label: 'Email', value: subscriberEmail || null },
+          { label: 'Name', value: subscriberName || null },
+        ])}
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+    try {
+      await resend.emails.send({
+        from: 'bookings@mindgigs.com',
+        to: expert.email,
+        subject: 'You have a new newsletter subscriber',
+        html,
+      });
+      console.log(`[Resend] New-subscriber notification sent to ${expert.email}`);
+    } catch (err) {
+      console.error('[Resend] New-subscriber notification failed:', err);
+    }
+  }
+}
+
+/**
  * subscribeToNewsletter — anyone, signed in or not, joins an expert's list.
  *
  * This exists so firestore.rules can keep subscribers/ closed to client writes
@@ -5632,7 +5730,7 @@ async function gmailClientFor(subject, credentials) {
  * Request body: { expertId, email, name?, source? }
  * Response:     { result: 'subscribed' | 'resubscribed' | 'already_subscribed' }
  */
-exports.subscribeToNewsletter = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res) => {
+exports.subscribeToNewsletter = onRequest({ secrets: ['CLIENT_URL', 'RESEND_API_KEY'] }, async (req, res) => {
   setCors(res, req);
   if (req.method === 'OPTIONS') return res.status(204).send('');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -5652,6 +5750,12 @@ exports.subscribeToNewsletter = onRequest({ secrets: ['CLIENT_URL'] }, async (re
   const cleanSource = ['profile', 'booking', 'manual'].includes(source) ? source : 'profile';
 
   try {
+    // Fetched up front so both the subscribe and resubscribe paths can email
+    // the expert and the subscriber.
+    const expertDoc = await db.collection('users').doc(expertId).get();
+    if (!expertDoc.exists) return res.status(404).json({ error: 'Expert not found.' });
+    const expert = expertDoc.data();
+
     const existing = await db.collection('subscribers')
       .where('expertId', '==', expertId)
       .where('email', '==', normalized)
@@ -5667,15 +5771,21 @@ exports.subscribeToNewsletter = onRequest({ secrets: ['CLIENT_URL'] }, async (re
       // form submission is how a sending reputation gets ruined.
       if (status === 'unsubscribed') {
         await doc.ref.update({ status: 'active', subscribedAt: new Date().toISOString() });
+        // Best-effort — a mail failure must not fail the (already-committed)
+        // resubscribe.
+        try {
+          await sendNewsletterSignupEmails({
+            expert, subscriberEmail: normalized, subscriberName: cleanName, subscriberId: doc.id,
+          });
+        } catch (mailErr) {
+          console.error('[subscribeToNewsletter] signup emails failed:', mailErr);
+        }
         return res.status(200).json({ result: 'resubscribed' });
       }
       return res.status(200).json({ result: 'already_subscribed' });
     }
 
-    const expertDoc = await db.collection('users').doc(expertId).get();
-    if (!expertDoc.exists) return res.status(404).json({ error: 'Expert not found.' });
-
-    await db.collection('subscribers').add({
+    const ref = await db.collection('subscribers').add({
       expertId,
       email: normalized,
       name: cleanName,
@@ -5683,6 +5793,14 @@ exports.subscribeToNewsletter = onRequest({ secrets: ['CLIENT_URL'] }, async (re
       subscribedAt: new Date().toISOString(),
       source: cleanSource,
     });
+
+    try {
+      await sendNewsletterSignupEmails({
+        expert, subscriberEmail: normalized, subscriberName: cleanName, subscriberId: ref.id,
+      });
+    } catch (mailErr) {
+      console.error('[subscribeToNewsletter] signup emails failed:', mailErr);
+    }
 
     return res.status(200).json({ result: 'subscribed' });
   } catch (err) {

@@ -550,14 +550,25 @@ export function offeringCategoryOf(offering) {
 
 /**
  * The ordered, de-duplicated list of categories present among a set of
- * offerings: preset categories in OFFERING_CATEGORIES order, then any custom
- * ones alphabetically, then 'Other' last if any offering is uncategorised.
+ * offerings.
+ *
+ * `preferredOrder` is the expert's own arrangement (saved from the Custom
+ * Offerings dashboard as `offeringCategoryOrder`): any category still present is
+ * placed first, in that order. Everything the expert hasn't explicitly ordered
+ * falls back to the default — preset categories in OFFERING_CATEGORIES order,
+ * then custom ones alphabetically, then 'Other' last.
  */
-export function orderedOfferingCategories(offerings = []) {
+export function orderedOfferingCategories(offerings = [], preferredOrder = []) {
   const present = new Set(offerings.map(offeringCategoryOf));
-  const presets = OFFERING_CATEGORIES.filter((c) => present.has(c));
-  const custom = [...present]
+  const ordered = [];
+  for (const c of (Array.isArray(preferredOrder) ? preferredOrder : [])) {
+    if (present.has(c) && !ordered.includes(c)) ordered.push(c);
+  }
+  const remaining = [...present].filter((c) => !ordered.includes(c));
+  const presets = OFFERING_CATEGORIES.filter((c) => remaining.includes(c));
+  const custom = remaining
     .filter((c) => c !== 'Other' && !OFFERING_CATEGORIES.includes(c))
     .sort((a, b) => a.localeCompare(b));
-  return [...presets, ...custom, ...(present.has('Other') ? ['Other'] : [])];
+  const other = remaining.includes('Other') ? ['Other'] : [];
+  return [...ordered, ...presets, ...custom, ...other];
 }

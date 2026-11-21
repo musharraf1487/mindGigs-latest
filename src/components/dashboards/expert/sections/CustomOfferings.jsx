@@ -13,7 +13,7 @@ import { toPlainText } from '../../../../utils/richTextSyntax';
 import { formatCents, currencyOf } from '../../../../utils/currency';
 import { parsePriceCents } from '../../../../utils/price';
 import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
-import { OFFERING_CATEGORIES } from '../../../../data/categories';
+import { OFFERING_CATEGORIES, orderedOfferingCategories } from '../../../../data/categories';
 import {
   INSTALLMENT_PLAN_OPTIONS, MIN_INSTALLMENT_TOTAL, DEFAULT_INSTALLMENTS,
   normalizeInstallments, buildSchedule, validateInstallments, minDepositPercent,
@@ -470,10 +470,24 @@ export function CustomOfferings({ user, expertData, notify }) {
   const [offerings, setOfferings] = useState(() => buildInitial(user?.customOfferingsList || expertData?.customOfferingsList));
   const [showCreate, setShowCreate] = useState(false);
   const [editOffering, setEditOffering] = useState(null);
+  // The expert's chosen order for the category tabs on their public profile,
+  // saved to `offeringCategoryOrder` on their user doc. Empty = default order.
+  const [categoryOrder, setCategoryOrder] = useState(
+    () => user?.offeringCategoryOrder || expertData?.offeringCategoryOrder || []
+  );
 
   useEffect(() => {
     setOfferings(buildInitial(user?.customOfferingsList || expertData?.customOfferingsList));
   }, [user, expertData]);
+
+  useEffect(() => {
+    setCategoryOrder(user?.offeringCategoryOrder || expertData?.offeringCategoryOrder || []);
+  }, [user, expertData]);
+
+  // The category tabs as they'll appear on the public profile — derived from the
+  // offerings' categories, arranged by the expert's saved order. The reorder
+  // control only matters (and only shows) when there's more than one tab.
+  const categories = orderedOfferingCategories(offerings, categoryOrder);
 
   // Returns whether the write landed — callers must await it before claiming
   // success, or a failed save still reports "Offering listed successfully!"
@@ -493,6 +507,31 @@ export function CustomOfferings({ user, expertData, notify }) {
       notify && notify(firestoreErrorMessage(err), 'error');
       return false;
     }
+  };
+
+  // Persists the category tab order on the user doc. Separate field from
+  // customOfferingsList, so reordering tabs never rewrites the offerings.
+  const saveCategoryOrder = async (order) => {
+    if (!currentUser) return true;
+    try {
+      await updateDoc(doc(db, 'users', currentUser.uid), { offeringCategoryOrder: order });
+      refreshUserData();
+      return true;
+    } catch (err) {
+      console.error('Failed to save category order to Firestore:', err);
+      notify && notify(firestoreErrorMessage(err), 'error');
+      return false;
+    }
+  };
+
+  const handleMoveCategory = async (index, direction) => {
+    const newIndex = index + direction;
+    if (newIndex < 0 || newIndex >= categories.length) return;
+    const previous = categoryOrder;
+    const updated = [...categories];
+    [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
+    setCategoryOrder(updated);
+    if (!await saveCategoryOrder(updated)) setCategoryOrder(previous);
   };
 
   const handleCreate = async (form) => {
@@ -576,6 +615,31 @@ export function CustomOfferings({ user, expertData, notify }) {
         </div>
         <button className="btn btn-gr" onClick={() => setShowCreate(true)}>+ List an Idea</button>
       </div>
+
+      {/* Category tab order — the arrows reorder the pill tabs that group these
+          offerings on the public profile. Only shown when there's more than one
+          category (matching when the tabs actually appear). */}
+      {categories.length > 1 && (
+        <div style={{ marginBottom: 24, padding: '14px 16px', borderRadius: 12, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.06)' }}>
+          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gd)' }}>Category tab order</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginBottom: 12 }}>
+            The order these category tabs appear in on your public profile.
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 420 }}>
+            {categories.map((cat, i) => (
+              <div key={cat} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 12px', borderRadius: 8, background: '#fff', border: '1px solid rgba(0,0,0,0.05)' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)' }}>{cat}</span>
+                <ReorderArrows
+                  onMoveUp={() => handleMoveCategory(i, -1)}
+                  onMoveDown={() => handleMoveCategory(i, 1)}
+                  disableUp={i === 0}
+                  disableDown={i === categories.length - 1}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {offerings.length > 0 ? (
         <div className="offer-grid">

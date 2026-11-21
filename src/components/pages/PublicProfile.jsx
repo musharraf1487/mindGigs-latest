@@ -564,7 +564,12 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   // null | 'subscribed' | 'resubscribed' | 'already_subscribed'
   const [subStatus, setSubStatus] = useState(null);
   const [subLoading, setSubLoading] = useState(false);
-  const [showSubForm, setShowSubForm] = useState(false);
+
+  // Pre-fill the newsletter field for a signed-in visitor (they can still edit
+  // it). Only fills an empty field, so it never clobbers what they're typing.
+  useEffect(() => {
+    if (currentUser?.email) setSubEmail((prev) => prev || currentUser.email);
+  }, [currentUser]);
 
   const handleCouponBlur = async () => {
     if (!couponCode.trim()) { setCouponStatus(null); setCouponPercent(0); setCouponType('percent'); setCouponAmountCents(0); return; }
@@ -1094,7 +1099,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   // Custom offerings are grouped under a pill tab-bar by category (their `type`).
   // The bar shows one pill per category (no "All") and only appears when there's
   // more than one category to switch between.
-  const offeringCategories = orderedOfferingCategories(customOfferings);
+  const offeringCategories = orderedOfferingCategories(customOfferings, expert.offeringCategoryOrder);
   const showOfferTabs = offeringCategories.length > 1;
   const offerTabs = showOfferTabs ? offeringCategories : [];
   // Default to the first category; guard against a stale selection (e.g. the
@@ -1103,6 +1108,48 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const visibleOfferings = showOfferTabs
     ? customOfferings.filter((o) => offeringCategoryOf(o) === activeOfferCat)
     : customOfferings;
+
+  // ── Summary-card price range + "Book Consultation" CTA ──────────────────────
+  // The range is min–max across every priced item quoted in the expert's own
+  // account currency. Items priced in another currency are left out — mixing
+  // currencies into one "$X – $Y" range would be meaningless.
+  const acctCurrency = currencyOf(expert);
+  const rangeCents = [...sessions, ...customOfferings, ...products, ...books]
+    .filter((it) => currencyOf(it?.currency || expert).code === acctCurrency.code)
+    .map((it) => parsePriceCents(it?.price))
+    .filter((c) => c > 0);
+  const priceRange = rangeCents.length
+    ? (Math.min(...rangeCents) === Math.max(...rangeCents)
+        ? formatCents(rangeCents[0], acctCurrency)
+        : `${formatCents(Math.min(...rangeCents), acctCurrency)} – ${formatCents(Math.max(...rangeCents), acctCurrency)}`)
+    : null;
+  // A coaching/consultation offering category, if the expert has one — the
+  // "Book Consultation" button jumps to it; otherwise it falls back to the 1:1
+  // Sessions section (booking a call IS the consultation).
+  const consultCategory = offeringCategories.find(
+    (c) => /consult|coaching/i.test(c)
+  );
+  const hasBookable = sessions.length > 0 || customOfferings.length > 0;
+
+  // Smooth-scroll a profile section into view by its id (ids added on the
+  // Sessions and Other Offers section wrappers below).
+  const scrollToSection = (id) => {
+    requestAnimationFrame(() => {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const handleBookConsultation = () => {
+    if (consultCategory) {
+      setOfferCat(consultCategory);
+      scrollToSection('profile-offerings');
+    } else if (sessions.length > 0) {
+      scrollToSection('profile-sessions');
+    } else {
+      scrollToSection('profile-offerings');
+    }
+  };
 
   return (
     <div className="lb-nav-offset" style={{ background: 'var(--cr)', minHeight: '100vh' }}>
@@ -1281,39 +1328,38 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
             )}
 
 
-            {/* Newsletter signup — only on a finished profile and never on your own. */}
+            {/* Price range + primary CTA. The range is quiet small text; the
+                button jumps to the consultation offerings / sessions below. */}
+            {(priceRange || hasBookable) && (
+              <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginTop: 2 }}>
+                {priceRange && (
+                  <div>
+                    <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', letterSpacing: '-0.01em', fontVariantNumeric: 'tabular-nums' }}>
+                      {priceRange}
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--mu)', marginTop: 2 }}>Price range</div>
+                  </div>
+                )}
+                {hasBookable && (
+                  <button className="btn btn-gr" style={{ width: '100%' }} onClick={handleBookConsultation}>
+                    Book Consultation
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Newsletter signup — the email field and Subscribe button are
+                shown up front (no reveal-first step). Only on a finished
+                profile, never on your own. */}
             {expert.onboardingComplete && !isOwnProfile && (
               <div style={{ width: '100%', marginTop: 4 }}>
-                {!showSubForm ? (
-                  <button
-                    onClick={() => {
-                      setShowSubForm(true);
-                      if (!subEmail && currentUser?.email) setSubEmail(currentUser.email);
-                    }}
-                    style={{
-                      width: '100%', padding: '14px 16px', borderRadius: 12,
-                      border: '1px solid rgba(25,181,166,0.22)', background: 'rgba(25,181,166,0.04)',
-                      cursor: 'pointer', textAlign: 'left',
-                    }}
-                  >
-                    <Mail size={17} color="var(--teal)" />
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--gd)', marginTop: 7 }}>
-                      {firstName}'s newsletter
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--mu)', marginTop: 3, lineHeight: 1.5 }}>
-                      Straight to your inbox. Unsubscribe any time.
-                    </div>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--teal)', marginTop: 9 }}>
-                      Subscribe →
-                    </div>
-                  </button>
-                ) : subStatus === 'subscribed' || subStatus === 'resubscribed' ? (
+                {subStatus === 'subscribed' || subStatus === 'resubscribed' ? (
                   <div style={{
                     padding: '14px 16px', borderRadius: 12,
                     background: 'rgba(25,181,166,0.06)', border: '1px solid rgba(25,181,166,0.15)',
                   }}>
                     <p style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--teal)', margin: 0, lineHeight: 1.5 }}>
-                      ✓ Subscribed to {firstName}'s newsletter
+                      ✓ Subscribed to {firstName}'s newsletter — check your inbox for a confirmation.
                     </p>
                   </div>
                 ) : (
@@ -1321,8 +1367,14 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     padding: '14px 16px', borderRadius: 12,
                     border: '1px solid rgba(25,181,166,0.22)', background: '#fff', textAlign: 'left',
                   }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 9 }}>
-                      Get {firstName}'s newsletter
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
+                      <Mail size={16} color="var(--teal)" />
+                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--gd)' }}>
+                        {firstName}'s newsletter
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--mu)', marginBottom: 9, lineHeight: 1.5 }}>
+                      Straight to your inbox. Unsubscribe any time.
                     </div>
                     <input
                       className="input"
@@ -1330,6 +1382,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                       type="email"
                       value={subEmail}
                       onChange={(e) => { setSubEmail(e.target.value); setSubStatus(null); }}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && subEmail.trim() && subEmail.includes('@') && !subLoading) handleNewsletterSubscribe(); }}
                       style={{ width: '100%', fontSize: '0.84rem' }}
                     />
                     <button
@@ -1404,7 +1457,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
         {/* 1:1 Sessions */}
         {sessions.length > 0 && (
-        <div style={{ marginTop: 56 }}>
+        <div id="profile-sessions" style={{ marginTop: 56 }}>
           <SectionHeader
             eyebrow="1:1 Sessions"
             title={`Book time with ${firstName}`}
@@ -1459,7 +1512,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
         {/* Other Offers */}
         {customOfferings.length > 0 && (
-          <div style={{ marginTop: 56 }}>
+          <div id="profile-offerings" style={{ marginTop: 56 }}>
             <SectionHeader
               eyebrow="Other Offers"
 
