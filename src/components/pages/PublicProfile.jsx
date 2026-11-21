@@ -1341,9 +1341,9 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           </div>
 
           {/* RIGHT — identity, specialties, about, and all the selling sections.
-              minWidth:0 is essential: without it the horizontal book/card
-              scrollers below force this grid column wider than the page
-              (grid items default to min-width:auto), which overflowed the
+              minWidth:0 is essential: grid items default to min-width:auto, so
+              without it a horizontally-scrolling child (the offer-category pill
+              bar) would force this column wider than the page and overflow the
               About text off the right edge. */}
           <div className="profile-hero-main" style={{ minWidth: 0 }}>
           <div>
@@ -1390,116 +1390,6 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
           </div>{/* /profile-hero-main */}
         </div>{/* /profile-hero-grid */}
-
-        {/* Books — listed first, full width right after the hero, above all
-            other offers */}
-        {books.length > 0 && (
-        <div style={{ marginTop: 56 }}>
-          <SectionHeader
-            eyebrow="Books"
-            title="Published work"
-          />
-          <div
-            style={{
-              display: 'flex',
-              gap: 16,
-              overflowX: 'auto',
-              paddingBottom: 10,
-              scrollSnapType: 'x mandatory',
-              WebkitOverflowScrolling: 'touch',
-              scrollbarWidth: 'thin',
-            }}
-          >
-            {books.map((b, i) => (
-              <div key={b.title} className="card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14, flex: '0 0 240px', width: 240, scrollSnapAlign: 'start' }}>
-                <div
-                  onClick={() => handleOpenBook(b)}
-                  style={{
-                    width: 88,
-                    aspectRatio: '2/3',
-                    borderRadius: 6,
-                    overflow: 'hidden',
-                    background: b.coverUrl ? '#eef1f4' : BOOK_GRADIENTS[i % BOOK_GRADIENTS.length],
-                    boxShadow: '0 4px 12px rgba(15,23,42,0.18)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {b.coverUrl ? (
-                    <img src={b.coverUrl} alt={b.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    <BookOpen size={22} color="#fff" opacity={0.85} />
-                  )}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-                  <div>
-                    {/* A link so the book page is reachable by crawling —
-                        the same /{handle}/{slug} App.jsx resolves. */}
-                    <a
-                      href={profilePath(expert) && bookSlugOf(b) ? `${profilePath(expert)}/${bookSlugOf(b)}` : undefined}
-                      onClick={spaClick(() => handleOpenBook(b))}
-                      style={{ display: 'block', textDecoration: 'none', fontFamily: 'var(--fu)', fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.3, cursor: 'pointer' }}
-                    >
-                      {b.title}
-                    </a>
-                    {b.author && (
-                      <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 3 }}>by {b.author}</div>
-                    )}
-                  </div>
-                  <div style={{ fontSize: '.84rem', color: 'var(--sl)', lineHeight: 1.5 }}>{b.tagline}</div>
-                  <div>
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        background: 'rgba(15,23,42,0.05)',
-                        color: 'var(--sl)',
-                        fontSize: '.72rem',
-                        fontWeight: 600,
-                        padding: '4px 11px',
-                        borderRadius: 999,
-                      }}
-                    >
-                      {b.format}
-                    </span>
-                  </div>
-                  <div style={{ marginTop: 'auto', paddingTop: 6 }}>
-                    <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
-                      {formatOfferPrice(b.price, b.currency || expert)}<ApproxPrice amount={b.price} from={b.currency || expert} />
-                    </div>
-                    {(() => {
-                      const { buyNow, amazon, custom } = getBookPurchaseFlags(b);
-                      return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          {buyNow && (
-                            <button className="btn btn-pr btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookNow(b)}>
-                              {checkoutLoading === `prod-${b.title}`
-                                ? '...'
-                                : (getBookFile(b) && isExplicitlyFree(b.price) ? 'Download Free' : 'Buy Now')}
-                            </button>
-                          )}
-                          {amazon && (
-                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookAmazon(b)}>
-                              Buy on Amazon
-                            </button>
-                          )}
-                          {custom && (
-                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookCustom(b)}>
-                              {getBookCustomLabel(b)}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        )}
 
         {/* 1:1 Sessions */}
         {sessions.length > 0 && (
@@ -1715,6 +1605,106 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     >
                       {checkoutLoading === `prod-${p.title}` ? '...' : 'Buy Now'}
                     </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        )}
+
+        {/* Books — listed below the offers (sessions, custom offerings,
+            products), in a 4-up responsive grid rather than a horizontal rail */}
+        {books.length > 0 && (
+        <div style={{ marginTop: 56 }}>
+          <SectionHeader
+            eyebrow="Books"
+            title="Published work"
+          />
+          <div className="grid-4" style={{ gap: 20 }}>
+            {books.map((b, i) => (
+              <div key={b.title} className="card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div
+                  onClick={() => handleOpenBook(b)}
+                  style={{
+                    width: 88,
+                    aspectRatio: '2/3',
+                    borderRadius: 6,
+                    overflow: 'hidden',
+                    background: b.coverUrl ? '#eef1f4' : BOOK_GRADIENTS[i % BOOK_GRADIENTS.length],
+                    boxShadow: '0 4px 12px rgba(15,23,42,0.18)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {b.coverUrl ? (
+                    <img src={b.coverUrl} alt={b.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    <BookOpen size={22} color="#fff" opacity={0.85} />
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                  <div>
+                    {/* A link so the book page is reachable by crawling —
+                        the same /{handle}/{slug} App.jsx resolves. */}
+                    <a
+                      href={profilePath(expert) && bookSlugOf(b) ? `${profilePath(expert)}/${bookSlugOf(b)}` : undefined}
+                      onClick={spaClick(() => handleOpenBook(b))}
+                      style={{ display: 'block', textDecoration: 'none', fontFamily: 'var(--fu)', fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.3, cursor: 'pointer' }}
+                    >
+                      {b.title}
+                    </a>
+                    {b.author && (
+                      <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 3 }}>by {b.author}</div>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '.84rem', color: 'var(--sl)', lineHeight: 1.5 }}>{b.tagline}</div>
+                  <div>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        background: 'rgba(15,23,42,0.05)',
+                        color: 'var(--sl)',
+                        fontSize: '.72rem',
+                        fontWeight: 600,
+                        padding: '4px 11px',
+                        borderRadius: 999,
+                      }}
+                    >
+                      {b.format}
+                    </span>
+                  </div>
+                  <div style={{ marginTop: 'auto', paddingTop: 6 }}>
+                    <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
+                      {formatOfferPrice(b.price, b.currency || expert)}<ApproxPrice amount={b.price} from={b.currency || expert} />
+                    </div>
+                    {(() => {
+                      const { buyNow, amazon, custom } = getBookPurchaseFlags(b);
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {buyNow && (
+                            <button className="btn btn-pr btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookNow(b)}>
+                              {checkoutLoading === `prod-${b.title}`
+                                ? '...'
+                                : (getBookFile(b) && isExplicitlyFree(b.price) ? 'Download Free' : 'Buy Now')}
+                            </button>
+                          )}
+                          {amazon && (
+                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookAmazon(b)}>
+                              Buy on Amazon
+                            </button>
+                          )}
+                          {custom && (
+                            <button className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={() => handleBuyBookCustom(b)}>
+                              {getBookCustomLabel(b)}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
