@@ -117,7 +117,7 @@ export function AdminDashboard({ user, nav, logout, notify }) {
     switch (active) {
       case 'overview': return <Overview user={user} notify={notify} />;
       case 'users': return <Users user={user} notify={notify} />;
-      case 'transactions': return <Transactions user={user} />;
+      case 'transactions': return <Transactions user={user} notify={notify} />;
       case 'analytics': return <Analytics user={user} />;
       case 'settings': return <Settings user={user} notify={notify} logout={logout} nav={nav} />;
       default: return <Overview user={user} notify={notify} />;

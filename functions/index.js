@@ -5041,6 +5041,193 @@ exports.requestVerification = onRequest({ secrets: ['RESEND_API_KEY', 'CLIENT_UR
   }
 });
 
+// ─── Payout requests ──────────────────────────────────────────────────────────
+/**
+ * Minimum withdrawable balance, in cents. Mirrors MIN_PAYOUT ($50) in
+ * src/services/payoutService.js — KEEP IN SYNC.
+ */
+const MIN_PAYOUT_CENTS = 5000;
+
+/** Minimal HTML escape for user-entered bank fields rendered into the email. */
+function escapeHtmlPayout(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/**
+ * requestPayout — an expert/affiliate withdraws their pending balance.
+ *
+ * Creation is server-side rather than a client Firestore write so that bank
+ * details are written by the Admin SDK (never exposed via client rules), the
+ * single-open-request rule is actually enforced (the client flags were racy and
+ * spawned duplicate 'pending' docs), and the admin + requester are emailed.
+ *
+ * Payouts are manual/off-platform: this records the request + details and
+ * notifies the admin, who pays by hand and advances the status in the dashboard.
+ *
+ * Body:    { payoutDetails: { accountHolder, country, bankName, accountNumber, routingOrSwift, note } }
+ * Headers: Authorization: Bearer <Firebase ID token>
+ * Response:{ success: true, id? } | { success: true, alreadyOpen: true }
+ */
+exports.requestPayout = onRequest({ secrets: ['RESEND_API_KEY', 'CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const authHeader = req.headers.authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!idToken) return res.status(401).json({ error: 'Missing Authorization token' });
+
+  let decoded;
+  try {
+    decoded = await getAuth().verifyIdToken(idToken);
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+  }
+
+  // Requesting money is the account holder's own decision — an admin on a
+  // borrowed session must not be able to file it for them.
+  if (decoded.impersonatedBy) {
+    return res.status(403).json({ error: 'A payout must be requested by the account holder.' });
+  }
+
+  try {
+    const uid = decoded.uid;
+    const snap = await db.collection('users').doc(uid).get();
+    if (!snap.exists) return res.status(404).json({ error: 'Profile not found.' });
+    const user = snap.data();
+
+    const pendingCents = Math.max(0, Math.round(Number(user.pendingPayout) || 0));
+    if (pendingCents < MIN_PAYOUT_CENTS) {
+      return res.status(400).json({ error: `Minimum payout is $${(MIN_PAYOUT_CENTS / 100).toFixed(0)}. You have ${(pendingCents / 100).toFixed(2)} pending.` });
+    }
+
+    // Single-open-request rule — the real fix for duplicate 'pending' rows.
+    // Equality-only query (no composite index); the open check is in code.
+    const mineSnap = await db.collection('payoutRequests').where('affiliateId', '==', uid).get();
+    const hasOpen = mineSnap.docs.some((d) => ['pending', 'processing'].includes(d.data().status));
+    if (hasOpen) return res.status(200).json({ success: true, alreadyOpen: true });
+
+    // Validate + sanitise the bank details (strings only, length-capped).
+    const raw = (req.body || {}).payoutDetails || {};
+    const clean = (v, max = 200) => String(v == null ? '' : v).trim().slice(0, max);
+    const payoutDetails = {
+      accountHolder: clean(raw.accountHolder),
+      country: clean(raw.country, 80),
+      bankName: clean(raw.bankName),
+      accountNumber: clean(raw.accountNumber, 80),
+      routingOrSwift: clean(raw.routingOrSwift, 80),
+      note: clean(raw.note, 500),
+    };
+    const required = ['accountHolder', 'country', 'bankName', 'accountNumber', 'routingOrSwift'];
+    const missing = required.find((k) => !payoutDetails[k]);
+    if (missing) return res.status(400).json({ error: `Please provide your ${missing}.` });
+
+    const currencyCode = String(user.currency || DEFAULT_STRIPE_CURRENCY).toUpperCase();
+    const amountDollars = pendingCents / 100;
+
+    const docRef = await db.collection('payoutRequests').add({
+      affiliateId: uid,
+      affiliateName: user.name || '',
+      affiliateEmail: user.email || '',
+      amount: amountDollars,        // major units — matches the admin decrement path
+      amountCents: pendingCents,
+      currency: currencyCode,
+      payoutDetails,
+      status: 'pending',
+      balanceSettled: false,        // the admin's "Mark Paid"/"Sent" settles this once
+      requestedAt: new Date().toISOString(),
+    });
+    // Never log the bank numbers; the doc id is enough for tracing.
+    console.log(`[requestPayout] Created ${docRef.id} for ${uid} (${currencyCode} ${amountDollars.toFixed(2)})`);
+
+    // Best-effort emails — the request is already recorded, so a mail failure
+    // must not tell the requester it didn't go through.
+    try {
+      const apiKey = process.env.RESEND_API_KEY;
+      if (!apiKey) {
+        console.warn('[requestPayout] RESEND_API_KEY not set — skipping notifications');
+      } else {
+        const resend = new Resend(apiKey);
+        const money = `${currencyCode} ${amountDollars.toFixed(2)}`;
+        const dashboardUrl = `${(process.env.CLIENT_URL || 'https://mindgigs.com').replace(/\/$/, '')}/admin-dashboard`;
+
+        // Admin — carries the amount AND the bank details to pay to.
+        const row = (label, val) => `<div style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:13px;color:#111827;"><strong>${label}:</strong> ${escapeHtmlPayout(val) || '—'}</div>`;
+        const adminHtml = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">Payout request</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">Payout requested — ${money}</h1>
+      <p style="font-size:14px;color:#6b7280;margin:0 0 24px;">${escapeHtmlPayout(user.name || user.email || 'A user')} has requested a payout. Pay to the details below, then mark it paid in the dashboard.</p>
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin-bottom:24px;">
+        ${row('Requester', user.name || '—')}
+        ${row('Email', user.email || '—')}
+        ${row('Amount', money)}
+        ${row('Account holder', payoutDetails.accountHolder)}
+        ${row('Country', payoutDetails.country)}
+        ${row('Bank', payoutDetails.bankName)}
+        ${row('Account / IBAN', payoutDetails.accountNumber)}
+        ${row('Routing / SWIFT', payoutDetails.routingOrSwift)}
+        <div style="padding:8px 0;font-size:13px;color:#111827;"><strong>Note:</strong> ${escapeHtmlPayout(payoutDetails.note) || '—'}</div>
+      </div>
+      <div style="text-align:center;margin-bottom:8px;">
+        <a href="${dashboardUrl}" style="display:inline-block;background:#1ab8a0;color:#ffffff;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;">Open Admin Dashboard</a>
+      </div>
+    </div>
+  </div>
+</body></html>`;
+        const adminTo = await adminNotificationEmails();
+        await resend.emails.send({
+          from: 'bookings@mindgigs.com',
+          to: adminTo,
+          subject: `Payout requested — ${user.name || user.email || 'a user'} (${money})`,
+          html: adminHtml,
+        });
+
+        // Requester — reassurance that it's in process. No bank details echoed.
+        if (user.email) {
+          const expertHtml = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">Payout confirmation</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">Your payout is being processed</h1>
+      <p style="font-size:14px;color:#374151;line-height:1.6;margin:0 0 20px;">Hi ${escapeHtmlPayout((user.name || '').split(' ')[0] || 'there')}, we&rsquo;ve received your payout request of <strong>${money}</strong> and it&rsquo;s being processed. We&rsquo;ll send it to the bank details you provided — payouts are processed manually, usually within 1&ndash;2 business days.</p>
+      <p style="font-size:13px;color:#6b7280;margin:0;line-height:1.6;">You can track the status any time under Earnings &rarr; Payouts in your dashboard.</p>
+    </div>
+  </div>
+</body></html>`;
+          await resend.emails.send({
+            from: 'bookings@mindgigs.com',
+            to: [user.email],
+            subject: 'Your payout request is being processed',
+            html: expertHtml,
+          });
+        }
+        console.log(`[requestPayout] Notified admin (${adminTo.join(', ')}) + requester for ${docRef.id}`);
+      }
+    } catch (err) {
+      console.error('[requestPayout] Email notification failed:', err);
+    }
+
+    return res.status(200).json({ success: true, id: docRef.id });
+  } catch (err) {
+    console.error('[requestPayout] Error:', err);
+    return res.status(500).json({ error: 'Could not submit your payout request. Please try again.' });
+  }
+});
+
 // ─── Newsletter ───────────────────────────────────────────────────────────────
 //
 // Experts write newsletters in their dashboard; these three endpoints own the

@@ -7,6 +7,8 @@ import { getSellerCommissions } from '../../../../services/affiliateService';
 import { getExpertInstallmentPlans, nextInstallment, PLAN_STATUS_LABEL } from '../../../../services/installmentService';
 import { formatMoney, formatCents, currencyOf } from '../../../../utils/currency';
 import { formatDueDate } from '../../../../utils/installments';
+import { PayoutRequestModal } from '../../../common/PayoutRequestModal';
+import { useOpenPayoutRequest, lastPayoutDetails, PAYOUT_STATUS_LABEL } from '../../../../services/payoutService';
 
 const MIN_PAYOUT = 50;
 
@@ -21,7 +23,11 @@ export function Earnings({ user, notify }) {
   // a plan is money still owed to them, and a failed one is something to chase.
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [payoutRequested, setPayoutRequested] = useState(false);
+  const [payoutModalOpen, setPayoutModalOpen] = useState(false);
+  // Live payout status straight from Firestore — replaces the old local
+  // `payoutRequested` flag that reset on reload and let duplicate requests slip
+  // through (the source of the admin "stuck pending" rows).
+  const { openRequest, requests } = useOpenPayoutRequest(currentUser?.uid);
 
   useEffect(() => {
     if (!currentUser) { setLoading(false); return; }
@@ -81,30 +87,15 @@ export function Earnings({ user, notify }) {
     notify('CSV exported successfully');
   };
 
-  const handleRequestPayout = async () => {
+  const handleRequestPayout = () => {
     if (pendingPayout < MIN_PAYOUT) {
       notify(`Minimum payout is ${formatMoney(MIN_PAYOUT, user)}. You have ${formatMoney(pendingPayout, user)} pending.`, 'warn');
       return;
     }
-    if (payoutRequested || !currentUser) return;
-    try {
-      await addDoc(collection(db, 'payoutRequests'), {
-        affiliateId: currentUser.uid,
-        affiliateName: user?.name || '',
-        affiliateEmail: user?.email || '',
-        amount: pendingPayout,
-        // Admin pays this out by hand, so the doc has to say which currency the
-        // number is in — it isn't inferable from the amount alone.
-        currency: currencyOf(user).code,
-        status: 'pending',
-        requestedAt: new Date().toISOString(),
-      });
-      setPayoutRequested(true);
-      notify('Payout request submitted. Processing within 2 business days.', 'success');
-    } catch (err) {
-      console.error(err);
-      notify('Failed to submit payout request', 'error');
-    }
+    if (openRequest || !currentUser) return;
+    // Opens the bank-details form; the actual request is created server-side on
+    // submit (see PayoutRequestModal → requestPayout).
+    setPayoutModalOpen(true);
   };
 
   const formatCurrency = (val) => formatMoney(val, user);
@@ -239,19 +230,28 @@ export function Earnings({ user, notify }) {
 
       <div style={{ textAlign: 'center' }}>
         <button
-          className={`btn ${payoutRequested ? 'btn-gh' : 'btn-gr'}`}
+          className={`btn ${openRequest ? 'btn-gh' : 'btn-gr'}`}
           style={{ padding: '12px 32px' }}
           onClick={handleRequestPayout}
-          disabled={payoutRequested || pendingPayout < MIN_PAYOUT}
+          disabled={!!openRequest || pendingPayout < MIN_PAYOUT}
         >
-          {payoutRequested ? 'Payout Processing...' : 'Request Payout'}
+          {openRequest ? `Payout ${PAYOUT_STATUS_LABEL[openRequest.status] || 'Processing'}…` : 'Request Payout'}
         </button>
-        {payoutRequested ? (
-          <div style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--mu)' }}>Your payout request is being processed. Funds will arrive in 1-2 business days.</div>
+        {openRequest ? (
+          <div style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--mu)' }}>Your payout request is being processed — we&rsquo;ve emailed you, and the status updates here.</div>
         ) : (
           <div style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--mu)' }}>Minimum payout is ${MIN_PAYOUT} — this requests your full pending balance (selling + affiliate combined).</div>
         )}
       </div>
+
+      {payoutModalOpen && (
+        <PayoutRequestModal
+          amountLabel={formatMoney(pendingPayout, user)}
+          initialDetails={lastPayoutDetails(requests)}
+          onClose={() => setPayoutModalOpen(false)}
+          notify={notify}
+        />
+      )}
     </>
   );
 }

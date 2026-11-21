@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { collection, onSnapshot, query, orderBy, doc, updateDoc, increment } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy, doc, updateDoc, runTransaction } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { CreditCard, CheckCircle, Clock, DollarSign, Download, Send } from 'lucide-react';
 import { formatCents, formatGrouped, formatMoney, groupByCurrency } from '../../../../utils/currency';
@@ -20,6 +20,7 @@ export function Transactions({ user, notify }) {
   const [loading, setLoading] = useState(true);
   const [channelFilter, setChannelFilter] = useState('all');
   const [updatingPayoutId, setUpdatingPayoutId] = useState(null);
+  const [expandedPayoutId, setExpandedPayoutId] = useState(null);
 
   // Full commission audit trail — the single source of truth for every sale
   // ever processed, replacing the old booking-price-based transactions view.
@@ -104,25 +105,80 @@ export function Transactions({ user, notify }) {
     notify?.('CSV exported!', 'success');
   };
 
+  // Deduct the recipient's pendingPayout by this payout's amount EXACTLY ONCE
+  // (guarded by `balanceSettled`) and floored at 0. This is what makes the whole
+  // thing robust to duplicate requests: a second doc for an already-paid balance
+  // can no longer drive pendingPayout negative or get wedged at "pending".
+  const settlePayoutBalance = async (payout) => {
+    const amountCents = Math.max(0, Math.round(
+      payout.amountCents != null ? payout.amountCents : (payout.amount || 0) * 100,
+    ));
+    const payoutRef = doc(db, 'payoutRequests', payout.id);
+    const userRef = doc(db, 'users', payout.affiliateId);
+    await runTransaction(db, async (tx) => {
+      const pSnap = await tx.get(payoutRef);
+      if (!pSnap.exists() || pSnap.data().balanceSettled) return; // already deducted
+      const uSnap = await tx.get(userRef);
+      const current = Math.max(0, Math.round(Number(uSnap.data()?.pendingPayout) || 0));
+      tx.update(userRef, { pendingPayout: Math.max(0, current - amountCents) });
+      tx.update(payoutRef, { balanceSettled: true });
+    });
+  };
+
   const handleAdvancePayoutStatus = async (payout) => {
     const next = NEXT_STATUS[payout.status];
-    if (!next || !payout.affiliateId) return;
+    if (!next) return;
+    if (!payout.affiliateId) { notify?.('This request has no user id attached — cannot update.', 'error'); return; }
     setUpdatingPayoutId(payout.id);
     try {
       await updateDoc(doc(db, 'payoutRequests', payout.id), { status: next, [`${next}At`]: new Date().toISOString() });
-      // "Sent" is the moment money actually left the platform — decrement the
-      // recipient's pendingPayout by the paid amount (stored in dollars on
-      // the payout doc, pendingPayout is tracked in cents).
-      if (next === 'sent') {
-        const amountCents = Math.round((payout.amount || 0) * 100);
-        await updateDoc(doc(db, 'users', payout.affiliateId), {
-          pendingPayout: increment(-amountCents),
-        });
-      }
+      // "Sent" is the moment money actually left the platform — settle the
+      // balance there (idempotent, so a later "Mark Paid" won't deduct twice).
+      if (next === 'sent') await settlePayoutBalance(payout);
       notify?.(`Payout marked ${next}.`, 'success');
     } catch (err) {
       console.error('Failed to advance payout status:', err);
-      notify?.('Failed to update payout status', 'error');
+      notify?.('Failed to update payout status.', 'error');
+    } finally {
+      setUpdatingPayoutId(null);
+    }
+  };
+
+  // One click straight to "paid" (confirmed) + settle the balance once. Use this
+  // for a real payment you've actually sent — it deducts the amount from the
+  // user's pending balance (floored at 0, exactly once).
+  const handleMarkPaid = async (payout) => {
+    if (!payout.affiliateId) { notify?.('This request has no user id attached — cannot update.', 'error'); return; }
+    setUpdatingPayoutId(payout.id);
+    try {
+      const now = new Date().toISOString();
+      await updateDoc(doc(db, 'payoutRequests', payout.id), { status: 'confirmed', confirmedAt: now, paidAt: now });
+      await settlePayoutBalance(payout);
+      notify?.('Payout marked paid.', 'success');
+    } catch (err) {
+      console.error('Failed to mark payout paid:', err);
+      notify?.('Failed to mark payout paid.', 'error');
+    } finally {
+      setUpdatingPayoutId(null);
+    }
+  };
+
+  // Clear a duplicate/erroneous request WITHOUT touching the balance. This is
+  // the safe way to resolve the old "stuck pending" rows whose balance was
+  // already paid out by another request — marking them paid would deduct twice.
+  const handleDismissPayout = async (payout) => {
+    setUpdatingPayoutId(payout.id);
+    try {
+      await updateDoc(doc(db, 'payoutRequests', payout.id), {
+        status: 'confirmed',
+        dismissed: true,
+        balanceSettled: true, // block any future deduction for this doc
+        confirmedAt: new Date().toISOString(),
+      });
+      notify?.('Request dismissed — no balance change.', 'success');
+    } catch (err) {
+      console.error('Failed to dismiss payout:', err);
+      notify?.('Failed to dismiss request.', 'error');
     } finally {
       setUpdatingPayoutId(null);
     }
@@ -245,7 +301,7 @@ export function Transactions({ user, notify }) {
       {/* Payout Requests — Pending → Processing → Sent → Confirmed */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)', marginBottom: '4px' }}>Payout Requests</div>
-        <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Marking a request "Sent" deducts the amount from that user's pending balance.</div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Open <strong>Details</strong> for the bank details to pay to, then <strong>Mark Paid</strong> once you&rsquo;ve sent it — that deducts the amount from the user&rsquo;s pending balance (once, floored at zero).</div>
       </div>
       <div className="table-wrap">
         {payouts.length > 0 ? (
@@ -262,31 +318,89 @@ export function Transactions({ user, notify }) {
                 </tr>
               </thead>
               <tbody>
-                {payouts.map((p) => (
-                  <tr key={p.id}>
-                    <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{p.requestedAt ? new Date(p.requestedAt).toLocaleDateString() : '—'}</td>
-                    <td style={{ fontWeight: 600 }}>{p.affiliateName || '—'}</td>
-                    <td style={{ color: 'var(--sl)', fontSize: '0.85rem' }}>{p.affiliateEmail || '—'}</td>
-                    <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatMoney(p.amount || 0, p.currency)}</td>
-                    <td>
-                      <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'capitalize', background: 'rgba(0,0,0,0.04)', color: STATUS_COLOR[p.status] || 'var(--mu)' }}>
-                        {p.status || 'pending'}
-                      </span>
-                    </td>
-                    <td>
-                      {NEXT_STATUS[p.status] ? (
-                        <button
-                          onClick={() => handleAdvancePayoutStatus(p)}
-                          disabled={updatingPayoutId === p.id}
-                          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: updatingPayoutId === p.id ? 'wait' : 'pointer', background: 'rgba(26,184,160,0.08)', color: 'var(--teal)', border: '1px solid rgba(26,184,160,0.18)' }}>
-                          <Send size={12} /> {updatingPayoutId === p.id ? 'Updating…' : NEXT_LABEL[p.status]}
-                        </button>
-                      ) : (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>✓ Complete</span>
+                {payouts.map((p) => {
+                  const d = p.payoutDetails || {};
+                  const hasDetails = Object.values(d).some((v) => String(v || '').trim());
+                  const expanded = expandedPayoutId === p.id;
+                  const busy = updatingPayoutId === p.id;
+                  const done = p.status === 'confirmed';
+                  return (
+                    <React.Fragment key={p.id}>
+                      <tr>
+                        <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{p.requestedAt ? new Date(p.requestedAt).toLocaleDateString() : '—'}</td>
+                        <td style={{ fontWeight: 600 }}>{p.affiliateName || '—'}</td>
+                        <td style={{ color: 'var(--sl)', fontSize: '0.85rem' }}>{p.affiliateEmail || '—'}</td>
+                        <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatMoney(p.amount || 0, p.currency)}</td>
+                        <td>
+                          <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'capitalize', background: 'rgba(0,0,0,0.04)', color: STATUS_COLOR[p.status] || 'var(--mu)' }}>
+                            {p.status || 'pending'}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                            {hasDetails && (
+                              <button
+                                onClick={() => setExpandedPayoutId(expanded ? null : p.id)}
+                                style={{ padding: '6px 12px', borderRadius: 6, fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', background: '#fff', color: 'var(--gd)', border: '1px solid rgba(0,0,0,0.12)' }}>
+                                {expanded ? 'Hide' : 'Details'}
+                              </button>
+                            )}
+                            {NEXT_STATUS[p.status] && (
+                              <button
+                                onClick={() => handleAdvancePayoutStatus(p)}
+                                disabled={busy}
+                                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: busy ? 'wait' : 'pointer', background: 'rgba(0,0,0,0.04)', color: 'var(--gd)', border: '1px solid rgba(0,0,0,0.1)' }}>
+                                {busy ? 'Updating…' : NEXT_LABEL[p.status]}
+                              </button>
+                            )}
+                            {!done ? (
+                              <>
+                                <button
+                                  onClick={() => handleMarkPaid(p)}
+                                  disabled={busy}
+                                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', background: 'var(--teal)', color: '#fff', border: 'none' }}>
+                                  <Send size={12} /> {busy ? 'Saving…' : 'Mark Paid'}
+                                </button>
+                                <button
+                                  onClick={() => handleDismissPayout(p)}
+                                  disabled={busy}
+                                  title="Clear a duplicate/erroneous request without changing the balance"
+                                  style={{ padding: '6px 10px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 600, cursor: busy ? 'wait' : 'pointer', background: 'transparent', color: 'var(--mu)', border: '1px solid rgba(0,0,0,0.1)' }}>
+                                  Dismiss
+                                </button>
+                              </>
+                            ) : (
+                              <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>
+                                {p.dismissed ? 'Dismissed' : '✓ Complete'}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {expanded && hasDetails && (
+                        <tr>
+                          <td colSpan={6} style={{ background: 'rgba(0,0,0,0.02)' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, padding: '12px 4px' }}>
+                              {[
+                                ['Account holder', d.accountHolder],
+                                ['Country', d.country],
+                                ['Bank', d.bankName],
+                                ['Account / IBAN', d.accountNumber],
+                                ['Routing / SWIFT', d.routingOrSwift],
+                                ['Note', d.note],
+                              ].map(([label, val]) => (
+                                <div key={label}>
+                                  <div style={{ fontSize: '0.66rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--mu)', fontWeight: 700 }}>{label}</div>
+                                  <div style={{ fontSize: '0.85rem', color: 'var(--gd)', marginTop: 2, wordBreak: 'break-word' }}>{String(val || '').trim() || '—'}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                  </tr>
-                ))}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

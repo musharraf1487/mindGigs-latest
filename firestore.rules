@@ -199,12 +199,14 @@ service cloud.firestore {
     // payouts is the ordinary reason to be looking); requesting or altering one
     // on their behalf does not.
     match /payoutRequests/{id} {
+      // Owners read their own requests (to see status in the dashboard). The
+      // admin catch-all below grants full read/write for status management.
       allow read: if request.auth != null &&
         resource.data.affiliateId == request.auth.uid;
-      allow write: if request.auth != null &&
-        resource.data.affiliateId == request.auth.uid &&
-        notImpersonating();
-      allow create: if request.auth != null && notImpersonating();
+      // Creation (which carries the bank details) goes through the requestPayout
+      // Cloud Function using the Admin SDK, so the sensitive fields are never
+      // written under client rules. Clients cannot create, edit or delete.
+      allow create, update, delete: if false;
     }
 
     // Campaigns — readable/writable by the affiliate who owns them

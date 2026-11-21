@@ -24,6 +24,8 @@ import { generateBrandedQRCode, downloadQRCode } from '../../../utils/qrCode';
 import { AffiliateProgramDisabled } from './AffiliateProgramGate';
 import { formatMoney, formatGrouped, formatCents, currencyOf, currencySymbol, toMinorUnits, groupByCurrency } from '../../../utils/currency';
 import { downloadWorkbook, todayStamp } from '../../../utils/excel';
+import { PayoutRequestModal } from '../../common/PayoutRequestModal';
+import { useOpenPayoutRequest, lastPayoutDetails, PAYOUT_STATUS_LABEL } from '../../../services/payoutService';
 
 /**
  * The one affiliate screen, shown identically in both client and expert mode.
@@ -246,12 +248,13 @@ export function Affiliate({ user, notify, view = 'links' }) {
   const [referredUsers, setReferredUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showInvite, setShowInvite] = useState(false);
-  const [payoutRequested, setPayoutRequested] = useState(false);
-  const [requesting, setRequesting] = useState(false);
+  const [payoutModalOpen, setPayoutModalOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState(null);
   const [qrLoading, setQrLoading] = useState(true);
 
   const uid = currentUser?.uid;
+  // Live payout status — replaces the old local `payoutRequested` flag.
+  const { openRequest, requests } = useOpenPayoutRequest(uid);
 
   useEffect(() => {
     if (!uid) { setLoading(false); return; }
@@ -705,29 +708,11 @@ export function Affiliate({ user, notify, view = 'links' }) {
     notify?.(`${label} copied!`, 'success');
   };
 
-  const handleRequestPayout = async () => {
+  const handleRequestPayout = () => {
     if (pending < MIN_PAYOUT) return notify?.(`Minimum payout is ${formatMoney(MIN_PAYOUT, user)}. You have ${formatMoney(pending, user)} pending.`, 'warn');
-    if (payoutRequested || !uid) return;
-    setRequesting(true);
-    try {
-      await addDoc(collection(db, 'payoutRequests'), {
-        affiliateId: uid,
-        affiliateName: user?.name || '',
-        affiliateEmail: user?.email || currentUser?.email || '',
-        amount: pending,
-        // See the matching note in expert/sections/Earnings.jsx.
-        currency: currencyOf(user).code,
-        status: 'pending',
-        requestedAt: new Date().toISOString(),
-      });
-      setPayoutRequested(true);
-      notify?.('Payout requested! Processing within 2 business days.', 'success');
-    } catch (e) {
-      console.error(e);
-      notify?.('Failed to submit payout request', 'error');
-    } finally {
-      setRequesting(false);
-    }
+    if (openRequest || !uid) return;
+    // Opens the bank-details form; the request is created server-side on submit.
+    setPayoutModalOpen(true);
   };
 
   if (features['Affiliate Program'] === false) return <AffiliateProgramDisabled />;
@@ -1228,23 +1213,32 @@ export function Affiliate({ user, notify, view = 'links' }) {
                 : `${formatMoney(pending, user)} pending — ${formatMoney(Math.max(0, MIN_PAYOUT - pending), user)} more needed`}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>
-              {payoutRequested
-                ? 'Payout request submitted. Processing within 2 business days.'
+              {openRequest
+                ? `A payout of ${formatMoney(openRequest.amount || 0, user)} is ${(PAYOUT_STATUS_LABEL[openRequest.status] || 'in progress').toLowerCase()}.`
                 : `Payouts process every 2 weeks on Fridays. Min. ${formatMoney(MIN_PAYOUT, user)}.`}
             </div>
           </div>
-          <button onClick={handleRequestPayout} disabled={requesting || payoutRequested || pending < MIN_PAYOUT}
+          <button onClick={handleRequestPayout} disabled={!!openRequest || pending < MIN_PAYOUT}
             style={{
               padding: '10px 20px',
-              background: payoutRequested ? 'rgba(0,0,0,0.05)' : pending >= MIN_PAYOUT ? 'var(--teal)' : 'rgba(0,0,0,0.05)',
-              color: payoutRequested || pending < MIN_PAYOUT ? 'var(--mu)' : '#fff',
+              background: openRequest ? 'rgba(0,0,0,0.05)' : pending >= MIN_PAYOUT ? 'var(--teal)' : 'rgba(0,0,0,0.05)',
+              color: openRequest || pending < MIN_PAYOUT ? 'var(--mu)' : '#fff',
               borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.82rem',
-              cursor: pending >= MIN_PAYOUT && !payoutRequested ? 'pointer' : 'not-allowed',
+              cursor: pending >= MIN_PAYOUT && !openRequest ? 'pointer' : 'not-allowed',
               flexShrink: 0,
             }}>
-            {requesting ? 'Submitting...' : payoutRequested ? '✓ Requested' : 'Request Payout'}
+            {openRequest ? '✓ Requested' : 'Request Payout'}
           </button>
         </div>
+
+        {payoutModalOpen && (
+          <PayoutRequestModal
+            amountLabel={formatMoney(pending, user)}
+            initialDetails={lastPayoutDetails(requests)}
+            onClose={() => setPayoutModalOpen(false)}
+            notify={notify}
+          />
+        )}
 
         </>
       )}

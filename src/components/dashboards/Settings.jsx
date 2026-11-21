@@ -13,6 +13,8 @@ import { db } from '../../config/firebase';
 import { currencyOf, formatMoney } from '../../utils/currency';
 import { ClientSettings } from './client/ClientSections';
 import { Settings as ExpertProfileSettings } from './expert/sections/Settings';
+import { PayoutRequestModal } from '../common/PayoutRequestModal';
+import { useOpenPayoutRequest, lastPayoutDetails } from '../../services/payoutService';
 
 /**
  * Settings — one page for the whole account, tabbed like a browser.
@@ -296,62 +298,20 @@ const STATUS_STYLE = {
 
 function BillingSettings({ user, notify }) {
   const { currentUser } = useAuth();
-  const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [requesting, setRequesting] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
 
   const uid = currentUser?.uid;
   const pending = (user?.pendingPayout || 0) / 100;
 
-  const load = async () => {
-    if (!uid) return;
-    setLoading(true);
-    try {
-      // Equality-only, sorted here — no composite index to depend on.
-      const snap = await getDocs(query(collection(db, 'payoutRequests'), where('affiliateId', '==', uid)));
-      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      rows.sort((a, b) => String(b.requestedAt || '').localeCompare(String(a.requestedAt || '')));
-      setRequests(rows);
-    } catch (err) {
-      console.error('Failed to load payout history:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Live payout history + the open request, shared with the Earnings and
+  // Affiliate screens. The request itself is created server-side on submit.
+  const { requests, openRequest, loaded } = useOpenPayoutRequest(uid);
+  const loading = !loaded;
 
-  useEffect(() => { load(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [uid]);
-
-  // A request that hasn't been sent yet is still open — a second one on top of
-  // it would double-count the same balance.
-  const openRequest = useMemo(
-    () => requests.find(r => r.status === 'pending' || r.status === 'processing'),
-    [requests],
-  );
-
-  const handleRequest = async () => {
+  const handleRequest = () => {
     if (pending < MIN_PAYOUT) return notify?.(`Minimum payout is ${formatMoney(MIN_PAYOUT, user)}. You have ${formatMoney(pending, user)} pending.`, 'warn');
     if (openRequest || !uid) return;
-    setRequesting(true);
-    try {
-      // Same document the Affiliate and Earnings sections write — one payout
-      // pipeline, whichever screen it was asked from.
-      await addDoc(collection(db, 'payoutRequests'), {
-        affiliateId: uid,
-        affiliateName: user?.name || '',
-        affiliateEmail: user?.email || currentUser?.email || '',
-        amount: pending,
-        currency: currencyOf(user).code,
-        status: 'pending',
-        requestedAt: new Date().toISOString(),
-      });
-      notify?.('Payout requested! Processing within 2 business days.', 'success');
-      await load();
-    } catch (err) {
-      console.error(err);
-      notify?.('Failed to submit payout request', 'error');
-    } finally {
-      setRequesting(false);
-    }
+    setModalOpen(true);
   };
 
   const canRequest = pending >= MIN_PAYOUT && !openRequest;
@@ -384,7 +344,7 @@ function BillingSettings({ user, notify }) {
             </div>
             <button
               onClick={handleRequest}
-              disabled={requesting || !canRequest}
+              disabled={!canRequest}
               className="btn"
               style={{
                 padding: '10px 20px', borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.82rem', flexShrink: 0,
@@ -393,7 +353,7 @@ function BillingSettings({ user, notify }) {
                 cursor: canRequest ? 'pointer' : 'not-allowed',
               }}
             >
-              {requesting ? 'Submitting…' : openRequest ? '✓ Requested' : 'Request Payout'}
+              {openRequest ? '✓ Requested' : 'Request Payout'}
             </button>
           </div>
           <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 14 }}>
@@ -436,6 +396,15 @@ function BillingSettings({ user, notify }) {
           </div>
         )}
       </div>
+
+      {modalOpen && (
+        <PayoutRequestModal
+          amountLabel={formatMoney(pending, user)}
+          initialDetails={lastPayoutDetails(requests)}
+          onClose={() => setModalOpen(false)}
+          notify={notify}
+        />
+      )}
     </>
   );
 }
