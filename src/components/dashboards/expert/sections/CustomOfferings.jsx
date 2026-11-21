@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Trash2, Sparkles, CalendarClock, Link2 } from 'lucide-react';
+import { Trash2, Sparkles, CalendarClock, Link2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
@@ -20,6 +20,23 @@ import {
   installmentsOffered, planLabel,
 } from '../../../../utils/installments';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
+
+// Small round arrow button used by the horizontal "Category tab order" row.
+// Mirrors the teal look of ReorderArrows but left/right rather than up/down.
+const catArrowStyle = (disabled) => ({
+  width: 26,
+  height: 26,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  borderRadius: '50%',
+  border: '1.5px solid var(--teal)',
+  background: disabled ? 'rgba(0,0,0,0.03)' : 'rgba(26,184,160,0.1)',
+  color: 'var(--teal)',
+  cursor: disabled ? 'not-allowed' : 'pointer',
+  opacity: disabled ? 0.4 : 1,
+  padding: 0,
+});
 
 const EMPTY_OFFERING = {
   title: '',
@@ -616,25 +633,31 @@ export function CustomOfferings({ user, expertData, notify }) {
         <button className="btn btn-gr" onClick={() => setShowCreate(true)}>+ List an Idea</button>
       </div>
 
-      {/* Category tab order — the arrows reorder the pill tabs that group these
-          offerings on the public profile. Only shown when there's more than one
-          category (matching when the tabs actually appear). */}
+      {/* Category tab order — a horizontal row of chips mirroring the pill tabs
+          on the public profile, each with left/right arrows to move it along the
+          row. Only shown when there's more than one category (matching when the
+          tabs actually appear). */}
       {categories.length > 1 && (
         <div style={{ marginBottom: 24, padding: '14px 16px', borderRadius: 12, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.06)' }}>
           <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gd)' }}>Category tab order</div>
           <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginBottom: 12 }}>
-            The order these category tabs appear in on your public profile.
+            Use the arrows to arrange how these tabs appear, left to right, on your public profile.
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 420 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
             {categories.map((cat, i) => (
-              <div key={cat} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 12px', borderRadius: 8, background: '#fff', border: '1px solid rgba(0,0,0,0.05)' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)' }}>{cat}</span>
-                <ReorderArrows
-                  onMoveUp={() => handleMoveCategory(i, -1)}
-                  onMoveDown={() => handleMoveCategory(i, 1)}
-                  disableUp={i === 0}
-                  disableDown={i === categories.length - 1}
-                />
+              <div
+                key={cat}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 8px 6px 14px', borderRadius: 999, background: '#fff', border: '1px solid rgba(0,0,0,0.08)', boxShadow: '0 1px 4px rgba(15,23,42,0.05)' }}
+              >
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', whiteSpace: 'nowrap' }}>{cat}</span>
+                <div style={{ display: 'inline-flex', gap: 4 }}>
+                  <button type="button" title="Move left" aria-label={`Move ${cat} left`} onClick={() => handleMoveCategory(i, -1)} disabled={i === 0} style={catArrowStyle(i === 0)}>
+                    <ChevronLeft size={15} strokeWidth={2.5} />
+                  </button>
+                  <button type="button" title="Move right" aria-label={`Move ${cat} right`} onClick={() => handleMoveCategory(i, 1)} disabled={i === categories.length - 1} style={catArrowStyle(i === categories.length - 1)}>
+                    <ChevronRight size={15} strokeWidth={2.5} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
