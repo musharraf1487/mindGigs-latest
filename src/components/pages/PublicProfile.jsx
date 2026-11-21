@@ -1472,16 +1472,16 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         {/* Unified section tabs — 1:1 Sessions, each offering category, Digital
             Products, Books, then Highlights (rightmost). Only one section's
             content shows at a time; the pill-bar styling lives in components.css
-            (.offer-tabs / .offer-tab). */}
+            (.profile-tabs / .profile-tab). */}
         {profileTabs.length > 0 && (
-          <div id="profile-sections" className="offer-tabs" role="tablist" aria-label="Profile sections" style={{ marginTop: 40 }}>
+          <div id="profile-sections" className="profile-tabs" role="tablist" aria-label="Profile sections" style={{ marginTop: 40 }}>
             {profileTabs.map((t) => (
               <button
                 key={t.key}
                 type="button"
                 role="tab"
                 aria-selected={activeTabKey === t.key}
-                className={`offer-tab${activeTabKey === t.key ? ' is-active' : ''}`}
+                className={`profile-tab${activeTabKey === t.key ? ' is-active' : ''}`}
                 onClick={() => setActiveTab(t.key)}
               >
                 {t.label}
