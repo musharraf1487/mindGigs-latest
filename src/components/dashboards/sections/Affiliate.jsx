@@ -756,10 +756,11 @@ export function Affiliate({ user, notify, view = 'links' }) {
 
       {view === 'links' && (
         <>
-        {/* The two instruments, side by side. Keeping them visually separate is
-            the point: people conflate "my link" and "my code" constantly, and
-            they do completely different things. */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 24 }}>
+        {/* The two instruments, stacked full-width: the referral link sits right
+            under the heading, the coupon codes fill the width below it. Keeping
+            them visually separate is the point: people conflate "my link" and
+            "my code" constantly, and they do completely different things. */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16, marginBottom: 24 }}>
           {/* ── Referral link — identity, used at signup ── */}
           <div style={{
             padding: '20px 22px', borderRadius: 12,
@@ -877,7 +878,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
                       </div>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(142px, 1fr))', gap: 10 }}>
                       <div>
                         <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
                           Discount
@@ -954,7 +955,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
               {addingCoupon ? (
                 <div style={{ padding: '14px 16px', borderRadius: 10, marginBottom: 12, background: 'rgba(255,255,255,0.72)', border: '1.5px dashed rgba(255,155,81,0.4)' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--gd)', marginBottom: 10 }}>New coupon</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(142px, 1fr))', gap: 10, marginBottom: 12 }}>
                     <div>
                       <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
                         Code
