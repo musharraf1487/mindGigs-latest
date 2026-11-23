@@ -67,13 +67,17 @@ export function Earnings({ user, notify }) {
     // No commission-channel column here on purpose: a seller's 70% is the same
     // regardless of which referrers or coupons paid out on the sale, so listing
     // them would only invite questions about money that was never theirs.
-    const headers = ['Date', 'Sale Type', 'Sale Price', 'Your Cut'];
-    const rows = commissions.map((c) => [
-      c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '',
-      c.saleType || '',
-      formatCents(c.listAmount ?? c.saleAmount ?? 0, c.currency),
-      formatCents(c.sellerAmount || 0, c.currency),
-    ].map((v) => `"${v}"`).join(','));
+    const headers = ['Date', 'Sale Type', 'Sale Price', 'Paid Price', 'Your Cut'];
+    const rows = commissions.map((c) => {
+      const listCents = c.listAmount ?? c.saleAmount ?? 0;
+      return [
+        c.createdAt ? new Date(c.createdAt).toLocaleDateString() : '',
+        c.saleType || '',
+        formatCents(listCents, c.currency),
+        formatCents(c.chargedAmount ?? c.saleAmount ?? listCents, c.currency),
+        formatCents(c.sellerAmount || 0, c.currency),
+      ].map((v) => `"${v}"`).join(',');
+    });
     const csvContent = [headers.join(','), ...rows].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -210,14 +214,28 @@ export function Earnings({ user, notify }) {
             </thead>
             <tbody>
               {commissions.length > 0 ? (
-                commissions.slice(0, 20).map((c, i) => (
+                commissions.slice(0, 20).map((c, i) => {
+                  // Sale price = what the item was listed at; Paid = what the
+                  // buyer actually handed over after any coupon (chargedAmount).
+                  // Older docs predate chargedAmount, so fall back to the list.
+                  const listCents = c.listAmount ?? c.saleAmount ?? 0;
+                  const paidCents = c.chargedAmount ?? c.saleAmount ?? listCents;
+                  const discounted = paidCents < listCents;
+                  return (
                   <tr key={c.id} style={{ borderBottom: i === commissions.length - 1 ? 'none' : '1px solid rgba(0,0,0,0.02)' }}>
                     <td style={{ padding: '16px 24px', fontSize: '0.85rem', color: 'var(--sl)' }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
                     <td style={{ padding: '16px 24px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem', textTransform: 'capitalize' }}>{c.saleType || '—'}</td>
-                    <td style={{ padding: '16px 24px', fontSize: '0.82rem', color: 'var(--sl)' }}>{formatCents(c.listAmount ?? c.saleAmount ?? 0, c.currency)}</td>
+                    <td style={{ padding: '16px 24px', fontSize: '0.82rem', color: 'var(--sl)' }}>
+                      {formatCents(listCents, c.currency)}
+                      <span style={{ marginLeft: 8, fontSize: '0.78rem', color: discounted ? 'var(--teal)' : 'var(--mu)' }}>
+                        · Paid {formatCents(paidCents, c.currency)}
+                        {discounted && c.couponCode ? ` (${c.couponCode})` : ''}
+                      </span>
+                    </td>
                     <td style={{ padding: '16px 24px', textAlign: 'right', fontWeight: 700, color: 'var(--gb)', fontSize: '0.95rem' }}>+{formatCents(c.sellerAmount || 0, c.currency)}</td>
                   </tr>
-                ))
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan="4" style={{ padding: '60px 24px', textAlign: 'center', color: 'var(--mu)' }}>No sales yet</td>

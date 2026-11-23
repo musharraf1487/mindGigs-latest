@@ -17,7 +17,6 @@ import {
   Twitter,
   Linkedin,
   Youtube,
-  MessageCircle,
   Globe,
   ChevronDown,
   ChevronUp,
@@ -1144,22 +1143,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     ? customOfferings.filter((o) => offeringCategoryOf(o) === activeTabObj.cat)
     : [];
 
-  // ── Summary-card price range + "Book Consultation" CTA ──────────────────────
-  // The range is min–max across every priced item quoted in the expert's own
-  // account currency. Items priced in another currency are left out — mixing
-  // currencies into one "$X – $Y" range would be meaningless.
-  const acctCurrency = currencyOf(expert);
-  const rangeCents = [...sessions, ...customOfferings, ...products, ...books]
-    .filter((it) => currencyOf(it?.currency || expert).code === acctCurrency.code)
-    .map((it) => parsePriceCents(it?.price))
-    .filter((c) => c > 0);
-  // Whole amounts only — no ".00" tail on the summary-card range.
-  const fmtRange = (cents) => formatCents(cents, acctCurrency, { decimals: 0 });
-  const priceRange = rangeCents.length
-    ? (Math.min(...rangeCents) === Math.max(...rangeCents)
-        ? fmtRange(rangeCents[0])
-        : `${fmtRange(Math.min(...rangeCents))} – ${fmtRange(Math.max(...rangeCents))}`)
-    : null;
+  // ── Summary-card "Book Consultation" CTA ────────────────────────────────────
   // A coaching/consultation offering category, if the expert has one — the
   // "Book Consultation" button jumps to it; otherwise it falls back to the 1:1
   // Sessions section (booking a call IS the consultation).
@@ -1318,6 +1302,24 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
               </div>
             </div>
 
+            {/* WhatsApp — standard green logo + green label, directly under the
+                photo. Separate from the round social-icon row above. */}
+            {expert.whatsapp && (
+              <a
+                href={`https://wa.me/${expert.whatsapp}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="WhatsApp"
+                aria-label="WhatsApp"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 7, textDecoration: 'none', color: '#25D366', fontWeight: 700, fontSize: '0.9rem' }}
+              >
+                <svg viewBox="0 0 24 24" width={20} height={20} fill="#25D366" aria-hidden="true">
+                  <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z" />
+                </svg>
+                WhatsApp
+              </a>
+            )}
+
             {reviewsLoaded && ratingCount > 0 && (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--teal)', color: '#fff', fontWeight: 700, fontSize: '.82rem', padding: '5px 12px', borderRadius: 99 }}>
                 <Star size={13} fill="#fff" color="#fff" /> {ratingAvg.toFixed(1)}
@@ -1326,7 +1328,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
             {/* Social links — recognisable round icon buttons, each rendered
                 only when the expert filled that field in. */}
-            {(hasBlog || expert.twitter || expert.linkedin || expert.youtube || expert.whatsapp || expert.website) && (
+            {(hasBlog || expert.twitter || expert.linkedin || expert.youtube || expert.website) && (
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 168 }}>
                 {hasBlog && (
                   <a href={`/${expert.handle}/blog`} onClick={(e) => { e.preventDefault(); nav('blog', { expertId: expert?.id || expert?.uid, expert }); }} title="Blog" aria-label="Blog" style={SOCIAL_ICON_BTN}>
@@ -1348,11 +1350,6 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     <Youtube size={18} color="#FF0000" />
                   </a>
                 )}
-                {expert.whatsapp && (
-                  <a href={`https://wa.me/${expert.whatsapp}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" aria-label="WhatsApp" style={SOCIAL_ICON_BTN}>
-                    <MessageCircle size={18} color="#25D366" />
-                  </a>
-                )}
                 {expert.website && (
                   <a href={expert.website.startsWith('http') ? expert.website : `https://${expert.website}`} target="_blank" rel="noopener noreferrer" title="Website" aria-label="Website" style={SOCIAL_ICON_BTN}>
                     <Globe size={18} color="var(--teal)" />
@@ -1362,23 +1359,12 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
             )}
 
 
-            {/* Price range + primary CTA. The range is quiet small text; the
-                button jumps to the consultation offerings / sessions below. */}
-            {(priceRange || hasBookable) && (
+            {/* Primary CTA — jumps to the consultation offerings / sessions below. */}
+            {hasBookable && (
               <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginTop: 2 }}>
-                {priceRange && (
-                  <div>
-                    <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', letterSpacing: '-0.01em', fontVariantNumeric: 'tabular-nums' }}>
-                      {priceRange}
-                    </div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--mu)', marginTop: 2 }}>Price range</div>
-                  </div>
-                )}
-                {hasBookable && (
-                  <button className="btn btn-gr" style={{ width: '100%' }} onClick={handleBookConsultation}>
-                    Book Consultation
-                  </button>
-                )}
+                <button className="btn btn-gr" style={{ width: '100%' }} onClick={handleBookConsultation}>
+                  Book Consultation
+                </button>
               </div>
             )}
 
