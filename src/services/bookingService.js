@@ -97,6 +97,8 @@ export async function createBooking({
   clientPhone,
   couponCode,
   slotHoldId,
+  consultation = false, // paid custom-offering consultation, scheduled post-payment
+  prepaid = false,      // the money was taken in the product checkout, not here
 }) {
   const docRef = await addDoc(collection(db, BOOKINGS), {
     expertId,
@@ -126,6 +128,8 @@ export async function createBooking({
     clientPhone: clientPhone || null,
     couponCode: couponCode || null,
     slotHoldId: slotHoldId || null,
+    consultation: Boolean(consultation),
+    prepaid: Boolean(prepaid),
     status: 'pending',
     paymentStatus: 'unpaid',
     createdAt: new Date().toISOString(),

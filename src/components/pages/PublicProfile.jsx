@@ -829,6 +829,23 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   };
 
   const handleBuyNow = async (product) => {
+    // A consultation with no price to charge behaves like the free "Book a
+    // Call": open the calendar straight away (signed-out visitors included —
+    // BookingFlow asks for the account once a slot is picked). A priced
+    // consultation falls through to the normal paid checkout below, which is
+    // flagged to return the buyer to this calendar after payment.
+    if (product.isConsultation) {
+      const chargeable = String(product.price ?? '').trim() !== '' && !isExplicitlyFree(product.price);
+      if (!chargeable) {
+        if (currentUser && blockSelfPurchase()) return;
+        nav('booking', {
+          expertId: expert?.id || expert?.uid,
+          expert,
+          session: { title: product.title, duration: product.duration || 'Flexible', freeCall: true },
+        });
+        return;
+      }
+    }
     if (!currentUser) {
       bounceToSignup('product', product, `Create your account to get ${product.title}.`);
       return;
@@ -909,7 +926,10 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           appliedCoupon,
           // Only a book carries a filePath. Sending the ref is what brings the
           // buyer back from Stripe onto their download rather than the landing page.
-          getBookFile(item) ? buildBookRef(expert?.id || expert?.uid || '', item) : null
+          getBookFile(item) ? buildBookRef(expert?.id || expert?.uid || '', item) : null,
+          // A consultation returns the buyer to this expert's calendar after
+          // payment instead of to the plain success toast (see App.jsx consult=1).
+          Boolean(item.isConsultation)
         );
       }
       // On success, initiate*Payment redirects the browser away — nothing left to do here.
@@ -1569,9 +1589,13 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                       </div>
                     )}
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>
-                        Book a Call
-                      </button>
+                      {/* Opt-in free scheduling button — only when the expert turned
+                          it on (showBookCall). Most offerings now show just one CTA. */}
+                      {c.showBookCall && (
+                        <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>
+                          Book a Call
+                        </button>
+                      )}
                       {c.isSubscription ? (
                         <button
                           className="btn btn-gr btn-sm"

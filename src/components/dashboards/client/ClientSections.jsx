@@ -13,6 +13,7 @@ import React, { useState, useEffect } from 'react';
 import { User, Star, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { getClientPurchases } from '../../../services/purchaseService';
+import { getClientBookings } from '../../../services/bookingService';
 import { getClientSubscriptions } from '../../../services/subscriptionService';
 import { getBuyerInstallmentPlans, nextInstallment, PLAN_STATUS_LABEL } from '../../../services/installmentService';
 import { isSessionJoinable } from '../../../services/availabilityService';
@@ -24,7 +25,7 @@ import { formatCents, formatGrouped } from '../../../utils/currency';
 import { formatDueDate } from '../../../utils/installments';
 import { ChangeEmailModal } from '../../common/ChangeEmailModal';
 import { BookDownloadModal } from '../../common/BookDownloadModal';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 
@@ -244,6 +245,9 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
         unpaid: 'Not paid yet',
     };
     const isPaid = (b) => b.paymentStatus === 'paid' || b.paymentStatus === 'free';
+    // A prepaid consultation was charged in the product checkout, then scheduled
+    // here free — show it as "Paid", not "Free session".
+    const paymentLabel = (b) => (b.prepaid ? 'Paid' : (PAYMENT_LABELS[b.paymentStatus] || PAYMENT_LABELS.unpaid));
     // A booking the buyer can still settle: nothing has been taken, nothing is
     // in flight, and it hasn't been cancelled out from under them.
     const isPayable = (b) =>
@@ -370,8 +374,13 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
                                   </td>
                                   <td>
                                       <span className={`tag ${isPaid(b) ? 'tag-gr' : b.paymentStatus === 'failed' ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.65rem' }}>
-                                          {PAYMENT_LABELS[b.paymentStatus] || PAYMENT_LABELS.unpaid}
+                                          {paymentLabel(b)}
                                       </span>
+                                      {Number(b.discountAmount) > 0 && (
+                                          <div style={{ fontSize: '0.64rem', color: 'var(--teal)', marginTop: 4 }}>
+                                              −{formatCents(Number(b.discountAmount), b.currency)} off{b.couponCode ? ` · ${b.couponCode}` : ''}
+                                          </div>
+                                      )}
                                       {isPayable(b) && (
                                           <div style={{ fontSize: '0.68rem', color: 'var(--mu)', marginTop: 4, maxWidth: 190, lineHeight: 1.4 }}>
                                               {b.paymentStatus === 'failed'
@@ -465,6 +474,10 @@ function mapSubscription(sub) {
 export function ClientPurchases({ notify, nav }) {
     const { currentUser } = useAuth();
     const [purchases, setPurchases] = useState([]);
+    // The buyer's own bookings, used only to tell which consultation purchases
+    // have already been scheduled (matched on expert + title).
+    const [bookings, setBookings] = useState([]);
+    const [bookingBusy, setBookingBusy] = useState(null);
     const [subs, setSubs] = React.useState([]);
     // Payment plans on custom offerings. Listed first below, because unlike a
     // finished purchase these carry a date the buyer needs to know about.
@@ -480,14 +493,16 @@ export function ClientPurchases({ notify, nav }) {
                 return;
             }
             try {
-                const [purchaseData, subData, planData] = await Promise.all([
+                const [purchaseData, subData, planData, bookingData] = await Promise.all([
                     getClientPurchases(currentUser.uid),
                     getClientSubscriptions(currentUser.uid),
                     getBuyerInstallmentPlans(currentUser.uid),
+                    getClientBookings(currentUser.uid).catch(() => []),
                 ]);
                 setPurchases(purchaseData);
                 setSubs(subData.map(mapSubscription));
                 setPlans(planData);
+                setBookings(bookingData);
             } catch (err) {
                 console.error('Failed to fetch purchases/subscriptions:', err);
             } finally {
@@ -501,6 +516,39 @@ export function ClientPurchases({ notify, nav }) {
         setSubs(prev => prev.filter(s => s !== cancelTarget));
         notify('Subscription cancelled.');
         setCancelTarget(null);
+    };
+
+    // A consultation purchase counts as scheduled once a non-cancelled booking
+    // with the same expert and title exists. Matching on those two rather than a
+    // stored id keeps it working for bookings made before this field existed.
+    const consultationScheduled = (p) =>
+        bookings.some((b) =>
+            b.status !== 'cancelled' &&
+            String(b.expertId) === String(p.expertId) &&
+            String(b.sessionTitle || '') === String(p.itemTitle || '')
+        );
+
+    // Open the calendar to schedule a consultation the buyer already paid for —
+    // no second charge (BookingFlow's prepaid path). Fetch the expert so the
+    // booking screen has their name/email even if the expert list hasn't loaded.
+    const handleBookConsultation = async (p) => {
+        setBookingBusy(p.id);
+        let expert = null;
+        try {
+            const snap = await getDoc(doc(db, 'users', p.expertId));
+            if (snap.exists()) {
+                const d = snap.data();
+                expert = { id: snap.id, uid: snap.id, name: d.name || 'Expert', email: d.email || '', handle: d.handle || null };
+            }
+        } catch (err) {
+            console.error('Failed to load expert for consultation booking:', err);
+        }
+        setBookingBusy(null);
+        nav('booking', {
+            expertId: p.expertId,
+            expert: expert || { id: p.expertId, uid: p.expertId, name: 'Expert' },
+            session: { title: p.itemTitle, duration: 'Flexible', prepaid: true, price: p.price || 0, currency: p.currency },
+        });
     };
 
     const isEmpty = purchases.length === 0 && subs.length === 0 && plans.length === 0;
@@ -632,8 +680,23 @@ export function ClientPurchases({ notify, nav }) {
                                 <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 4 }}>
                                     {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''} · {formatCents(p.price || 0, p.currency)}
                                 </div>
+                                {Number(p.discountAmount) > 0 && (
+                                    <div style={{ fontSize: '.72rem', color: 'var(--teal)', marginTop: 2 }}>
+                                        −{formatCents(Number(p.discountAmount), p.currency)} off{p.couponCode ? ` · ${p.couponCode}` : ''}
+                                    </div>
+                                )}
                             </div>
-                            {p.bookRef ? (
+                            {p.consultation ? (
+                                // A paid consultation — the buyer schedules the call
+                                // from here until a matching booking exists.
+                                consultationScheduled(p) ? (
+                                    <span className="tag tag-gr" style={{ fontSize: '.7rem', padding: '5px 12px' }}>✓ Call scheduled</span>
+                                ) : (
+                                    <button className="btn btn-gr btn-sm" disabled={bookingBusy === p.id} onClick={() => handleBookConsultation(p)}>
+                                        {bookingBusy === p.id ? 'Opening…' : 'Book your call →'}
+                                    </button>
+                                )
+                            ) : p.bookRef ? (
                                 // A book hosted here has no link to follow — the
                                 // download is minted per request, after the purchase
                                 // is re-checked server-side.

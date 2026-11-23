@@ -381,11 +381,30 @@ export default function App() {
     window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : ''));
   }, []);
 
+  // A consultation returns from Stripe as ?payment=success&consult=1 with the
+  // expert + offering it was bought for. Captured during render (before the
+  // generic payment effect below can scrub the URL) so the resolving effect
+  // can open the calendar even after the params are cleaned away.
+  const [consultReturn] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('payment') !== 'success' || params.get('consult') !== '1') return null;
+    const expertId = params.get('expertId');
+    const title = params.get('title');
+    if (!expertId || !title) return null;
+    const amount = parseInt(params.get('amount') || '0', 10);
+    return { expertId, title, amount: Number.isFinite(amount) ? amount : 0, currency: params.get('currency') || null };
+  });
+  const [consultHandled, setConsultHandled] = useState(false);
+
   // Handle Stripe redirect return (?payment=success or ?payment=cancelled)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const payment = params.get('payment');
     const bookingId = params.get('bookingId');
+    // A consultation return is owned by the resolving effect below — it has its
+    // own message and sends the buyer to the calendar, so the generic
+    // "your session is booked" toast must not fire or scrub the URL first.
+    if (params.get('consult') === '1') return;
     if (payment === 'success') {
       if (bookingId) setPaidBookingReturn(bookingId);
       // Bank transfer settles 1-2 business days later — Checkout redirects
@@ -428,6 +447,48 @@ export default function App() {
     // paid for instead of half a page above it.
     nav('dashboard', { section: 'my-bookings' });
   }, [paidBookingReturn, authLoading, userData]);
+
+  // A paid consultation returning from Stripe: load the expert it was bought
+  // from and drop the buyer straight onto the calendar to schedule the call.
+  // The slot is booked without a second charge (BookingFlow's prepaid path),
+  // and they can always come back to it later from My Purchases if they close
+  // the tab before picking a time.
+  useEffect(() => {
+    if (!consultReturn || consultHandled || authLoading) return;
+    setConsultHandled(true);
+    let cancelled = false;
+    (async () => {
+      let expert = null;
+      try {
+        const snap = await getDoc(doc(db, 'users', consultReturn.expertId));
+        if (snap.exists()) expert = normalizeExpertDoc(snap.id, snap.data());
+      } catch (err) {
+        console.error('[consult] Failed to load expert for post-payment booking:', err);
+      }
+      if (cancelled) return;
+      // Scrub the consult params either way, so a refresh can't re-trigger the flow.
+      window.history.replaceState({}, '', window.location.pathname);
+      if (!expert) {
+        notify('Payment confirmed! Open your dashboard to schedule your call.', 'success');
+        return;
+      }
+      notify('Payment confirmed — now pick a time for your call.', 'success');
+      nav('booking', {
+        expertId: expert.id,
+        expert,
+        session: {
+          title: consultReturn.title,
+          duration: 'Flexible',
+          // Already paid via the product checkout — BookingFlow skips Stripe and
+          // confirms the slot through the free-booking path, but shows the price.
+          prepaid: true,
+          price: consultReturn.amount || 0,
+          currency: consultReturn.currency || undefined,
+        },
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [consultReturn, consultHandled, authLoading]);
 
   // The "you have a new message" email links to /?open=messages. The dashboard
   // has no URL of its own, so the link parks a `message` intent: a signed-in

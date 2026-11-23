@@ -103,11 +103,24 @@ export function BookingFlow({ nav, notify, expert, session }) {
   // before any code is typed. The applied rate comes back from validateCoupon.
   const expertDiscount = discountPercentOf(expert);
   const isFreeCall = !!session?.freeCall;
+  // A consultation the buyer already paid for through the product checkout. The
+  // call is scheduled here with no second charge — the slot is confirmed via
+  // the same free-booking path, but the price is still shown (and stored) so
+  // the record reads as the paid session it is. `price` arrives in cents.
+  const isPrepaid = !!session?.prepaid;
+  const prepaidCents = isPrepaid ? (Number(session?.price) || 0) : 0;
+  // No money moves on THIS screen for either case, so they share the confirm
+  // button, the hidden coupon field, and the free-booking confirm path.
+  const noChargeNow = isFreeCall || isPrepaid;
   const rawSessionPrice = session?.price;
   // Quote the SESSION's own currency (what the server charges, see
   // resolveItemCurrency), falling back to the expert's account currency.
   const sessionCurrency = session?.currency || expert;
-  const sessionPrice = isFreeCall ? 'Free' : formatOfferPrice(rawSessionPrice, sessionCurrency);
+  const sessionPrice = isFreeCall
+    ? 'Free'
+    : isPrepaid
+      ? formatCents(prepaidCents, sessionCurrency)
+      : formatOfferPrice(rawSessionPrice, sessionCurrency);
 
   const [step, setStep] = useState(0);
 
@@ -524,6 +537,11 @@ export function BookingFlow({ nav, notify, expert, session }) {
         price: priceCents,
         couponCode: couponCode.trim() || null,
         slotHoldId,
+        // Marks a paid consultation that was scheduled after checkout. The
+        // buyer's My Purchases uses (expertId + sessionTitle) to tell a booked
+        // consultation from one still waiting to be scheduled.
+        consultation: isPrepaid,
+        prepaid: isPrepaid,
       });
       return { bookingId, slotHoldId };
     } catch (err) {
@@ -570,13 +588,14 @@ export function BookingFlow({ nav, notify, expert, session }) {
 
   const handleConfirmFree = async () => {
     if (!currentUser) {
-      bounceToLogin('Please log in to book a call.');
+      bounceToLogin(isPrepaid ? 'Please log in to schedule your call.' : 'Please log in to book a call.');
       return;
     }
     setSubmitting(true);
     let holdId = null;
     try {
-      const { bookingId, slotHoldId } = await holdSlotAndCreateBooking(0);
+      // A prepaid consultation records the amount already charged; a free call is 0.
+      const { bookingId, slotHoldId } = await holdSlotAndCreateBooking(isPrepaid ? prepaidCents : 0);
       holdId = slotHoldId;
       await confirmFreeBooking(bookingId);
       setStep(3);
@@ -866,7 +885,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
               />
             </div>
 
-            {!isFreeCall && (
+            {!noChargeNow && (
               <div className="field">
                 <label className="label">Coupon code (optional)</label>
                 {/* "up to", because an expert can run several codes at
@@ -921,7 +940,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
             </button>
 
             <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', marginBottom: 20 }}>
-              {isFreeCall ? 'Confirm your call' : 'Review & pay'}
+              {noChargeNow ? 'Confirm your call' : 'Review & pay'}
             </div>
 
             {/* Summary */}
@@ -961,15 +980,15 @@ export function BookingFlow({ nav, notify, expert, session }) {
                   </div>
                 </>
               )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, paddingTop: 14 }}>
-                <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>Total</span>
-                <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
-                  {discountCents > 0 ? formatCents(chargedCents, sessionCurrency) : sessionPrice}
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, paddingTop: 14, alignItems: 'baseline' }}>
+                <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>{isPrepaid ? 'Paid' : 'Total'}</span>
+                <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: isPrepaid ? 'var(--teal)' : 'var(--gd)' }}>
+                  {isPrepaid ? <>✓ {sessionPrice}</> : (discountCents > 0 ? formatCents(chargedCents, sessionCurrency) : sessionPrice)}
                 </span>
               </div>
             </div>
 
-            {isFreeCall ? (
+            {noChargeNow ? (
               <button
                 className="btn btn-gr w-full btn-lg"
                 onClick={handleConfirmFree}
@@ -978,7 +997,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                   {submitting
                     ? <><Loader size={16} style={{ animation: 'spin 1s linear infinite' }} /> Booking…</>
-                    : 'Confirm Booking'}
+                    : (isPrepaid ? 'Confirm Your Time' : 'Confirm Booking')}
                 </div>
               </button>
             ) : (
@@ -1001,10 +1020,11 @@ export function BookingFlow({ nav, notify, expert, session }) {
             )}
 
             <p style={{ textAlign: 'center', fontSize: '.78rem', color: 'var(--mu)', marginTop: 12, lineHeight: 1.5 }}>
-              Your time slot is held for {HOLD_MINUTES} minutes while you complete
-              {isFreeCall ? ' booking.' : ' payment.'}
+              {isPrepaid
+                ? "You've already paid — this just locks in your time. No further charge."
+                : <>Your time slot is held for {HOLD_MINUTES} minutes while you complete{isFreeCall ? ' booking.' : ' payment.'}</>}
             </p>
-            {!isFreeCall && (
+            {!noChargeNow && (
               <p style={{ textAlign: 'center', fontSize: '.72rem', color: 'var(--mu)', marginTop: 6 }}>
                 Secured by Stripe · 256-bit encryption
               </p>

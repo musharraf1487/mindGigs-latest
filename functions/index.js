@@ -1031,6 +1031,83 @@ async function sendPurchaseConfirmationEmail({ buyerEmail, itemTitle, deliveryLi
 }
 
 /**
+ * Emails the EXPERT that they made a product / consultation sale.
+ *
+ * Bookings and subscriptions already notify the seller; one-off product and
+ * consultation sales didn't, so the expert could sell a consultation and hear
+ * nothing until the buyer turned up on their calendar. Shows the amount the
+ * buyer was charged and, when a coupon was used, the discount — matching what
+ * the dashboard history now displays. Best-effort: a missing key or address
+ * just skips the send, and it never throws into the webhook.
+ */
+async function sendSaleNotificationEmail({ expertEmail, expertName, itemTitle, buyerEmail, chargedCents, discountCents, couponCode, currency, isConsultation }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.warn('[Resend] RESEND_API_KEY not set — skipping sale notification email');
+    return;
+  }
+  if (!expertEmail) {
+    console.warn('[sendSaleNotificationEmail] No expert email — skipping');
+    return;
+  }
+
+  const resend = new Resend(apiKey);
+  const title = itemTitle || 'Your offering';
+  const money = (v) => formatMinorUnits(v, currency);
+  const hasDiscount = Number(discountCents) > 0;
+
+  const rows = [
+    { label: 'Item', value: title },
+    { label: 'Buyer', value: buyerEmail || '—' },
+    // What the buyer actually paid. When a coupon applied, the discount is
+    // platform-funded — the expert's own cut is unaffected — but they asked to
+    // see it, so it's named.
+    hasDiscount ? { label: 'List price', value: money(Number(chargedCents) + Number(discountCents)) } : null,
+    hasDiscount ? { label: `Discount${couponCode ? ` (${couponCode})` : ''}`, value: `−${money(discountCents)}` } : null,
+    { label: hasDiscount ? 'Buyer paid' : 'Amount', value: money(chargedCents) },
+  ].filter(Boolean);
+
+  const intro = isConsultation
+    ? `${buyerEmail || 'A buyer'} bought your consultation “${title}”. They'll pick a time from your calendar — you'll get the booking confirmation once they do.`
+    : `${buyerEmail || 'A buyer'} bought “${title}”.`;
+
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:#1ab8a0;padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.75);margin-top:4px;">New sale</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">You made a sale${expertName ? `, ${expertName}` : ''}</h1>
+      <p style="font-size:14px;color:#6b7280;margin:0 0 28px;">${intro}</p>
+      <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:20px;margin-bottom:28px;">
+        ${emailDetailRows(rows)}
+      </div>
+      <div style="border-top:1px solid #e5e7eb;padding-top:22px;">
+        <p style="font-size:12px;color:#9ca3af;margin:0;line-height:1.6;">
+          Your earnings update in your dashboard. Questions:
+          <a href="mailto:support@mindgigs.com" style="color:#1ab8a0;">support@mindgigs.com</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  await resend.emails.send({
+    from: 'bookings@mindgigs.com',
+    to: expertEmail,
+    subject: isConsultation ? `New consultation sale: ${title}` : `You sold ${title}`,
+    html,
+  });
+
+  console.log(`[Resend] Sale notification email sent to ${expertEmail}`);
+}
+
+/**
  * Emails the EXPERT the details of a new subscriber — name, email, and the
  * contact number collected at checkout — so they can reach out and set up
  * access. Best-effort: a missing key or address just skips the send.
@@ -2477,6 +2554,10 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
 
   try {
     const { saleType = 'booking', bookingId, amount, email, title, expertId, deliveryLink, buyerId, couponCode, bookRef, contactNumber } = req.body;
+    // A consultation product: after payment the buyer is returned to the
+    // expert's calendar to schedule the call (see the product branch's
+    // success_url and the consult=1 handler in App.jsx).
+    const requiresBooking = req.body.requiresBooking === 1 || req.body.requiresBooking === '1' || req.body.requiresBooking === true;
     // Subscriptions recur monthly or yearly; everything else ignores this.
     const billingInterval = req.body.billingInterval === 'year' ? 'year' : 'month';
 
@@ -2704,11 +2785,17 @@ exports.createCheckoutSession = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'CLIE
           // commission docs record what the stored numbers actually mean.
           currency: stripeCurrency,
           couponCode: coupon.valid ? (couponCode || '') : '',
+          // Tags the purchase as a consultation so the buyer's dashboard can
+          // offer "Book your call" until they've scheduled it.
+          requiresBooking: requiresBooking ? '1' : '',
         },
-        // A book lands the buyer straight on their download rather than on the
-        // landing page with a toast — the file they just paid for is the whole
-        // point of the redirect.
-        success_url: bookPortalLink ? `${bookPortalLink}&payment=success` : `${clientUrl}?payment=success`,
+        // A consultation returns the buyer to the expert's calendar to schedule
+        // the call. A book lands them straight on their download. Everything
+        // else gets the plain success toast. (A book is never a consultation,
+        // so the bookPortalLink branch can't collide with this.)
+        success_url: requiresBooking
+          ? `${clientUrl}?payment=success&consult=1&expertId=${encodeURIComponent(expertId)}&title=${encodeURIComponent(title)}&amount=${chargedAmount}&currency=${encodeURIComponent(stripeCurrency)}`
+          : bookPortalLink ? `${bookPortalLink}&payment=success` : `${clientUrl}?payment=success`,
         cancel_url:  `${clientUrl}?payment=cancelled`,
       };
 
@@ -2897,7 +2984,7 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
   }
 
   const session = event.data.object;
-  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, bookRef, buyerId, couponCode, listAmount: listAmountMeta, currency: currencyMeta, contactNumber: contactNumberMeta, billingPeriod: billingPeriodMeta } = session.metadata || {};
+  const { bookingId, saleType = 'booking', expertId, itemTitle, deliveryLink, bookRef, buyerId, couponCode, listAmount: listAmountMeta, currency: currencyMeta, contactNumber: contactNumberMeta, billingPeriod: billingPeriodMeta, requiresBooking: requiresBookingMeta } = session.metadata || {};
 
   // The seller's currency — what every stored amount below is denominated in.
   // Sessions created before multi-currency carry no metadata.currency and were
@@ -3104,7 +3191,18 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
           // matches on, and what turns this row into a Download button in the
           // buyer's dashboard however many times they come back for it.
           bookRef: bookRef || null,
+          // A consultation is paid here but scheduled later — the buyer's
+          // dashboard shows "Book your call" against this row until a booking
+          // with the same expert + title exists. See ClientPurchases.
+          consultation: requiresBookingMeta === '1',
+          // `price` stays what the buyer was CHARGED (back-compat with every
+          // reader of this field). listAmount/discountAmount/couponCode are
+          // added so both dashboards' history can show a discount when one was
+          // applied — mirrors what the booking doc already stores.
           price: saleAmount,
+          listAmount,
+          discountAmount: Math.max(0, listAmount - saleAmount),
+          couponCode: couponCode || null,
           currency,
           stripeSessionId: session.id,
           createdAt: new Date().toISOString(),
@@ -3118,6 +3216,35 @@ exports.stripeWebhook = onRequest({ secrets: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHO
         await sendPurchaseConfirmationEmail({ buyerEmail, itemTitle, deliveryLink, expertId, price: saleAmount });
       } catch (err) {
         console.error('[Resend] Failed to send purchase confirmation email:', err);
+      }
+
+      // Tell the expert they made a sale. Bookings and subscriptions already
+      // email the seller; product/consultation sales did not, so a consultation
+      // could be bought with the expert hearing nothing until the buyer showed
+      // up on their calendar. Best-effort — never fails the webhook.
+      try {
+        let expertEmail = null;
+        let expertName = null;
+        if (expertId) {
+          const expertSnap = await db.collection('users').doc(expertId).get();
+          if (expertSnap.exists) {
+            expertEmail = expertSnap.data().email || null;
+            expertName = expertSnap.data().name || null;
+          }
+        }
+        await sendSaleNotificationEmail({
+          expertEmail,
+          expertName,
+          itemTitle,
+          buyerEmail,
+          chargedCents: saleAmount,
+          discountCents: Math.max(0, listAmount - saleAmount),
+          couponCode: couponCode || null,
+          currency,
+          isConsultation: requiresBookingMeta === '1',
+        });
+      } catch (err) {
+        console.error('[Resend] Failed to send expert sale notification email:', err);
       }
     }
 

@@ -130,8 +130,12 @@ export async function confirmFreeProduct(expertId, title, email, deliveryLink, b
  *                                    `{expertId}__{slug}` ref, which sends the
  *                                    buyer back to their download after paying
  *                                    instead of to the landing page
+ * @param {boolean} requiresBooking   For a consultation: after payment Stripe
+ *                                    returns the buyer to the expert's calendar
+ *                                    (?consult=1) to schedule the call, instead
+ *                                    of to the plain success page.
  */
-export async function initiateProductPayment(expertId, title, amount, email, deliveryLink, buyerId, couponCode, bookRef) {
+export async function initiateProductPayment(expertId, title, amount, email, deliveryLink, buyerId, couponCode, bookRef, requiresBooking = false) {
   if (!FUNCTIONS_URL) {
     throw new Error('Payment system is not configured. Please contact support.');
   }
@@ -139,7 +143,7 @@ export async function initiateProductPayment(expertId, title, amount, email, del
   const response = await fetch(`${FUNCTIONS_URL}/createCheckoutSession`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ saleType: 'product', expertId, title, amount, email, deliveryLink: deliveryLink || null, buyerId: buyerId || null, couponCode: couponCode || null, bookRef: bookRef || null }),
+    body: JSON.stringify({ saleType: 'product', expertId, title, amount, email, deliveryLink: deliveryLink || null, buyerId: buyerId || null, couponCode: couponCode || null, bookRef: bookRef || null, requiresBooking: requiresBooking ? 1 : 0 }),
   });
 
   if (!response.ok) {

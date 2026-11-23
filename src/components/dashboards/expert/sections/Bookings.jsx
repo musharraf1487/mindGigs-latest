@@ -11,9 +11,10 @@ export function Bookings({ user, expertData, notify }) {
   const { currentUser } = useAuth();
   // Start with empty state — real bookings load from Firestore
   const [bookings, setBookings] = useState([]);
-  // Book purchases through mindGigs — so the expert can see how many people got
-  // their books, alongside their session bookings. See the fetch below.
-  const [bookPurchases, setBookPurchases] = useState([]);
+  // Every one-off sale through mindGigs (books, digital products, consultations)
+  // so the expert sees a payment log with status and any discount, alongside
+  // their session bookings. See the fetch below.
+  const [purchases, setPurchases] = useState([]);
   const [filter, setFilter] = useState('all');
   const [actionLoading, setActionLoading] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
@@ -40,29 +41,36 @@ export function Bookings({ user, expertData, notify }) {
     return () => { cancelled = true; };
   }, [currentUser?.uid]);
 
-  // Book purchases from the `purchases` collection (written by stripeWebhook /
-  // confirmFreeSale). A purchase is a book when it carries a `bookRef` (a book
-  // hosted here) or its title matches one of the expert's listed books (a priced
-  // book sold as a product). Everything else — digital products, offerings — is
-  // left out so this stays a book-specific log.
+  // All one-off sales from the `purchases` collection (written by stripeWebhook /
+  // confirmFreeSale) — books, digital products and consultations alike. Each row
+  // is classified for display (see `purchaseType` below) rather than filtered
+  // out, so the expert gets a full payment log with status and discount.
   useEffect(() => {
     if (!currentUser?.uid) return;
     let cancelled = false;
     getExpertPurchases(currentUser.uid)
       .then((rows) => {
         if (cancelled) return;
-        const bookTitles = new Set(
-          (user?.booksList || expertData?.booksList || [])
-            .map((b) => String(b?.title || '').trim().toLowerCase())
-            .filter(Boolean)
-        );
-        setBookPurchases(
-          rows.filter((p) => p.bookRef || bookTitles.has(String(p.itemTitle || '').trim().toLowerCase()))
-        );
+        setPurchases(rows);
       })
-      .catch((err) => { console.error('Failed to fetch book purchases:', err); });
+      .catch((err) => { console.error('Failed to fetch purchases:', err); });
     return () => { cancelled = true; };
-  }, [currentUser?.uid, user, expertData]);
+  }, [currentUser?.uid]);
+
+  // Titles of the expert's listed books, so a priced book sold as a product
+  // (no bookRef) is still labelled a book in the sales log.
+  const bookTitles = React.useMemo(() => new Set(
+    (user?.booksList || expertData?.booksList || [])
+      .map((b) => String(b?.title || '').trim().toLowerCase())
+      .filter(Boolean)
+  ), [user, expertData]);
+  const purchaseType = (p) =>
+    p.consultation ? 'Consultation'
+      : (p.bookRef || bookTitles.has(String(p.itemTitle || '').trim().toLowerCase())) ? 'Book'
+      : 'Product';
+  // A consultation is scheduled once a non-cancelled booking shares its title.
+  const consultationScheduled = (p) =>
+    bookings.some((b) => b.status !== 'cancelled' && String(b.sessionTitle || '') === String(p.itemTitle || ''));
 
   const filteredBookings = filter === 'all'
     ? bookings
@@ -138,8 +146,13 @@ export function Bookings({ user, expertData, notify }) {
     failed: 'Payment failed',
     unpaid: 'Not paid yet',
   };
-  const getPaymentStatusLabel = (status) => PAYMENT_LABELS[status] || PAYMENT_LABELS.unpaid;
+  // A prepaid consultation is stored paymentStatus:'free' (no charge happened at
+  // booking time — it was taken in the product checkout), so label it "Paid"
+  // rather than "Free session", which would read as unpaid.
+  const getPaymentStatusLabel = (b) => (b.prepaid ? 'Paid' : (PAYMENT_LABELS[b.paymentStatus] || PAYMENT_LABELS.unpaid));
   const isPaid = (b) => b.paymentStatus === 'paid' || b.paymentStatus === 'free';
+  // Discount only shows when a coupon actually reduced the charge.
+  const discountOf = (b) => Number(b.discountAmount) > 0 ? Number(b.discountAmount) : 0;
   const getKey = (b, i) => b.id || `${b.client}-${i}`;
   const isActioning = (b) => actionLoading === (b.id || b.client || 'cancel');
 
@@ -243,8 +256,15 @@ export function Bookings({ user, expertData, notify }) {
                     </td>
                     <td style={{ padding: '16px 20px' }}>
                       <span className={`tag ${isPaid(booking) ? 'tag-gr' : booking.paymentStatus === 'failed' ? 'tag-rd' : 'tag-yl'}`} style={{ fontSize: '0.7rem' }}>
-                        {getPaymentStatusLabel(booking.paymentStatus)}
+                        {getPaymentStatusLabel(booking)}
                       </span>
+                      {/* A coupon the buyer used at checkout — platform-funded, so
+                          it never reduced the expert's cut, but they asked to see it. */}
+                      {discountOf(booking) > 0 && (
+                        <div style={{ fontSize: '0.68rem', color: 'var(--teal)', marginTop: 4 }}>
+                          −{formatCents(discountOf(booking), booking.currency || user)} off{booking.couponCode ? ` · ${booking.couponCode}` : ''}
+                        </div>
+                      )}
                       {/* Said plainly on the row that prompts the question, so
                           nobody goes looking for a button to fix it. */}
                       {booking.status === 'pending' && !isPaid(booking) && (
@@ -308,15 +328,17 @@ export function Bookings({ user, expertData, notify }) {
         )}
       </div>
 
-      {/* ── Book purchases ── so the expert can see how many people got their
-          books. Only rendered once at least one book has sold through mindGigs
-          (external/Amazon buys never reach the platform, so they can't appear). */}
-      {bookPurchases.length > 0 && (
+      {/* ── Sales ── every one-off payment through mindGigs: books, digital
+          products and consultations, with the amount paid, any coupon discount,
+          and (for consultations) whether the buyer has booked their call yet.
+          External/Amazon book buys never reach the platform, so they can't
+          appear. */}
+      {purchases.length > 0 && (
         <div style={{ marginTop: 40 }}>
           <div style={{ marginBottom: 16, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>Book Purchases</h3>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>Sales</h3>
             <span style={{ fontSize: '0.85rem', color: 'var(--mu)' }}>
-              {bookPurchases.length} {bookPurchases.length === 1 ? 'purchase' : 'purchases'}
+              {purchases.length} {purchases.length === 1 ? 'sale' : 'sales'}
             </span>
           </div>
           <div className="card" style={{ overflow: 'hidden' }}>
@@ -325,24 +347,42 @@ export function Bookings({ user, expertData, notify }) {
                 <thead>
                   <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(0,0,0,0.05)' }}>
                     <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Buyer</th>
-                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Book</th>
-                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Price</th>
+                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Item</th>
+                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Type</th>
+                    <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Paid</th>
                     <th style={{ padding: '16px 20px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--mu)', textTransform: 'uppercase' }}>Date</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {bookPurchases.map((p, i) => (
-                    <tr key={p.id || i} style={{ borderBottom: i === bookPurchases.length - 1 ? 'none' : '1px solid rgba(0,0,0,0.03)' }}>
-                      <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>{p.buyerEmail || 'Buyer'}</td>
-                      <td style={{ padding: '16px 20px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem' }}>{p.itemTitle || 'Book'}</td>
-                      <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
-                        {Number(p.price) > 0 ? formatCents(p.price, p.currency || user) : 'Free'}
-                      </td>
-                      <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
-                        {p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
-                      </td>
-                    </tr>
-                  ))}
+                  {purchases.map((p, i) => {
+                    const type = purchaseType(p);
+                    const discount = Number(p.discountAmount) > 0 ? Number(p.discountAmount) : 0;
+                    return (
+                      <tr key={p.id || i} style={{ borderBottom: i === purchases.length - 1 ? 'none' : '1px solid rgba(0,0,0,0.03)' }}>
+                        <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>{p.buyerEmail || 'Buyer'}</td>
+                        <td style={{ padding: '16px 20px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem' }}>{p.itemTitle || 'Item'}</td>
+                        <td style={{ padding: '16px 20px', fontSize: '0.8rem' }}>
+                          <span className={`tag tag-${type === 'Consultation' ? 'tl' : 'gh'}`} style={{ fontSize: '0.68rem' }}>{type}</span>
+                          {type === 'Consultation' && (
+                            <div style={{ fontSize: '0.68rem', color: consultationScheduled(p) ? 'var(--teal)' : 'var(--mu)', marginTop: 4 }}>
+                              {consultationScheduled(p) ? '✓ Call booked' : 'Awaiting booking'}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
+                          {Number(p.price) > 0 ? formatCents(p.price, p.currency || user) : 'Free'}
+                          {discount > 0 && (
+                            <div style={{ fontSize: '0.68rem', color: 'var(--teal)', marginTop: 2 }}>
+                              −{formatCents(discount, p.currency || user)} off{p.couponCode ? ` · ${p.couponCode}` : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
+                          {p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

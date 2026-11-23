@@ -44,6 +44,15 @@ const EMPTY_OFFERING = {
   price: '',
   desc: '',
   active: true,
+  // Whether the public card shows a free "Book a Call" button (immediate
+  // scheduling, no payment). Off by default — most experts sell without a call,
+  // and the button used to appear on every offering whether they wanted it or not.
+  showBookCall: false,
+  // Marks this as a consultation: the paid "Buy Now" sends the buyer to the
+  // expert's calendar AFTER payment to schedule the call (see the consult=1
+  // return in App.jsx and the prepaid path in BookingFlow). Never set on a
+  // subscription — a recurring plan isn't a one-off consultation.
+  isConsultation: false,
   // A subscription is now just a custom offering with these set. `price` is the
   // recurring amount for the chosen period. See the public profile's Subscribe
   // flow and the `subscription` saleType in functions/index.js.
@@ -229,6 +238,10 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
     // every input controlled and no undefined in the Firestore payload.
     isSubscription: Boolean(offering?.isSubscription),
     billingPeriod: offering?.billingPeriod === 'year' ? 'year' : 'month',
+    // Coerced so an offering written before these toggles existed opens with
+    // both controlled and off.
+    showBookCall: Boolean(offering?.showBookCall),
+    isConsultation: Boolean(offering?.isConsultation),
     link: String(offering?.link ?? ''),
     // normalizeInstallments rather than a spread: an offering saved before this
     // existed has no `installments` key at all, and a half-written one would
@@ -271,6 +284,11 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
       title,
       price: String(form.price ?? '').trim(),
       isSubscription: isSub,
+      // The free call button is independent of the payment type.
+      showBookCall: Boolean(form.showBookCall),
+      // A subscription is never a one-off consultation — force it off so a stale
+      // flag can't route a subscriber into the booking calendar.
+      isConsultation: isSub ? false : Boolean(form.isConsultation),
       // Only meaningful for a subscription; normalized to one of the two values.
       billingPeriod: isSub ? (form.billingPeriod === 'year' ? 'year' : 'month') : 'month',
       // Stored normalized ("substack.com/x" -> "https://substack.com/x"); only
@@ -441,6 +459,40 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                 </div>
               )}
 
+              {/* Consultation — paid, then scheduled. Never offered on a
+                  subscription. When on, the public "Buy Now" sends the buyer to
+                  the calendar after payment to pick a time. */}
+              {!form.isSubscription && (
+                <div className="mg-form-group">
+                  <div className="mg-switch-row">
+                    <div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>This is a consultation</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>After paying with “Buy Now”, the buyer picks a time on your calendar to schedule the call.</div>
+                    </div>
+                    <div onClick={() => set('isConsultation', !form.isConsultation)} role="switch" aria-checked={form.isConsultation} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.isConsultation ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
+                      <div style={{ position: 'absolute', top: 3, left: form.isConsultation ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
+                    </div>
+                  </div>
+                  <div className="mg-field-hint">
+                    They book straight from your availability. If you have no open slots yet, they
+                    keep the purchase and can pick a time later from their dashboard.
+                  </div>
+                </div>
+              )}
+
+              {/* Free "Book a Call" button — opt-in, off by default. */}
+              <div className="mg-form-group">
+                <div className="mg-switch-row">
+                  <div>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Show a free “Book a Call” button</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Lets visitors schedule a free call with you — no payment. Most experts leave this off.</div>
+                  </div>
+                  <div onClick={() => set('showBookCall', !form.showBookCall)} role="switch" aria-checked={form.showBookCall} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.showBookCall ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
+                    <div style={{ position: 'absolute', top: 3, left: form.showBookCall ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
+                  </div>
+                </div>
+              </div>
+
               <div className="mg-form-group">
                 <div className="mg-switch-row">
                   <div>
@@ -450,10 +502,6 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                   <div onClick={() => set('active', !form.active)} role="switch" aria-checked={form.active} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.active ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
                     <div style={{ position: 'absolute', top: 3, left: form.active ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
                   </div>
-                </div>
-                <div className="mg-field-hint">
-                  Every offering shows both a "Book a Call" and a "Buy Now" button on your public
-                  profile — clients can either schedule a free call with you or pay directly.
                 </div>
               </div>
             </div>
@@ -687,11 +735,15 @@ export function CustomOfferings({ user, expertData, notify }) {
                   )}
                   {o.type && <span className="offer-card-type">{o.type}</span>}
                   {!o.active && <span className="offer-card-status">Inactive</span>}
-                  {/* Every custom offering shows both buttons on the public
-                      profile. It was a line of its own under the description;
-                      as a meta chip it says the same thing without adding a
-                      row to every card. */}
-                  <span className="offer-card-meta-text">{o.isSubscription ? 'Book a Call · Subscribe' : 'Book a Call · Buy Now'}</span>
+                  {/* Which call-to-action(s) this offering shows on the public
+                      profile, so the expert can tell at a glance without opening
+                      the editor. */}
+                  <span className="offer-card-meta-text">
+                    {[
+                      o.showBookCall ? 'Book a Call' : null,
+                      o.isSubscription ? 'Subscribe' : (o.isConsultation ? 'Buy Now · schedule' : 'Buy Now'),
+                    ].filter(Boolean).join(' · ')}
+                  </span>
                   {/* Only when the plan would actually work — an expert can
                       leave the toggle on and drop the price below the floor,
                       and the chip must not promise what the profile won't
