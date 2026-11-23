@@ -16,6 +16,10 @@ export function Bookings({ user, expertData, notify }) {
   // their session bookings. See the fetch below.
   const [purchases, setPurchases] = useState([]);
   const [filter, setFilter] = useState('all');
+  // Top-level view: session bookings vs one-off sales. Split into tabs so each
+  // list gets the full height and the expert isn't scrolling past one table to
+  // reach the other.
+  const [tab, setTab] = useState('bookings');
   const [actionLoading, setActionLoading] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [now, setNow] = useState(Date.now());
@@ -192,11 +196,38 @@ export function Bookings({ user, expertData, notify }) {
           </div>
         </div>
       )}
-      <div style={{ marginBottom: '30px' }}>
+      <div style={{ marginBottom: '20px' }}>
         <h2 style={{ fontSize: '24px', fontWeight: '600', marginBottom: '4px' }}>History</h2>
         <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Your client session bookings and book purchases.</p>
       </div>
 
+      {/* Top-level view tabs — pick Bookings or Sales so only one list shows at
+          a time. Sits above the status filters, which apply to bookings only. */}
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+        {[
+          { key: 'bookings', label: 'Bookings', count: bookings.length },
+          { key: 'sales', label: 'Sales', count: purchases.length },
+        ].map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            style={{
+              background: 'none', border: 'none', cursor: 'pointer',
+              padding: '8px 4px', marginRight: 16, fontSize: '0.95rem',
+              fontWeight: tab === t.key ? 700 : 600,
+              color: tab === t.key ? 'var(--gd)' : 'var(--mu)',
+              borderBottom: tab === t.key ? '2px solid var(--teal)' : '2px solid transparent',
+              marginBottom: -1,
+            }}
+          >
+            {t.label}
+            <span style={{ marginLeft: 6, fontSize: '0.72rem', opacity: 0.7, fontWeight: 600 }}>({t.count})</span>
+          </button>
+        ))}
+      </div>
+
+      {tab === 'bookings' && (
+      <>
       {/* Filter tabs */}
       <div style={{ display: 'flex', gap: '8px', marginBottom: '24px', overflowX: 'auto', paddingBottom: '4px' }}>
         {['all', 'confirmed', 'pending', 'completed', 'cancelled'].map(status => (
@@ -327,14 +358,17 @@ export function Bookings({ user, expertData, notify }) {
           </div>
         )}
       </div>
+      </>
+      )}
 
       {/* ── Sales ── every one-off payment through mindGigs: books, digital
           products and consultations, with the amount paid, any coupon discount,
           and (for consultations) whether the buyer has booked their call yet.
           External/Amazon book buys never reach the platform, so they can't
           appear. */}
-      {purchases.length > 0 && (
-        <div style={{ marginTop: 40 }}>
+      {tab === 'sales' && (
+        purchases.length > 0 ? (
+        <div>
           <div style={{ marginBottom: 16, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--gd)' }}>Sales</h3>
             <span style={{ fontSize: '0.85rem', color: 'var(--mu)' }}>
@@ -388,6 +422,13 @@ export function Bookings({ user, expertData, notify }) {
             </div>
           </div>
         </div>
+        ) : (
+          <div className="card" style={{ padding: '80px 20px', textAlign: 'center', color: 'var(--mu)' }}>
+            <ProfIcon icon="dollar" size={56} style={{ margin: '0 auto 20px' }} />
+            <h3 style={{ fontSize: '1.1rem', color: 'var(--gd)', marginBottom: '8px' }}>No sales yet</h3>
+            <p style={{ fontSize: '0.85rem' }}>Books, products and consultation sales will appear here.</p>
+          </div>
+        )
       )}
     </>
   );
