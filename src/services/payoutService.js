@@ -28,6 +28,7 @@ export const PAYOUT_STATUS_LABEL = {
   processing: 'Processing',
   sent: 'Sent',
   confirmed: 'Confirmed',
+  cancelled: 'Cancelled',
 };
 
 /**

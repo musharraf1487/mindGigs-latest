@@ -5616,6 +5616,135 @@ exports.requestPayout = onRequest({ secrets: ['RESEND_API_KEY', 'CLIENT_URL'] },
   }
 });
 
+/**
+ * adminResolvePayout — the admin marks a payout PAID or CANCELS it, and the
+ * requester is emailed either way.
+ *
+ *   • 'paid'   — status → confirmed, and the amount is deducted from the user's
+ *                pendingPayout EXACTLY ONCE (guarded by `balanceSettled`, floored
+ *                at 0) inside a transaction. That single deduction is what both
+ *                lowers their "Pending Payout" card and raises "Total Withdrawn"
+ *                (shown as earnings − pending). Sends a "payout sent" email.
+ *   • 'cancel' — status → cancelled, balance left untouched, so the expert keeps
+ *                the money and can request again (the open-request gate only
+ *                blocks 'pending'/'processing'). Sends a "could not complete" email.
+ *
+ * Why server-side rather than the old direct client write: only here can we hold
+ * the Resend key to notify the expert, and keep the balance maths atomic against
+ * a double-click. Admin-only via requireAdmin.
+ *
+ * Body:    { payoutId, action: 'paid' | 'cancel' }
+ * Headers: Authorization: Bearer <admin ID token>
+ * Response:{ success: true, status, deductedCents }
+ */
+exports.adminResolvePayout = onRequest({ secrets: ['RESEND_API_KEY', 'CLIENT_URL'] }, async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const caller = await requireAdmin(req, res);
+  if (!caller) return;
+
+  const payoutId = String((req.body || {}).payoutId || '').trim();
+  const action = String((req.body || {}).action || '').trim();
+  if (!payoutId) return res.status(400).json({ error: 'Missing payoutId.' });
+  if (!['paid', 'cancel'].includes(action)) return res.status(400).json({ error: 'Unknown action.' });
+
+  try {
+    const payoutRef = db.collection('payoutRequests').doc(payoutId);
+    const payoutSnap = await payoutRef.get();
+    if (!payoutSnap.exists) return res.status(404).json({ error: 'Payout request not found.' });
+    const payout = payoutSnap.data();
+    const affiliateId = payout.affiliateId;
+    if (!affiliateId) return res.status(400).json({ error: 'This request has no user attached — cannot update.' });
+
+    const now = new Date().toISOString();
+    let deductedCents = 0;
+
+    if (action === 'paid') {
+      // Settle ONCE (floored at 0) and flip to confirmed, both in one transaction
+      // so a double-click can't deduct the balance twice.
+      const amountCents = Math.max(0, Math.round(
+        payout.amountCents != null ? payout.amountCents : (payout.amount || 0) * 100,
+      ));
+      const userRef = db.collection('users').doc(affiliateId);
+      await db.runTransaction(async (tx) => {
+        const pSnap = await tx.get(payoutRef);
+        if (!pSnap.exists) throw new Error('Payout request vanished mid-update.');
+        if (!pSnap.data().balanceSettled) {
+          const uSnap = await tx.get(userRef);
+          const current = Math.max(0, Math.round(Number(uSnap.data()?.pendingPayout) || 0));
+          deductedCents = Math.min(current, amountCents);
+          tx.update(userRef, { pendingPayout: Math.max(0, current - amountCents) });
+        }
+        tx.update(payoutRef, { status: 'confirmed', confirmedAt: now, paidAt: now, balanceSettled: true, resolvedByAdmin: caller.uid });
+      });
+    } else {
+      // Cancel never touches the balance — the expert keeps it and can request
+      // again. `balanceSettled` stays false because nothing was deducted.
+      await payoutRef.update({ status: 'cancelled', cancelledAt: now, resolvedByAdmin: caller.uid });
+    }
+
+    // Notify the requester — best-effort, so a mail failure never fails the
+    // status change the admin just made.
+    try {
+      const apiKey = process.env.RESEND_API_KEY;
+      let toEmail = payout.affiliateEmail;
+      if (!toEmail) {
+        const uSnap = await db.collection('users').doc(affiliateId).get();
+        toEmail = uSnap.data()?.email || null;
+      }
+      if (!apiKey) {
+        console.warn('[adminResolvePayout] RESEND_API_KEY not set — skipping notification');
+      } else if (toEmail) {
+        const resend = new Resend(apiKey);
+        const paid = action === 'paid';
+        const currencyCode = String(payout.currency || DEFAULT_STRIPE_CURRENCY).toUpperCase();
+        const money = `${currencyCode} ${Number(payout.amount || 0).toFixed(2)}`;
+        const firstName = escapeHtmlPayout(String(payout.affiliateName || '').split(' ')[0] || 'there');
+        const dashboardUrl = `${(process.env.CLIENT_URL || 'https://mindgigs.com').replace(/\/$/, '')}/dashboard`;
+        const banner = paid ? '#1ab8a0' : '#f59e0b';
+        const kicker = paid ? 'Payout sent' : 'Payout update';
+        const heading = paid ? 'Your payout has been sent' : 'Your payout could not be completed';
+        const bodyText = paid
+          ? `Hi ${firstName}, your payout of <strong>${money}</strong> has been sent to the bank details you provided. Depending on your bank it can take 1&ndash;2 business days to arrive. Your pending balance has been updated in your dashboard.`
+          : `Hi ${firstName}, we weren&rsquo;t able to complete your payout request of <strong>${money}</strong>, so it has been cancelled. <strong>Your balance hasn&rsquo;t changed</strong> — you can request a payout again any time from your dashboard. If you think this was a mistake, just reply to this email.`;
+        const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <div style="background:${banner};padding:32px 40px;">
+      <div style="font-size:22px;font-weight:700;color:#ffffff;">mindGigs</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.8);margin-top:4px;">${kicker}</div>
+    </div>
+    <div style="padding:40px;">
+      <h1 style="font-size:20px;font-weight:700;color:#111827;margin:0 0 8px;">${heading}</h1>
+      <p style="font-size:14px;color:#374151;line-height:1.6;margin:0 0 24px;">${bodyText}</p>
+      <div style="text-align:center;">
+        <a href="${dashboardUrl}" style="display:inline-block;background:${banner};color:#ffffff;font-size:15px;font-weight:600;padding:14px 32px;border-radius:8px;text-decoration:none;">Open your dashboard</a>
+      </div>
+    </div>
+  </div>
+</body></html>`;
+        await resend.emails.send({
+          from: 'bookings@mindgigs.com',
+          to: [toEmail],
+          subject: paid ? `Your payout of ${money} has been sent` : 'Your payout request was cancelled',
+          html,
+        });
+        console.log(`[adminResolvePayout] ${action} ${payoutId} — notified ${toEmail}`);
+      }
+    } catch (err) {
+      console.error('[adminResolvePayout] Email notification failed:', err);
+    }
+
+    return res.status(200).json({ success: true, status: action === 'paid' ? 'confirmed' : 'cancelled', deductedCents });
+  } catch (err) {
+    console.error('[adminResolvePayout] Error:', err);
+    return res.status(500).json({ error: 'Could not update the payout. Please try again.' });
+  }
+});
+
 // ─── Newsletter ───────────────────────────────────────────────────────────────
 //
 // Experts write newsletters in their dashboard; these three endpoints own the

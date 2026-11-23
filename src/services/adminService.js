@@ -54,6 +54,17 @@ export function adminDeleteUser(targetUid) {
 }
 
 /**
+ * Marks a payout request paid, or cancels it — server-side so the expert is
+ * emailed and (for 'paid') their pending balance is settled atomically.
+ * @param {string} payoutId  the payoutRequests doc id
+ * @param {'paid'|'cancel'} action
+ * @returns {Promise<{success: boolean, status: string, deductedCents: number}>}
+ */
+export function adminResolvePayout(payoutId, action) {
+  return callAdminFunction('adminResolvePayout', { payoutId, action });
+}
+
+/**
  * Mints a custom token that signs the admin in AS another user.
  * Caller must be signed in as an admin.
  * @param {string} targetUid  uid of the profile to borrow

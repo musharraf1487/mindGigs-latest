@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { collection, onSnapshot, query, orderBy, doc, updateDoc, runTransaction } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
-import { CreditCard, CheckCircle, Clock, DollarSign, Download, Send } from 'lucide-react';
+import { CreditCard, CheckCircle, Clock, DollarSign, Download, Send, XCircle } from 'lucide-react';
 import { formatCents, formatGrouped, formatMoney, groupByCurrency } from '../../../../utils/currency';
+import { adminResolvePayout } from '../../../../services/adminService';
 
 const PAYOUT_STATUSES = ['pending', 'processing', 'sent', 'confirmed'];
 const NEXT_STATUS = { pending: 'processing', processing: 'sent', sent: 'confirmed' };
@@ -12,6 +13,7 @@ const STATUS_COLOR = {
   processing: 'var(--gl)',
   sent: 'var(--teal)',
   confirmed: 'var(--gd)',
+  cancelled: '#e84444',
 };
 
 export function Transactions({ user, notify }) {
@@ -144,20 +146,36 @@ export function Transactions({ user, notify }) {
     }
   };
 
-  // One click straight to "paid" (confirmed) + settle the balance once. Use this
-  // for a real payment you've actually sent — it deducts the amount from the
-  // user's pending balance (floored at 0, exactly once).
+  // One click straight to "paid" (confirmed). Routed through the Cloud Function
+  // (adminResolvePayout) so it settles the balance once AND emails the expert
+  // that their money is on the way — the deduction is what lowers their Pending
+  // Payout and raises Total Withdrawn in their dashboard.
   const handleMarkPaid = async (payout) => {
     if (!payout.affiliateId) { notify?.('This request has no user id attached — cannot update.', 'error'); return; }
     setUpdatingPayoutId(payout.id);
     try {
-      const now = new Date().toISOString();
-      await updateDoc(doc(db, 'payoutRequests', payout.id), { status: 'confirmed', confirmedAt: now, paidAt: now });
-      await settlePayoutBalance(payout);
-      notify?.('Payout marked paid.', 'success');
+      await adminResolvePayout(payout.id, 'paid');
+      notify?.('Payout marked paid — the expert has been notified.', 'success');
     } catch (err) {
       console.error('Failed to mark payout paid:', err);
-      notify?.('Failed to mark payout paid.', 'error');
+      notify?.(err.message || 'Failed to mark payout paid.', 'error');
+    } finally {
+      setUpdatingPayoutId(null);
+    }
+  };
+
+  // Cancel the request WITHOUT touching the balance, so the expert keeps it and
+  // can request a payout again. Routed through the function so the expert is
+  // emailed that it couldn't be completed.
+  const handleCancelPayout = async (payout) => {
+    if (!payout.affiliateId) { notify?.('This request has no user id attached — cannot update.', 'error'); return; }
+    setUpdatingPayoutId(payout.id);
+    try {
+      await adminResolvePayout(payout.id, 'cancel');
+      notify?.('Payout cancelled — the expert can request again and has been notified.', 'success');
+    } catch (err) {
+      console.error('Failed to cancel payout:', err);
+      notify?.(err.message || 'Failed to cancel payout.', 'error');
     } finally {
       setUpdatingPayoutId(null);
     }
@@ -301,7 +319,7 @@ export function Transactions({ user, notify }) {
       {/* Payout Requests — Pending → Processing → Sent → Confirmed */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)', marginBottom: '4px' }}>Payout Requests</div>
-        <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Open <strong>Details</strong> for the bank details to pay to, then <strong>Mark Paid</strong> once you&rsquo;ve sent it — that deducts the amount from the user&rsquo;s pending balance (once, floored at zero).</div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Open <strong>Details</strong> for the bank details to pay to, then <strong>Mark Paid</strong> once you&rsquo;ve sent it — that deducts the amount from the user&rsquo;s pending balance (once, floored at zero) and emails them. <strong>Cancel</strong> rejects a request without touching the balance, so the expert can request again; they&rsquo;re emailed too.</div>
       </div>
       <div className="table-wrap">
         {payouts.length > 0 ? (
@@ -323,7 +341,7 @@ export function Transactions({ user, notify }) {
                   const hasDetails = Object.values(d).some((v) => String(v || '').trim());
                   const expanded = expandedPayoutId === p.id;
                   const busy = updatingPayoutId === p.id;
-                  const done = p.status === 'confirmed';
+                  const done = p.status === 'confirmed' || p.status === 'cancelled';
                   return (
                     <React.Fragment key={p.id}>
                       <tr>
@@ -358,20 +376,28 @@ export function Transactions({ user, notify }) {
                                 <button
                                   onClick={() => handleMarkPaid(p)}
                                   disabled={busy}
+                                  title="Mark this payout as paid — settles the balance and emails the expert"
                                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', background: 'var(--teal)', color: '#fff', border: 'none' }}>
                                   <Send size={12} /> {busy ? 'Saving…' : 'Mark Paid'}
                                 </button>
                                 <button
+                                  onClick={() => handleCancelPayout(p)}
+                                  disabled={busy}
+                                  title="Cancel this request without changing the balance — the expert can request again and is emailed"
+                                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', background: 'rgba(232,68,68,0.08)', color: '#e84444', border: '1px solid rgba(232,68,68,0.2)' }}>
+                                  <XCircle size={12} /> {busy ? '…' : 'Cancel'}
+                                </button>
+                                <button
                                   onClick={() => handleDismissPayout(p)}
                                   disabled={busy}
-                                  title="Clear a duplicate/erroneous request without changing the balance"
+                                  title="Clear a duplicate/erroneous request without changing the balance or emailing (for already-paid duplicates)"
                                   style={{ padding: '6px 10px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 600, cursor: busy ? 'wait' : 'pointer', background: 'transparent', color: 'var(--mu)', border: '1px solid rgba(0,0,0,0.1)' }}>
                                   Dismiss
                                 </button>
                               </>
                             ) : (
-                              <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>
-                                {p.dismissed ? 'Dismissed' : '✓ Complete'}
+                              <span style={{ fontSize: '0.75rem', color: p.status === 'cancelled' ? '#e84444' : 'var(--mu)' }}>
+                                {p.status === 'cancelled' ? 'Cancelled' : p.dismissed ? 'Dismissed' : '✓ Complete'}
                               </span>
                             )}
                           </div>
