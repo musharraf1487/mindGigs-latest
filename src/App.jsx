@@ -16,6 +16,7 @@ import { db } from './config/firebase';
 import { collection, query, where, onSnapshot, doc, getDoc, getDocs, limit } from 'firebase/firestore';
 import { RESERVED_HANDLES, normalizeHandle } from './services/handleService';
 import { categorySlug, categoryFromSlug } from './data/categories';
+import { useCaseBySlug } from './data/useCases';
 import { captureReferralFromUrl, REFERRAL_PARAM_LEGACY } from './services/referralService';
 import { getBooking } from './services/bookingService';
 import { intentDestination, savePendingIntent, clearPendingIntent } from './services/pendingIntentService';
@@ -62,6 +63,10 @@ function getPendingPathFromLocation() {
   const parts = pathSegments();
   if (parts.length === 0) return null;
   if (parts[0].toLowerCase() === 'experts') return null;
+  // /use-cases/<slug> is its own route (getUseCaseRouteFromLocation), not a
+  // vanity handle — without this it would try to resolve an expert named
+  // "use-cases" and strand the visitor on the loading state.
+  if (parts[0].toLowerCase() === 'use-cases') return null;
   const handle = normalizeHandle(parts[0]);
   if (!handle || RESERVED_HANDLES.has(handle)) return null;
 
@@ -95,6 +100,21 @@ function getDirectoryRouteFromLocation() {
   const parts = pathSegments();
   if (parts.length === 0 || parts[0].toLowerCase() !== 'experts') return null;
   return { category: parts[1] ? categoryFromSlug(parts[1]) : null };
+}
+
+// /use-cases/<slug> — the per-use-case landing pages linked from the nav
+// dropdown. Resolves synchronously (the slug is right there in the path), so a
+// cold load goes straight to the page rather than through 'resolving-handle'.
+// An unknown slug still routes here; UseCasePage falls back to a generic label.
+function getUseCaseRouteFromLocation() {
+  const parts = pathSegments();
+  if (parts.length < 2 || parts[0].toLowerCase() !== 'use-cases') return null;
+  return { slug: parts[1].toLowerCase() };
+}
+
+// Reverse of the above, so nav() and the parser can't drift apart.
+function useCasePath(slug) {
+  return slug ? `/use-cases/${slug}` : '/use-cases';
 }
 
 // ── Static routes ─────────────────────────────────────────────────────────────
@@ -185,6 +205,10 @@ const AdminDashboard = lazy(() => import('./components/dashboards/admin/AdminDas
 const PrivacyPolicy = lazy(() => import('./components/pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
 const MakeMoneyPage = lazy(() => import('./components/pages/MakeMoneyPage').then(m => ({ default: m.MakeMoneyPage })));
 const InfoPage = lazy(() => import('./components/pages/InfoPage').then(m => ({ default: m.InfoPage })));
+// Lazy: the use-case landing pages are reached only from the nav dropdown, so
+// no cold visitor should pay for them on first paint. Placeholder for now; each
+// use case gets its own bespoke page later. See src/data/useCases.js.
+const UseCasePage = lazy(() => import('./components/pages/UseCasePage').then(m => ({ default: m.UseCasePage })));
 
 // Shown while a lazy chunk is in flight. Deliberately the same mark and
 // background as the 'resolving-handle' state below, so a cold load that passes
@@ -247,6 +271,7 @@ export default function App() {
     // from before /privacy was routable) must not override an explicit address.
     const staticRoute = getStaticRouteFromLocation();
     if (staticRoute) return staticRoute;
+    if (getUseCaseRouteFromLocation()) return 'use-case';
     if (window.history.state?.page) return resolvePage(window.history.state.page);
     if (getDirectoryRouteFromLocation()) return 'experts';
     return getPendingPathFromLocation() ? 'resolving-handle' : 'landingboard';
@@ -275,6 +300,12 @@ export default function App() {
   // filtered, rather than showing every expert for a beat and then narrowing.
   const [activeCategory, setActiveCategory] = useState(
     () => window.history.state?.category ?? getDirectoryRouteFromLocation()?.category ?? null,
+  );
+  // Which /use-cases/<slug> page is showing. Seeded from the URL so a cold load
+  // or reload on a use-case link renders the right one, and carried in history
+  // state so Back/Forward restore it.
+  const [activeUseCase, setActiveUseCase] = useState(
+    () => window.history.state?.useCaseSlug ?? getUseCaseRouteFromLocation()?.slug ?? null,
   );
   // null until the visitor picks Expert or Client on the signup role chooser —
   // an explicit "Join as an Expert"-style CTA sets it directly via nav().
@@ -573,6 +604,7 @@ export default function App() {
       if (s.becomingExpert !== undefined) setBecomingExpert(s.becomingExpert);
       if (s.signupExpertId !== undefined) setSignupExpertId(s.signupExpertId);
       if (s.category !== undefined) setActiveCategory(s.category);
+      if (s.useCaseSlug !== undefined) setActiveUseCase(s.useCaseSlug);
       if (s.activeSession !== undefined) setActiveSession(s.activeSession);
       if (s.activeBook !== undefined) setActiveBook(s.activeBook);
       // Restore (or clear) the focused offer so Back/Forward re-highlights the
@@ -949,6 +981,10 @@ export default function App() {
     if (p === 'onboarding') setBecomingExpert(!!ctx?.becomingExpert);
     if (ctx?.category !== undefined) setActiveCategory(ctx.category);
     else if (p !== 'experts') setActiveCategory(null);
+    // The use-case slug rides in ctx.useCase; cleared when navigating anywhere
+    // else so a stale slug can't render under the next visit's URL.
+    if (p === 'use-case') setActiveUseCase(ctx?.useCase ?? activeUseCase ?? null);
+    else setActiveUseCase(null);
     if (ctx?.session !== undefined) setActiveSession(ctx.session);
     else if (p !== 'booking') setActiveSession(null);
     if (ctx?.book !== undefined) setActiveBook(ctx.book);
@@ -1000,7 +1036,9 @@ export default function App() {
       // Reads ctx.category rather than the activeCategory state, which this
       // same call is still in the middle of setting above.
       urlPath = directoryPath(ctx?.category ?? activeCategory);
-    } else if (['public-profile', 'book-detail', 'blog', 'blog-post', 'experts'].includes(page) || staticRoutePath(page)) {
+    } else if (p === 'use-case') {
+      urlPath = useCasePath(ctx?.useCase ?? activeUseCase);
+    } else if (['public-profile', 'book-detail', 'blog', 'blog-post', 'experts', 'use-case'].includes(page) || staticRoutePath(page)) {
       // Leaving a page that owns a path — reset, or the address bar keeps
       // showing /privacy while the homepage renders underneath it.
       urlPath = '/';
@@ -1010,6 +1048,7 @@ export default function App() {
       page: p,
       expertId: newExpertId,
       category: ctx?.category ?? activeCategory ?? null,
+      useCaseSlug: p === 'use-case' ? (ctx?.useCase ?? activeUseCase ?? null) : null,
       signupRole: p === 'signup' ? (ctx?.role ?? null) : signupRole,
       signupExpertId: p === 'signup' ? (ctx?.expertId ?? null) : signupExpertId,
       dashboardSection: p === 'dashboard' ? (ctx?.section ?? null) : null,
@@ -1099,11 +1138,17 @@ export default function App() {
       // path resolver above), so the canonical here deliberately points at the
       // homepage rather than at the /handle that failed to resolve.
       meta = defaultMeta();
+    } else if (page === 'use-case') {
+      // Noindex for now — a placeholder. Each use case gets real, indexable
+      // meta once its bespoke page is built. The label still gives the tab and
+      // history menu something meaningful mid-build.
+      const uc = useCaseBySlug(activeUseCase);
+      meta = noindexMeta(uc ? `mindGigs for ${uc.label}` : 'Use Cases');
     } else {
       meta = noindexMeta(SEO_PAGE_LABELS[page] || 'mindGigs');
     }
     applySeo(meta);
-  }, [page, resolvedExpert, activeBook, activePost, activePostSlug, activeCategory, experts, pendingPath]);
+  }, [page, resolvedExpert, activeBook, activePost, activePostSlug, activeCategory, activeUseCase, experts, pendingPath]);
 
   return (
     <>
@@ -1140,6 +1185,7 @@ export default function App() {
         {page === 'privacy' && <PrivacyPolicy nav={nav} />}
         {page === 'makemoney' && <MakeMoneyPage nav={nav} />}
         {page === 'info' && <InfoPage nav={nav} onLogin={goToLogin} />}
+        {page === 'use-case' && <UseCasePage nav={nav} slug={activeUseCase} />}
       </Suspense>
     </>
   );

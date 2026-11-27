@@ -36,9 +36,11 @@ import {
     PenTool,
     Presentation,
     Video,
+    ChevronDown,
     Menu,
     X
 } from 'lucide-react';
+import { USE_CASES } from '../../data/useCases';
 
 import { motion, AnimatePresence } from 'motion/react';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -788,6 +790,30 @@ export function LandingBoard({ nav, onLogin, experts }) {
                             still work middle-clicked or copied, with nav() for the
                             in-app route. */}
                         <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-nav-link">Experts</a>
+                        {/* Use Cases — a hover dropdown of the audiences mindGigs
+                            serves. Each item links to /use-cases/<slug>; the
+                            bespoke page per use case is built later, so for now
+                            every one resolves to the UseCasePage placeholder.
+                            Hover-reveal is pure CSS (.lb-nav-dropdown:hover) so
+                            it needs no open/close state. */}
+                        <div className="lb-nav-dropdown">
+                            <button type="button" className="lb-nav-link lb-nav-dropdown-trigger">
+                                Use Cases
+                                <ChevronDown style={{ width: 15, height: 15 }} className="lb-nav-dropdown-caret" />
+                            </button>
+                            <div className="lb-nav-dropdown-menu">
+                                {USE_CASES.map((uc) => (
+                                    <a
+                                        key={uc.slug}
+                                        href={`/use-cases/${uc.slug}`}
+                                        onClick={(e) => { e.preventDefault(); nav('use-case', { useCase: uc.slug }); }}
+                                        className="lb-nav-dropdown-item"
+                                    >
+                                        {uc.label}
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
                         <a href="/makemoney" onClick={(e) => { e.preventDefault(); nav('makemoney'); }} className="lb-nav-link">Make Money</a>
                         <a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }} className="lb-nav-link">Help</a>
                         <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-nav-link">FAQs</a>
@@ -839,6 +865,20 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                 <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-mobile-link">Affiliates</a>
                                 {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-mobile-link">Pricing</a>}
                                 <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-mobile-link">Experts</a>
+                                {/* Use Cases — no hover on touch, so the items
+                                    are shown inline under a label instead of a
+                                    dropdown. */}
+                                <div className="lb-mobile-usecases-label">Use Cases</div>
+                                {USE_CASES.map((uc) => (
+                                    <a
+                                        key={uc.slug}
+                                        href={`/use-cases/${uc.slug}`}
+                                        onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('use-case', { useCase: uc.slug }); }}
+                                        className="lb-mobile-link lb-mobile-sublink"
+                                    >
+                                        {uc.label}
+                                    </a>
+                                ))}
                                 <a href="/makemoney" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('makemoney'); }} className="lb-mobile-link">Make Money</a>
                                 <a href="/info" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('info'); }} className="lb-mobile-link">Help</a>
                                 <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-mobile-link">FAQs</a>

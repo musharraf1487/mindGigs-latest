@@ -15,6 +15,9 @@ export const RESERVED_HANDLES = new Set([
   'affiliate-dashboard', 'client-dashboard',
   // Static routes (STATIC_ROUTES in App.jsx) — a handle here would shadow a page
   'privacy', 'makemoney', 'info',
+  // Use-case landing pages live under /use-cases/<slug>; reserve the prefix so
+  // no expert can claim the word and shadow the route.
+  'use-cases',
   // General reserved words
   'admin', 'api', 'dashboard', 'assets', 'www', 'mindgigs', 'settings',
   'help', 'support', 'terms', 'pricing', 'blog', 'ref',

@@ -755,6 +755,115 @@
   opacity: 1;
 }
 
+/* ── Use Cases hover dropdown ─────────────────────────────────────────────── */
+.lb-nav-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.lb-nav-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lb-nav-dropdown-caret {
+  transition: transform 0.2s ease;
+}
+
+.lb-nav-dropdown:hover .lb-nav-dropdown-caret {
+  transform: rotate(180deg);
+}
+
+.lb-nav-dropdown:hover .lb-nav-dropdown-trigger {
+  opacity: 1;
+}
+
+.lb-nav-dropdown-menu {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(6px);
+  /* A small gap sits between the trigger and the menu; padding-top on the
+     wrapper would be simpler but this keeps the visible panel tight. The
+     invisible bridge below keeps hover alive across the gap. */
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  background: rgba(15, 23, 42, 0.98);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 60;
+}
+
+/* Invisible bridge so the cursor can cross the gap to the menu without the
+   :hover dropping and the panel closing mid-move. */
+.lb-nav-dropdown-menu::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  height: 10px;
+}
+
+.lb-nav-dropdown:hover .lb-nav-dropdown-menu,
+.lb-nav-dropdown:focus-within .lb-nav-dropdown-menu {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(10px);
+}
+
+.lb-nav-dropdown-item {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: rgba(245, 245, 244, 0.85);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lb-nav-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--teal);
+}
+
+/* Mobile: the dropdown has no hover, so items are shown inline under a label. */
+.lb-mobile-usecases-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(245, 245, 244, 0.45);
+  margin-top: 4px;
+}
+
+.lb-mobile-sublink {
+  font-size: 1rem;
+  font-weight: 600;
+  padding-left: 12px;
+  color: rgba(245, 245, 244, 0.75);
+}
+
 .lb-btn-login {
   color: white;
   background: transparent;
