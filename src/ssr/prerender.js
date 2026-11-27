@@ -52,11 +52,13 @@ import {
   makeMoneyMeta,
   noindexMeta,
   privacyMeta,
+  useCaseMeta,
   safeImageUrl,
   serializeLd,
 } from '../utils/seo';
 import { EXPERT_CATEGORIES, categoryFromSlug, categorySlug, normalizeCategory, categoryBlurb } from '../data/categories';
 import { RESERVED_HANDLES, normalizeHandle } from '../utils/handles';
+import { USE_CASES, useCaseBySlug } from '../data/useCases';
 import { bookSlugOf, bookSlugMatches } from '../utils/slug';
 import { formatOfferPrice } from '../utils/price';
 import { syntaxToHtml } from '../utils/richTextSyntax';
@@ -416,6 +418,19 @@ function staticBody(page) {
     + `<h1>${esc(page.heading)}</h1><p>${esc(meta.description)}</p>`;
 }
 
+// Crawlable body for a /use-cases/{slug} page. The React template renders the
+// same copy client-side; this gives a crawler the headline, subtitle, intro and
+// earn paragraphs plus the CTA without waiting on hydration.
+function useCaseBody(entry) {
+  return breadcrumbs([{ name: 'Home', url: '/' }, { name: entry.menuLabel }])
+    + `<h1>${esc(entry.title)}</h1>`
+    + `<p>${esc(entry.subtitle)}</p>`
+    + `<p>${esc(entry.intro)}</p>`
+    + `<h2>How you earn on mindGigs</h2>`
+    + `<p>${esc(entry.earn)}</p>`
+    + `<p>${link(SITE_ORIGIN, 'Get started on mindGigs')}</p>`;
+}
+
 function notFoundBody() {
   return '<h1>Page not found</h1>'
     + '<p>There is no expert or page at this address. It may have been renamed.</p>'
@@ -472,6 +487,23 @@ export async function prerenderPath(rawPath, store) {
     const page = STATIC_PAGES[first];
     const experts = await store.listExperts();
     return { status: 200, head: renderHead(page.meta()), body: chrome(staticBody(page), experts) };
+  }
+
+  // /use-cases/{slug} — the per-audience landing pages. A known slug pre-renders
+  // its own indexable head and a crawlable body; the bare /use-cases parent and
+  // an unknown slug carry no page, so they stay noindex (parent) or 404 (slug).
+  if (first === 'use-cases') {
+    const slug = (parts[1] || '').toLowerCase();
+    if (!slug) {
+      return { status: 200, head: renderHead(useCaseMeta(null, null)), body: '' };
+    }
+    const entry = useCaseBySlug(slug);
+    if (!entry) {
+      const experts = await store.listExperts();
+      return { status: 404, head: renderHead(noindexMeta('Page not found')), body: chrome(notFoundBody(), experts) };
+    }
+    const experts = await store.listExperts();
+    return { status: 200, head: renderHead(useCaseMeta(entry, slug)), body: chrome(useCaseBody(entry), experts) };
   }
 
   const handle = normalizeHandle(parts[0]);
@@ -558,6 +590,7 @@ export function renderSitemap(experts, postsByHandle) {
     urlEntry(`${SITE_ORIGIN}/info`),
     urlEntry(`${SITE_ORIGIN}/privacy`),
     urlEntry(`${SITE_ORIGIN}/login`),
+    ...USE_CASES.map((uc) => urlEntry(`${SITE_ORIGIN}/use-cases/${uc.slug}`)),
     ...categoriesInUse(experts).map((c) => urlEntry(`${SITE_ORIGIN}/experts/${categorySlug(c.name)}`)),
   ];
 

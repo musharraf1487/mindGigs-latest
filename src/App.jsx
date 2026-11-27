@@ -21,7 +21,7 @@ import { captureReferralFromUrl, REFERRAL_PARAM_LEGACY } from './services/referr
 import { getBooking } from './services/bookingService';
 import { intentDestination, savePendingIntent, clearPendingIntent } from './services/pendingIntentService';
 import { bookSlugOf, bookSlugMatches, offerSlug, findOfferBySlug } from './utils/slug';
-import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, infoMeta, loginMeta, resolvingMeta } from './utils/seo';
+import { applySeo, expertMeta, bookMeta, blogMeta, blogPostMeta, directoryMeta, defaultMeta, noindexMeta, privacyMeta, makeMoneyMeta, infoMeta, loginMeta, useCaseMeta, resolvingMeta } from './utils/seo';
 
 import './styles/globals.css';
 import './styles/utilities.css';
@@ -1139,11 +1139,9 @@ export default function App() {
       // homepage rather than at the /handle that failed to resolve.
       meta = defaultMeta();
     } else if (page === 'use-case') {
-      // Noindex for now — a placeholder. Each use case gets real, indexable
-      // meta once its bespoke page is built. The label still gives the tab and
-      // history menu something meaningful mid-build.
-      const uc = useCaseBySlug(activeUseCase);
-      meta = noindexMeta(uc ? `mindGigs for ${uc.label}` : 'Use Cases');
+      // Indexable per-audience landing page; an unknown slug falls back to a
+      // noindex /use-cases canonical. Title + description live in useCases.js.
+      meta = useCaseMeta(useCaseBySlug(activeUseCase), activeUseCase);
     } else {
       meta = noindexMeta(SEO_PAGE_LABELS[page] || 'mindGigs');
     }
@@ -1185,7 +1183,7 @@ export default function App() {
         {page === 'privacy' && <PrivacyPolicy nav={nav} />}
         {page === 'makemoney' && <MakeMoneyPage nav={nav} />}
         {page === 'info' && <InfoPage nav={nav} onLogin={goToLogin} />}
-        {page === 'use-case' && <UseCasePage nav={nav} slug={activeUseCase} />}
+        {page === 'use-case' && <UseCasePage nav={nav} onLogin={goToLogin} slug={activeUseCase} />}
       </Suspense>
     </>
   );

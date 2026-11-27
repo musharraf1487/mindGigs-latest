@@ -501,6 +501,36 @@ export function infoMeta() {
 }
 
 /**
+ * /use-cases/{slug} — the per-audience landing pages (Authors, Experts, …).
+ *
+ * Indexable: each owns a fixed address, renders the same content every time,
+ * and answers a real query ("sell coaching online", "make money as an author").
+ * Title and description come from the page's own seo fields in useCases.js so
+ * the copy and the SERP snippet stay in one place. An unknown slug has no page,
+ * so it canonicalises to the /use-cases parent and is left noindex.
+ */
+export function useCaseMeta(entry, slug) {
+  if (!entry) {
+    return {
+      ...DEFAULT_META,
+      title: composeTitle('Use Cases'),
+      canonical: siteUrl('use-cases'),
+      noindex: true,
+    };
+  }
+  return {
+    ...DEFAULT_META,
+    // seoTitle already carries the brand ("mindGigs for Authors"), so it's used
+    // as-is rather than through composeTitle, which would append " — mindGigs"
+    // and say the brand twice. Falls back to composing from the headline.
+    title: entry.seoTitle ? truncate(entry.seoTitle, TITLE_MAX) : composeTitle(entry.title),
+    description: truncate(entry.seoDescription || entry.subtitle, DESC_MAX),
+    canonical: siteUrl('use-cases', slug),
+    noindex: false,
+  };
+}
+
+/**
  * A vanity URL that hasn't resolved yet.
  *
  * The app opens on `resolving-handle` and can't name the expert until the
