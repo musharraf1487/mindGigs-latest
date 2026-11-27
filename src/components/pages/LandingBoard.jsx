@@ -607,6 +607,46 @@ function OffersByRole({ nav, onStartSelling }) {
     );
 }
 
+// Shared shape for the featured carousel AND the hero background fan, so the two
+// never drift. `experts` is the full fetched list; slicing happens downstream.
+function normalizeHeroExpert(e) {
+    return {
+        id: e.id,
+        name: e.name || 'Expert',
+        // Stripped before slicing — cutting raw syntax at 60 chars can
+        // leave a dangling `**` or half a [link](url) on the card.
+        role: e.headline || toPlainText(e.bio).slice(0, 60) || 'Expert',
+        image: e.image || null,
+        expertise: e.expertise || e.skills || e.tags || [],
+        price: e.sessionPrice ? `${formatOfferPrice(e.sessionPrice, e.sessionPriceCurrency || e)}/session` : null,
+        rating: typeof e.rating === 'number' ? e.rating : (e.averageRating || 0),
+        reviews: e.reviewCount || e.reviews || 0,
+        // `verified` is the flag an admin writes; the older `isVerified`
+        // alias never existed on a user doc, which is why the highlighted
+        // card border below never appeared for anyone.
+        isVerified: e.verified === true,
+    };
+}
+
+// Faces pinned into fixed hero-fan slots for now (we'll make this shuffleable
+// later). Each is matched by name against the live expert list — no separate
+// image files; we reuse the expert's own hosted photo. `slot` is the card's
+// left-to-right position in the fan: 0 = first (far left), -1 = last (far
+// right), -2 = second-last. Token matching is order/extra-name tolerant.
+const PINNED_HERO_FACES = [
+    { tokens: ['amir', 'anzur'], slot: 0 },
+    { tokens: ['mohammad', 'anwar', 'khan'], slot: 1 },
+    { tokens: ['gohar', 'sharif'], slot: -2 },
+    { tokens: ['andy', 'thomas'], slot: -1 },
+];
+
+// All query tokens must appear in the expert's name (lowercased). Lets
+// "Mohammad Anwar Khan" match a stored "Dr. Mohammad Anwar Khan", etc.
+function nameHasTokens(name, tokens) {
+    const n = (name || '').toLowerCase();
+    return tokens.every((t) => n.includes(t));
+}
+
 export function LandingBoard({ nav, onLogin, experts }) {
     const { currentUser, userData } = useAuth();
     const isLoggedIn = !!currentUser && !!userData?.role;
@@ -620,42 +660,46 @@ export function LandingBoard({ nav, onLogin, experts }) {
     // ── Featured Experts carousel — sourced from the same expert list used by ──
     // the Experts Directory page, so both stay in sync from a single fetch.
     const liveCarouselExperts = useMemo(() => {
-        const normalized = (experts || []).map((e) => ({
-            id: e.id,
-            name: e.name || 'Expert',
-            // Stripped before slicing — cutting raw syntax at 60 chars can
-            // leave a dangling `**` or half a [link](url) on the card.
-            role: e.headline || toPlainText(e.bio).slice(0, 60) || 'Expert',
-            image: e.image || null,
-            expertise: e.expertise || e.skills || e.tags || [],
-            price: e.sessionPrice ? `${formatOfferPrice(e.sessionPrice, e.sessionPriceCurrency || e)}/session` : null,
-            rating: typeof e.rating === 'number' ? e.rating : (e.averageRating || 0),
-            reviews: e.reviewCount || e.reviews || 0,
-            // `verified` is the flag an admin writes; the older `isVerified`
-            // alias never existed on a user doc, which is why the highlighted
-            // card border below never appeared for anyone.
-            isVerified: e.verified === true,
-        }));
+        const normalized = (experts || []).map(normalizeHeroExpert);
         normalized.sort((a, b) => (b.rating || 0) - (a.rating || 0));
         return normalized.slice(0, 7);
     }, [experts]);
     const carouselLive = liveCarouselExperts.length > 0;
 
-    // Reorder the top experts into a pyramid so the highest-rated sits in the
-    // centre of the hero background fan (mirrors the Experts page carousel).
+    // Hero background fan: 7 cards, left-to-right. Four faces are PINNED into
+    // fixed slots (see PINNED_HERO_FACES — first, second, second-last, last);
+    // the remaining middle slots are filled by the top-rated live experts.
+    // Pinned faces are matched by name against the FULL expert list (not just
+    // the top 7) so a lower-rated pinned expert is still found; an unmatched
+    // name just leaves its slot to a live expert.
     const heroFanExperts = useMemo(() => {
-        const top = liveCarouselExperts;
-        if (top.length === 0) return [];
-        const result = new Array(top.length);
-        const mid = Math.floor(top.length / 2);
-        result[mid] = top[0];
-        for (let i = 1; i < top.length; i++) {
-            const offset = Math.ceil(i / 2);
-            if (i % 2 === 1) result[mid - offset] = top[i];
-            else result[mid + offset] = top[i];
+        const TOTAL = 7;
+        const pool = (experts || []).map(normalizeHeroExpert);
+        if (pool.length === 0) return [];
+
+        const result = new Array(TOTAL).fill(null);
+        const usedIds = new Set();
+
+        // Place each pinned face in its slot (negative = from the end).
+        PINNED_HERO_FACES.forEach(({ tokens, slot }) => {
+            const idx = slot < 0 ? TOTAL + slot : slot;
+            if (result[idx]) return; // slot already taken by an earlier pin
+            const match = pool.find((e) => !usedIds.has(e.id) && nameHasTokens(e.name, tokens));
+            if (match) {
+                result[idx] = match;
+                usedIds.add(match.id);
+            }
+        });
+
+        // Fill the still-empty slots with the remaining top-rated live experts.
+        const rest = pool
+            .filter((e) => !usedIds.has(e.id))
+            .sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        for (let i = 0; i < TOTAL; i++) {
+            if (!result[i] && rest.length) result[i] = rest.shift();
         }
         return result.filter(Boolean);
-    }, [liveCarouselExperts]);
+    }, [experts]);
 
     React.useEffect(() => {
         let lastScroll = window.scrollY;
