@@ -19,7 +19,6 @@ import { Messaging } from './sections/Messaging';
 
 // Selling side. (The seller Overview screen is deliberately not imported: the
 // seller nav no longer carries an Overview entry — see GROUPS.)
-import { Offers } from './expert/sections/Offers';
 import { Bookings as ExpertBookings } from './expert/sections/Bookings';
 import { Sessions } from './expert/sections/Sessions';
 import { Products } from './expert/sections/Products';
@@ -95,7 +94,6 @@ const NAV = [
   // under Sell because editing your seller profile is selling work, not
   // account admin.
   { key: 'account-expert', label: 'Expert Profile', icon: <UserIcon size={18} />, group: 'SELL', tab: 'expert' },
-  { key: 'offers', label: 'My Offers', icon: <Briefcase size={18} />, group: 'SELL' },
   { key: 'incoming-bookings', label: 'History', icon: <History size={18} />, group: 'SELL' },
   { key: 'earnings', label: 'Earnings', icon: <DollarSign size={18} />, group: 'SELL' },
   { key: 'sessions', label: '1:1 Sessions', icon: <Calendar size={18} />, group: 'SELL' },
@@ -147,10 +145,14 @@ const GROUPS = [
 
 // Where the dashboard opens, and where it lands when the current section isn't
 // available on this account (a stale deep link, or the seller half vanishing).
-const HOME_KEY = { seller: 'offers', buyer: 'overview' };
+// Custom Offerings is the seller home now that the combined "My Offers" tab is
+// gone — it's the primary place offerings are managed.
+const HOME_KEY = { seller: 'custom-offerings', buyer: 'overview' };
 
 // The profile menu and older links still say `settings`; keep them working.
-const SECTION_ALIASES = { settings: 'account-general' };
+// `offers` is the retired "My Offers" tab — any stale deep link to it now lands
+// on Custom Offerings, which absorbed it.
+const SECTION_ALIASES = { settings: 'account-general', offers: 'custom-offerings' };
 
 const OPEN_GROUPS_KEY = 'mg.sidebarOpenGroups';
 
@@ -549,7 +551,6 @@ export function Dashboard({ user, nav, logout, notify, initialSection, targetUse
       case 'purchases': return <ClientPurchases notify={notify} nav={nav} />;
 
       // Selling
-      case 'offers': return <Offers user={user} notify={notify} />;
       case 'incoming-bookings': return <ExpertBookings user={user} notify={notify} />;
       case 'sessions': return <Sessions user={user} notify={notify} />;
       case 'products': return <Products user={user} notify={notify} />;

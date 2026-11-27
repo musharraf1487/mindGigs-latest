@@ -243,7 +243,7 @@ export function Overview({ user, notify, nav, setActive }) {
   // without competing with the numbers; small because none of these is the
   // page's main event — they are shortcuts.
   const actions = [
-    { key: 'offers', label: 'New offer', icon: <Package size={15} />, primary: true, run: () => setActive?.('offers') },
+    { key: 'custom-offerings', label: 'New offer', icon: <Package size={15} />, primary: true, run: () => setActive?.('custom-offerings') },
     { key: 'profile', label: 'My profile', icon: <UserRound size={15} />, run: () => nav('public-profile', { expertId: user?.uid, expert: user }) },
     // Opens the Blog SECTION, not the public page: there is nothing to *do* on
     // a public page, whereas writing is the point of having a blog.

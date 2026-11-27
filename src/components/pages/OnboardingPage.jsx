@@ -11,7 +11,6 @@ import { BookingConfigFields } from '../common/BookingConfigFields';
 import { PriceInput } from '../common/PriceInput';
 import { defaultBookingConfig, validateBookingConfig, normalizeBookingConfig, toStoredBookingConfig } from '../../utils/bookingConfig';
 import {
-  Calendar,
   RefreshCw,
   Box,
   Paperclip,
@@ -19,6 +18,7 @@ import {
   Sparkles,
   Award,
   Plus,
+  Trash2,
   X,
   CheckCircle2,
   HelpCircle,
@@ -118,14 +118,9 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
   const [bookingConfig, setBookingConfig] = useState(defaultBookingConfig);
   const setBookingField = (key, value) => setBookingConfig((prev) => ({ ...prev, [key]: value }));
 
-  // 1:1 Session
-  const [sessionTitle, setSessionTitle] = useState('');
-  const [sessionPrice, setSessionPrice] = useState('');
   // The currency every price on this wizard is denominated in. Written to the
   // user doc on finish; the server re-reads it on every checkout.
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
-  const [sessionDesc, setSessionDesc] = useState('');
-  const [sessionDuration, setSessionDuration] = useState('60 min');
 
   // Subscription
   const [subTitle, setSubTitle] = useState('');
@@ -137,11 +132,17 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
   const [productPrice, setProductPrice] = useState('');
   const [productDesc, setProductDesc] = useState('');
 
-  // Custom Offering
-  const [customTitle, setCustomTitle] = useState('');
-  const [customType, setCustomType] = useState('');
-  const [customPrice, setCustomPrice] = useState('');
-  const [customDesc, setCustomDesc] = useState('');
+  // Custom Offerings — a repeatable list so an expert can add several during
+  // onboarding. This absorbed the old "1:1 Session" tab: a session is just a
+  // custom offering now. Each non-empty row writes one entry into
+  // customOfferingsList on finish.
+  const emptyCustomOffer = () => ({ title: '', type: '', price: '', desc: '' });
+  const [customOffers, setCustomOffers] = useState([emptyCustomOffer()]);
+  const updateCustomOffer = (i, field, value) =>
+    setCustomOffers((prev) => prev.map((o, idx) => (idx === i ? { ...o, [field]: value } : o)));
+  const addCustomOffer = () => setCustomOffers((prev) => [...prev, emptyCustomOffer()]);
+  const removeCustomOffer = (i) =>
+    setCustomOffers((prev) => (prev.length > 1 ? prev.filter((_, idx) => idx !== i) : prev));
 
   const suggestedCategory = useMemo(
     () => detectCategory({ headline, tags, bio }),
@@ -243,11 +244,12 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
 
   const steps = ['Profile Setup', 'Add First Offer'];
 
+  // Custom Offer leads: it absorbed the 1:1 Session type and is the primary
+  // thing most experts set up, so the wizard opens on it.
   const offerTabs = [
-    { label: '1:1 Session', icon: Calendar },
+    { label: 'Custom Offer', icon: Sparkles },
     { label: 'Subscription', icon: RefreshCw },
     { label: 'Digital Product', icon: Box },
-    { label: 'Custom Offer', icon: Sparkles },
     { label: 'Highlights', icon: Award },
   ];
 
@@ -292,18 +294,18 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
       // Per-item currency: every offer created here is stamped with the currency
       // chosen on this wizard. It seeds each item; the expert can later give any
       // one its own currency from the dashboard editors.
-      const newSession = sessionTitle
-        ? { title: sessionTitle, price: sessionPrice ? String(sessionPrice) : null, priceNum: Number(sessionPrice) || 0, desc: sessionDesc, duration: sessionDuration, currency }
-        : null;
       // Subscriptions are now custom offerings with isSubscription set, so the
       // onboarding plan is written into customOfferingsList rather than its own
       // list. Legacy monthly billing.
       const newSub = subTitle
         ? { title: subTitle, type: 'Subscription', price: subPrice ? String(subPrice) : null, priceNum: Number(subPrice) || 0, desc: subDesc, currency, isSubscription: true, billingPeriod: 'month', link: '' }
         : null;
-      const newCustom = customTitle
-        ? { title: customTitle, type: customType || 'Custom', price: customPrice ? String(customPrice) : null, priceNum: Number(customPrice) || 0, desc: customDesc, currency }
-        : null;
+      // Every custom-offer row with a title becomes one custom offering. The
+      // 1:1 Session tab was folded into this list, so onboarding no longer
+      // writes a separate session.
+      const newCustomOffers = customOffers
+        .filter((o) => String(o.title || '').trim())
+        .map((o) => ({ title: o.title, type: o.type || 'Custom', price: o.price ? String(o.price) : null, priceNum: Number(o.price) || 0, desc: o.desc, currency }));
 
       let newProduct = productTitle
         ? { title: productTitle, price: productPrice ? String(productPrice) : null, priceNum: Number(productPrice) || 0, desc: productDesc, currency }
@@ -327,7 +329,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
       }
 
       // Lowest non-zero price across all offers
-      const prices = [sessionPrice, subPrice, productPrice, customPrice]
+      const prices = [subPrice, productPrice, ...customOffers.map((o) => o.price)]
         .map(Number)
         .filter(v => v > 0);
       const startingPrice = prices.length > 0 ? Math.min(...prices) : 0;
@@ -363,7 +365,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
           headline,
           tags,
           bio,
-          offers: [newSession, newSub, newProduct, newCustom].filter(Boolean).map(o => o.title),
+          offers: [newSub, newProduct, ...newCustomOffers].filter(Boolean).map(o => o.title),
         }),
         categorySetManually: Boolean(categoryChoice),
         tags: tags ? tags.split(',').map(t => t.trim()).filter(Boolean) : [],
@@ -383,10 +385,13 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
         // blue tick, admin-only in firestore.rules — re-sending
         // even the same value from a stale userData would get the
         // whole profile write denied.
-        sessionsList: newSession ? [newSession] : [],
+        // Onboarding no longer creates a 1:1 session directly — a session is a
+        // custom offering now, and the dashboard's 1:1 Sessions tab still writes
+        // this list for experts who want the dedicated type.
+        sessionsList: [],
         subscriptionsList: [],
         productsList: newProduct ? [newProduct] : [],
-        customOfferingsList: [newSub, newCustom].filter(Boolean),
+        customOfferingsList: [newSub, ...newCustomOffers].filter(Boolean),
         highlightsList: newHighlight ? [newHighlight] : [],
         // Read server-side by getAvailableSlots to generate the
         // booking calendar. Every time here is wall-clock in
@@ -778,34 +783,6 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                 ))}
               </div>
 
-              {/* 1:1 Session */}
-              {offerTab === 0 && (
-                <>
-                  <div className="field">
-                    <label className="label">Session Title</label>
-                    <input className="input" placeholder="e.g. 60-min Strategy Deep Dive" value={sessionTitle} onChange={e => setSessionTitle(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label className="label">Duration</label>
-                    <select className="select w-full" value={sessionDuration} onChange={e => setSessionDuration(e.target.value)}>
-                      <option value="15 min">15 minutes</option>
-                      <option value="30 min">30 minutes</option>
-                      <option value="60 min">60 minutes</option>
-                      <option value="90 min">90 minutes</option>
-                      <option value="Custom">Custom</option>
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label className="label">Price ({currency})</label>
-                    <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 150" value={sessionPrice} onChange={setSessionPrice} />
-                  </div>
-                  <div className="field">
-                    <label className="label">Description</label>
-                    <AutoTextarea className="textarea" placeholder="What will you cover in this session?" value={sessionDesc} onChange={e => setSessionDesc(e.target.value)} />
-                  </div>
-                </>
-              )}
-
               {/* Subscription */}
               {offerTab === 1 && (
                 <>
@@ -847,33 +824,62 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                 </>
               )}
 
-              {/* Custom Offering */}
-              {offerTab === 3 && (
+              {/* Custom Offerings — repeatable: an expert can add several here,
+                  each one saved as its own offering. This tab absorbed the old
+                  1:1 Session type. */}
+              {offerTab === 0 && (
                 <>
                   <div style={{ background: 'rgba(25,181,166,0.05)', border: '1px solid rgba(25,181,166,0.15)', borderRadius: 10, padding: '12px 16px', marginBottom: 20, fontSize: '.82rem', color: 'var(--sl)' }}>
-                    Use this for anything that doesn't fit the standard types — workshops, courses, consulting packages, newsletters, group programs, etc.
+                    Use this for anything you sell — 1:1 sessions, workshops, courses, consulting packages, group programs, and more. Add as many as you like.
                   </div>
-                  <div className="field">
-                    <label className="label">Offer Title</label>
-                    <input className="input" placeholder="e.g. 8-Week Startup Bootcamp" value={customTitle} onChange={e => setCustomTitle(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label className="label">Offer Type / Format</label>
-                    <input className="input" placeholder="e.g. Online Course, Workshop, Group Program, Newsletter" value={customType} onChange={e => setCustomType(e.target.value)} />
-                  </div>
-                  <div className="field">
-                    <label className="label">Price ({currency})</label>
-                    <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 499 — leave blank if free or contact-based" value={customPrice} onChange={setCustomPrice} />
-                  </div>
-                  <div className="field">
-                    <label className="label">Description</label>
-                    <AutoTextarea className="textarea" placeholder="What's included, how it works, who it's for..." value={customDesc} onChange={e => setCustomDesc(e.target.value)} style={{ minHeight: 100 }} />
-                  </div>
+                  {customOffers.map((offer, i) => (
+                    <div
+                      key={i}
+                      style={{ border: '1px solid var(--card-border)', borderRadius: 'var(--rmd)', padding: 16, marginBottom: 16, background: 'var(--gmt)' }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                        <span style={{ fontSize: '.8rem', fontWeight: 700, color: 'var(--sl)' }}>Offer {i + 1}</span>
+                        {customOffers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeCustomOffer(i)}
+                            style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: 'var(--mu)', cursor: 'pointer', fontSize: '.78rem' }}
+                          >
+                            <Trash2 size={14} /> Remove
+                          </button>
+                        )}
+                      </div>
+                      <div className="field">
+                        <label className="label">Offer Title</label>
+                        <input className="input" placeholder="e.g. 60-min Strategy Call, 8-Week Bootcamp" value={offer.title} onChange={e => updateCustomOffer(i, 'title', e.target.value)} />
+                      </div>
+                      <div className="field">
+                        <label className="label">Offer Type / Format</label>
+                        <input className="input" placeholder="e.g. 1:1 Session, Online Course, Workshop, Group Program" value={offer.type} onChange={e => updateCustomOffer(i, 'type', e.target.value)} />
+                      </div>
+                      <div className="field">
+                        <label className="label">Price ({currency})</label>
+                        <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 499 — leave blank if free or contact-based" value={offer.price} onChange={(v) => updateCustomOffer(i, 'price', v)} />
+                      </div>
+                      <div className="field" style={{ marginBottom: 0 }}>
+                        <label className="label">Description</label>
+                        <AutoTextarea className="textarea" placeholder="What's included, how it works, who it's for..." value={offer.desc} onChange={e => updateCustomOffer(i, 'desc', e.target.value)} style={{ minHeight: 100 }} />
+                      </div>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={addCustomOffer}
+                    className="btn btn-gh"
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%' }}
+                  >
+                    <Plus size={16} /> Add another offer
+                  </button>
                 </>
               )}
 
               {/* Highlights */}
-              {offerTab === 4 && (
+              {offerTab === 3 && (
                 <>
                   <div style={{ background: 'rgba(25,181,166,0.05)', border: '1px solid rgba(25,181,166,0.15)', borderRadius: 10, padding: '12px 16px', marginBottom: 20, fontSize: '.82rem', color: 'var(--sl)' }}>
                     Showcase an award, press mention, or achievement on your profile.
