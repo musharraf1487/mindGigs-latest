@@ -41,6 +41,7 @@ import {
     X
 } from 'lucide-react';
 import { USE_CASES } from '../../data/useCases';
+import { AppPhone } from '../home/AppPhone';
 
 import { motion, AnimatePresence } from 'motion/react';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -1071,19 +1072,8 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                 </ul>
                             </div>
                         </div>
-                        <div className="mg-mock mg-reveal" aria-hidden="true">
-                            <div className="mg-mock-bar"><i /><i /><i /><div className="mg-url">mindgigs.com/session</div></div>
-                            <div className="mg-mock-screen">
-                                <div className="mg-mock-video">
-                                    <span className="mg-mock-live">Live session</span>
-                                    <div className="mg-mock-name">Ali Abdal<small>Executive Performance Strategist</small></div>
-                                </div>
-                                <div className="mg-mock-row">
-                                    <div className="mg-mock-price">$450<small>60-minute session</small></div>
-                                    <span className="mg-mock-join">Join session</span>
-                                </div>
-                                <div className="mg-mock-tags"><span>Verified</span><span>4.9 ★</span><span>Calendar synced</span></div>
-                            </div>
+                        <div className="mg-why-phone mg-reveal" aria-hidden="true">
+                            <AppPhone />
                         </div>
                     </div>
                 </div>

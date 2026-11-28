@@ -71,22 +71,60 @@
 .mg-reason ul { list-style: none; display: flex; flex-direction: column; gap: 9px; margin-left: 234px; padding: 0; }
 .mg-reason li { color: rgba(255,255,255,.8); font-size: 0.9rem; display: flex; gap: 10px; }
 .mg-reason li::before { content: "✓"; color: var(--teal); font-weight: 700; }
-.mg-mock { background: linear-gradient(165deg, #1C3050, #122036); border: 1px solid rgba(255,255,255,.12); border-radius: 24px; padding: 20px; box-shadow: 0 30px 70px rgba(0,0,0,.45); }
-.mg-mock-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
-.mg-mock-bar i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.2); }
-.mg-mock-bar .mg-url { margin-left: 8px; flex: 1; background: rgba(255,255,255,.07); border-radius: 8px; padding: 5px 12px; font-size: 0.72rem; color: rgba(255,255,255,.5); font-family: var(--fb); }
-.mg-mock-screen { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 16px; padding: 18px; }
-.mg-mock-video { aspect-ratio: 16/10; border-radius: 12px; background: linear-gradient(150deg, #274364, #16293F); position: relative; overflow: hidden; display: flex; align-items: flex-end; padding: 14px; }
-.mg-mock-video::after { content: ""; position: absolute; width: 120px; height: 120px; right: -30px; top: -30px; border-radius: 50%; background: radial-gradient(circle, rgba(25,181,166,.3), transparent 70%); }
-.mg-mock-live { background: rgba(25,181,166,.18); color: var(--teal); border: 1px solid rgba(25,181,166,.4); font-family: var(--fb); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; border-radius: 999px; padding: 4px 11px; position: absolute; top: 12px; left: 12px; }
-.mg-mock-name { color: #fff; font-family: var(--fb); font-weight: 700; font-size: 0.9rem; position: relative; z-index: 2; }
-.mg-mock-name small { display: block; font-weight: 400; font-size: 0.74rem; color: rgba(255,255,255,.6); margin-top: 2px; }
-.mg-mock-row { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
-.mg-mock-price { font-family: var(--fb); font-weight: 800; color: #fff; font-size: 1.2rem; }
-.mg-mock-price small { font-weight: 400; font-size: 0.75rem; color: rgba(255,255,255,.55); display: block; }
-.mg-mock-join { background: var(--teal); color: #fff; font-family: var(--fb); font-weight: 700; font-size: 0.8rem; border-radius: 999px; padding: 9px 20px; }
-.mg-mock-tags { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-.mg-mock-tags span { font-size: 0.72rem; color: rgba(255,255,255,.6); background: rgba(255,255,255,.06); border-radius: 999px; padding: 5px 12px; }
+/* ── 2b. AppPhone — animated phone mockup (replaces the old browser card) ── */
+.ap-phone { width: 100%; max-width: 300px; margin: 0 auto; pointer-events: none; -webkit-user-select: none; user-select: none; }
+.ap-frame { aspect-ratio: 300 / 614; display: flex; padding: 9px; border-radius: 44px;
+  background: linear-gradient(160deg, #0A1526, #060C16);
+  border: 1px solid rgba(255,255,255,.1);
+  box-shadow: 0 30px 70px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.04); }
+.ap-screen { flex: 1; display: flex; flex-direction: column; overflow: hidden; border-radius: 36px;
+  background: linear-gradient(180deg, #0E1A2B, #0B1422); position: relative; }
+.ap-status { display: flex; align-items: center; justify-content: space-between; padding: 11px 20px 3px;
+  font-family: var(--fb); font-size: 0.6rem; font-weight: 600; color: rgba(255,255,255,.7); }
+.ap-status-ind { display: flex; gap: 3px; }
+.ap-status-ind i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.45); }
+.ap-appbar { display: flex; align-items: center; justify-content: space-between; padding: 7px 16px 8px; }
+.ap-brand { display: flex; align-items: center; gap: 8px; }
+.ap-logo { width: 22px; height: 22px; border-radius: 7px; background: var(--teal); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-family: var(--fb); font-weight: 800; font-size: 0.82rem; }
+.ap-word { color: #fff; font-family: var(--fb); font-weight: 700; font-size: 0.95rem; letter-spacing: -0.01em; }
+.ap-word b { color: var(--teal); font-weight: 700; }
+.ap-gear { color: rgba(255,255,255,.5); }
+.ap-tagline { margin: 0; padding: 0 16px 11px; font-family: var(--fb); font-size: 0.68rem; color: rgba(255,255,255,.5); }
+.ap-anim { flex: 1; display: flex; flex-direction: column; gap: 11px; padding: 0 14px 6px;
+  animation: apIn 0.55s cubic-bezier(.22,.61,.36,1); }
+@keyframes apIn { from { opacity: 0; transform: translateY(11px); } to { opacity: 1; transform: translateY(0); } }
+.ap-chip { align-self: flex-start; background: rgba(25,181,166,.16); color: var(--teal);
+  border: 1px solid rgba(25,181,166,.4); border-radius: 999px; padding: 5px 13px;
+  font-family: var(--fb); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.02em; }
+.ap-card { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 18px;
+  padding: 13px; display: flex; flex-direction: column; gap: 10px; }
+.ap-card-head { display: flex; align-items: center; gap: 10px; }
+.ap-avatar { width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; color: #fff;
+  background: linear-gradient(135deg, #2C4A6E, #1A2C44); display: flex; align-items: center; justify-content: center;
+  font-family: var(--fb); font-weight: 700; font-size: 0.78rem; }
+.ap-id { flex: 1; min-width: 0; }
+.ap-name { display: flex; align-items: center; gap: 4px; color: #fff; font-family: var(--fb); font-weight: 700; font-size: 0.82rem; }
+.ap-tick { color: var(--teal); flex-shrink: 0; }
+.ap-role { color: rgba(255,255,255,.55); font-family: var(--fb); font-size: 0.68rem; margin-top: 1px; }
+.ap-time { flex-shrink: 0; color: rgba(255,255,255,.4); font-family: var(--fb); font-size: 0.64rem; }
+.ap-post { margin: 0; color: rgba(255,255,255,.82); font-family: var(--fb); font-size: 0.76rem; line-height: 1.45; }
+.ap-cover { height: 90px; border-radius: 12px; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, #1E3A5A, #16293F); }
+.ap-cover::after { content: ""; position: absolute; width: 90px; height: 90px; right: -22px; top: -22px;
+  border-radius: 50%; background: radial-gradient(circle, rgba(25,181,166,.28), transparent 70%); }
+.ap-stats { display: flex; gap: 16px; }
+.ap-stats span { display: flex; align-items: center; gap: 5px; color: rgba(255,255,255,.6); font-family: var(--fb); font-size: 0.7rem; }
+.ap-cta { display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--teal); border-radius: 11px; padding: 10px 14px; margin-top: 1px; }
+.ap-cta.has-price { justify-content: space-between; }
+.ap-cta-label { color: #fff; font-family: var(--fb); font-weight: 700; font-size: 0.78rem; }
+.ap-cta-price { color: rgba(255,255,255,.92); font-family: var(--fb); font-weight: 700; font-size: 0.78rem; }
+.ap-tabs { margin-top: auto; display: flex; justify-content: space-around; padding: 9px 4px 11px;
+  border-top: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02); }
+.ap-tab { display: flex; flex-direction: column; align-items: center; gap: 3px;
+  color: rgba(255,255,255,.4); font-family: var(--fb); font-size: 0.56rem; font-weight: 600; }
+.ap-tab-on { color: var(--teal); }
 
 /* ── 3. offers by role ── */
 .mg-offers { background: #fff; border-top: 1px solid #E2EAEA; border-bottom: 1px solid #E2EAEA; }
@@ -178,6 +216,7 @@
   .mg-reveal { opacity: 1; transform: none; transition: none; }
   .mg-stage-scene, .mg-stage-glow, .mg-scan, .mg-wave i, .mg-stage-badge i { animation: none; }
   .mg-fade { animation: none; }
+  .ap-anim { animation: none; }
 }
 
 @media (max-width: 1000px) {
@@ -231,4 +270,5 @@
 @media (max-width: 400px) {
   .mg-aff-nums { grid-template-columns: 1fr; }
   .mg-idea { padding: 16px 18px 16px 22px; }
+  .ap-phone { max-width: 268px; }
 }
