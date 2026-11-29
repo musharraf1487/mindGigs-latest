@@ -6,7 +6,6 @@ import { db } from '../../../../config/firebase';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
-import { CurrencySelect } from '../../../common/CurrencySelect';
 import { formatOfferPrice } from '../../../../utils/price';
 import { offerSlug } from '../../../../utils/slug';
 import { toPlainText } from '../../../../utils/richTextSyntax';
@@ -405,7 +404,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                       : 'Price '}
                     <span className={form.isSubscription ? 'req' : 'opt'}>{form.isSubscription ? '*' : '(optional)'}</span>
                   </label>
-                  <PriceInput currency={form.currency} value={form.price} onChange={(v) => set('price', v)} placeholder={form.isSubscription ? 'e.g. 199' : 'e.g. 500 or leave blank'} />
+                  <PriceInput currency="USD" value={form.price} onChange={(v) => set('price', v)} placeholder={form.isSubscription ? 'e.g. 199' : 'e.g. 500 or leave blank'} />
                 </div>
 
                 {form.isSubscription && (
@@ -426,10 +425,6 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                     </div>
                   </div>
                 )}
-                <div className="mg-field is-short">
-                  <label className="mg-field-label">Currency <span className="req">*</span></label>
-                  <CurrencySelect value={form.currency} onChange={(v) => set('currency', v)} />
-                </div>
               </div>
 
               <div className="mg-form-group">
@@ -453,7 +448,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                   <InstallmentFields
                     config={form.installments}
                     priceCents={priceCents}
-                    currency={form.currency}
+                    currency="USD"
                     onChange={(next) => set('installments', next)}
                   />
                 </div>

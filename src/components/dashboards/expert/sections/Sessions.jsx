@@ -5,7 +5,6 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../../../config/firebase';
 import { ReorderArrows } from '../../../common/ReorderArrows';
 import { PriceInput } from '../../../common/PriceInput';
-import { CurrencySelect } from '../../../common/CurrencySelect';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { formatOfferPrice } from '../../../../utils/price';
 import { currencyOf } from '../../../../utils/currency';
@@ -74,11 +73,7 @@ function SessionModal({ session, onSave, onClose, onDelete }) {
                 </div>
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
-                  <PriceInput currency={form.currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 250" required />
-                </div>
-                <div className="mg-field is-short">
-                  <label className="mg-field-label">Currency <span className="req">*</span></label>
-                  <CurrencySelect value={form.currency} onChange={(v) => set('currency', v)} />
+                  <PriceInput currency="USD" value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 250" required />
                 </div>
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Duration</label>

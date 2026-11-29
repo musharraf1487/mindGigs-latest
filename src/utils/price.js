@@ -49,6 +49,29 @@ export function parsePriceCents(priceStr) {
   return isNaN(num) ? 0 : Math.round(num * 100);
 }
 
+// Split a stored offer price into its numeric amount (in the USD base) and any
+// trailing suffix, for the visitor-facing dual display (the Price component).
+//
+//   "199"               → { amount: 199,   suffix: ''    }
+//   "$1,299.50/mo"      → { amount: 1299.5, suffix: '/mo' }
+//   "Contact for price" → { amount: null,  suffix: ''    }   (passthrough text)
+//   "" / null           → { amount: null,  suffix: ''    }
+//
+// A null amount means "not a number" — the caller renders the raw text as-is
+// (an unpriced "Custom" offering) and shows no conversion. Any leading currency
+// symbol is stripped first, mirroring formatOfferPrice, so a legacy "$199"
+// parses to 199.
+export function parsePriceParts(raw) {
+  if (raw === null || raw === undefined) return { amount: null, suffix: '', raw: '' };
+  const str = String(raw).trim().replace(LEADING_SYMBOL, '');
+  if (str === '') return { amount: null, suffix: '', raw: '' };
+  const match = str.match(/^(\d[\d,]*)(\.\d+)?(.*)$/);
+  if (!match) return { amount: null, suffix: '', raw: String(raw).trim() };
+  const [, intPart, decPart = '', suffix = ''] = match;
+  const amount = parseFloat(intPart.replace(/,/g, '') + decPart);
+  return { amount: Number.isFinite(amount) ? amount : null, suffix: suffix.trim(), raw: String(raw).trim() };
+}
+
 export function formatOfferPrice(price, currency) {
   if (price === null || price === undefined || price === '') return '';
   const cur = currencyOf(currency);

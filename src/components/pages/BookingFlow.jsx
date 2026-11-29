@@ -19,6 +19,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { formatOfferPrice } from '../../utils/price';
 import { formatCents } from '../../utils/currency';
+import { Price } from '../common/Price';
 import { formatTime12hr } from '../../utils/bookingConfig';
 import {
   getUserTimezone, convertTimezone, getTimezoneLabel, sameZone,
@@ -983,9 +984,20 @@ export function BookingFlow({ nav, notify, expert, session }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, paddingTop: 14, alignItems: 'baseline' }}>
                 <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)' }}>{isPrepaid ? 'Paid' : 'Total'}</span>
                 <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: isPrepaid ? 'var(--teal)' : 'var(--gd)' }}>
-                  {isPrepaid ? <>✓ {sessionPrice}</> : (discountCents > 0 ? formatCents(chargedCents, sessionCurrency) : sessionPrice)}
+                  {isFreeCall
+                    ? 'Free'
+                    : isPrepaid
+                      ? <>✓ <Price amount={prepaidCents / 100} /></>
+                      : (discountCents > 0 ? <Price amount={chargedCents / 100} /> : <Price amount={rawSessionPrice} />)}
                 </span>
               </div>
+              {/* Honesty line — only when a card charge happens on this flow. */}
+              {!noChargeNow && (
+                <div className="mg-price-note" style={{ marginTop: 10 }}>
+                  Converted prices are indicative — your card is charged in US dollars,
+                  and your bank or Stripe may convert at its own rate at checkout.
+                </div>
+              )}
             </div>
 
             {noChargeNow ? (

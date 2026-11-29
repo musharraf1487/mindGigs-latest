@@ -1321,7 +1321,7 @@ async function requireAdmin(req, res) {
  * functions/ has its own package.json and can't import from the Vite app.
  * KEEP THE TWO LISTS IN SYNC.
  */
-const SUPPORTED_STRIPE_CURRENCIES = new Set(['usd', 'gbp', 'eur', 'cad', 'sar', 'aed', 'pkr']);
+const SUPPORTED_STRIPE_CURRENCIES = new Set(['usd', 'gbp', 'eur', 'cad', 'sar', 'aed', 'pkr', 'inr']);
 const DEFAULT_STRIPE_CURRENCY = 'usd';
 
 /**
@@ -1342,6 +1342,7 @@ const STRIPE_CURRENCY_DISPLAY = {
   sar: { symbol: 'SR', space: true, minorUnits: 100 },
   aed: { symbol: 'AED', space: true, minorUnits: 100 },
   pkr: { symbol: 'Rs', space: true, minorUnits: 100 },
+  inr: { symbol: '₹', space: false, minorUnits: 100 },
 };
 
 /** 68000, 'gbp' -> "£680.00". Mirrors formatCents() in src/utils/currency.js. */
@@ -1407,6 +1408,20 @@ async function expertStripeCurrency(expertId) {
  * @returns {Promise<string>} a lowercase Stripe currency code
  */
 async function resolveItemCurrency({ saleType, expertId, title, duration, bookRef }) {
+  // ── USD-base pivot (2026-11-29) ───────────────────────────────────────────
+  // The platform now prices EVERY item in one base currency — USD — which is
+  // the single source of truth. Buyers browsing the site are shown a converted
+  // price in their own local currency for guidance only (the "CA$900 (≈ $650)"
+  // dual display); that conversion is never the amount charged. The charge is
+  // always taken in USD, and Stripe's adaptive pricing still lets a card buyer
+  // settle in their own currency at Stripe's rate at checkout. Sellers no
+  // longer pick a per-item currency, so there is nothing to resolve: USD always.
+  //
+  // The former per-seller lookup is kept below, unreachable, as a record of the
+  // model it replaced — see the git history if it ever needs reviving.
+  return DEFAULT_STRIPE_CURRENCY;
+
+  /* eslint-disable no-unreachable */
   if (!expertId) return DEFAULT_STRIPE_CURRENCY;
   try {
     const snap = await db.collection('users').doc(expertId).get();
@@ -1459,6 +1474,7 @@ async function resolveItemCurrency({ saleType, expertId, title, duration, bookRe
     console.error('[resolveItemCurrency] lookup failed, defaulting to USD:', err);
     return DEFAULT_STRIPE_CURRENCY;
   }
+  /* eslint-enable no-unreachable */
 }
 
 // ─── Helper: validate a checkout coupon ───────────────────────────────────────
@@ -5035,6 +5051,90 @@ exports.adminRefreshFxRates = onRequest({ secrets: ['CLIENT_URL'] }, async (req,
   } catch (err) {
     console.error('[adminRefreshFxRates] Error:', err);
     return res.status(502).json({ error: 'Could not reach the exchange-rate provider.' });
+  }
+});
+
+// ─── geoCurrency ──────────────────────────────────────────────────────────────
+/**
+ * Guess a visitor's preferred display currency from their IP country.
+ *
+ * DISPLAY ONLY. Like the FX rates, this never decides a charge — it only seeds
+ * which currency the dual price display opens in. The visitor's own choice,
+ * saved in localStorage, always overrides whatever this returns, so a wrong
+ * guess is a one-click fix and never a wrong charge.
+ *
+ * The IP is read from `x-forwarded-for` (the real client, since the SPA calls
+ * this endpoint cross-origin so Cloud Functions sees the browser's address, not
+ * a proxy's). The IP→country lookup is done SERVER-side against a free, keyless
+ * geo service so the client never talks to a third party and the visitor's IP
+ * is never handed to the browser. Country→currency is mapped to the small set
+ * the platform can price in; everything else falls back to USD.
+ *
+ * Every failure path answers `{ currency: "USD" }` with 200, never an error:
+ * the caller must always get a usable currency, and USD is the base, so a
+ * failed guess simply shows the real base price with no conversion.
+ */
+const GEO_COUNTRY_TO_CURRENCY = {
+  US: 'USD', GB: 'GBP', PK: 'PKR', IN: 'INR', CA: 'CAD', SA: 'SAR', AE: 'AED',
+  IE: 'EUR', DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR',
+  BE: 'EUR', AT: 'EUR', PT: 'EUR', FI: 'EUR', GR: 'EUR', LU: 'EUR',
+};
+
+/** First public IP in x-forwarded-for; null for private/loopback/empty. */
+function clientIpFromRequest(req) {
+  const chain = String(req.headers['x-forwarded-for'] || req.ip || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const ip of chain) {
+    // Skip private/loopback ranges — in them a geo lookup is pointless and
+    // leaks nothing useful. Covers IPv4 private blocks and IPv6 loopback/ULA.
+    if (/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd|fe80)/i.test(ip)) continue;
+    return ip;
+  }
+  return null;
+}
+
+async function countryFromIp(ip) {
+  // Two keyless providers, tried in order, each with a tight timeout so a slow
+  // geo service never stalls first paint of a price.
+  const providers = [
+    { url: `https://ipwho.is/${encodeURIComponent(ip)}`, pick: (b) => (b && b.success !== false ? b.country_code : null) },
+    { url: `https://ipapi.co/${encodeURIComponent(ip)}/country/`, pick: null }, // plain-text 2-letter body
+  ];
+  for (const p of providers) {
+    try {
+      const res = await fetch(p.url, { signal: AbortSignal.timeout(3000) });
+      if (!res.ok) continue;
+      if (p.pick) {
+        const body = await res.json();
+        const cc = p.pick(body);
+        if (cc) return String(cc).toUpperCase();
+      } else {
+        const text = (await res.text()).trim();
+        if (/^[A-Za-z]{2}$/.test(text)) return text.toUpperCase();
+      }
+    } catch (_) { /* try the next provider */ }
+  }
+  return null;
+}
+
+exports.geoCurrency = onRequest(async (req, res) => {
+  setCors(res, req);
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  // Per-visitor answer — cache in the browser only, never shared by a CDN.
+  res.set('Cache-Control', 'private, max-age=3600');
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+
+  try {
+    const ip = clientIpFromRequest(req);
+    if (!ip) return res.status(200).json({ currency: 'USD', country: null, source: 'no-ip' });
+    const country = await countryFromIp(ip);
+    const currency = (country && GEO_COUNTRY_TO_CURRENCY[country]) || 'USD';
+    return res.status(200).json({ currency, country: country || null, source: country ? 'ip' : 'fallback' });
+  } catch (err) {
+    console.error('[geoCurrency] Error:', err);
+    return res.status(200).json({ currency: 'USD', country: null, source: 'error' });
   }
 });
 

@@ -9,6 +9,8 @@
 
 import React, { useEffect, useRef, useMemo } from 'react';
 import { formatOfferPrice } from '../../utils/price';
+import { Price } from '../common/Price';
+import { CurrencySwitcher } from '../common/CurrencySwitcher';
 import { useAuth } from '../../context/AuthContext';
 import { savePendingIntent } from '../../services/pendingIntentService';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -619,7 +621,7 @@ function normalizeHeroExpert(e) {
         role: e.headline || toPlainText(e.bio).slice(0, 60) || 'Expert',
         image: e.image || null,
         expertise: e.expertise || e.skills || e.tags || [],
-        price: e.sessionPrice ? `${formatOfferPrice(e.sessionPrice, e.sessionPriceCurrency || e)}/session` : null,
+        price: e.sessionPrice || null,
         rating: typeof e.rating === 'number' ? e.rating : (e.averageRating || 0),
         reviews: e.reviewCount || e.reviews || 0,
         // `verified` is the flag an admin writes; the older `isVerified`
@@ -865,7 +867,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                     </div>
 
                     <div className="lb-nav-actions">
-
+                        <CurrencySwitcher variant="dark" className="lb-hidden-sm" />
                         {isLoggedIn ? (
                             <ProfileMenu nav={nav} dark />
                         ) : (
@@ -1313,7 +1315,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                                 WebkitBoxOrient: 'vertical', overflow: 'hidden',
                                             }}>{expert.role}</p>
                                             {expert.price && (
-                                                <p style={{ fontSize: '0.78rem', color: 'var(--teal)', fontWeight: 700, marginTop: 6 }}>{expert.price}</p>
+                                                <p style={{ fontSize: '0.78rem', color: 'var(--teal)', fontWeight: 700, marginTop: 6 }}><Price amount={expert.price} suffix="/session" /></p>
                                             )}
                                         </div>
                                     </motion.div>
@@ -1423,10 +1425,13 @@ export function LandingBoard({ nav, onLogin, experts }) {
                     </div>
                     <div className="lb-footer-bottom">
                         <div className="lb-footer-copy">© 2026 mindGigs.  All rights reserved.</div>
-                        <div className="lb-footer-socials">
-                            <div className="lb-social-dot" />
-                            <div className="lb-social-dot" />
-                            <div className="lb-social-dot" />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                            <CurrencySwitcher variant="footer" />
+                            <div className="lb-footer-socials">
+                                <div className="lb-social-dot" />
+                                <div className="lb-social-dot" />
+                                <div className="lb-social-dot" />
+                            </div>
                         </div>
                     </div>
                 </div>

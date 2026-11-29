@@ -8,7 +8,6 @@ import { offerSlug } from '../../../../utils/slug';
 import { toPlainText } from '../../../../utils/richTextSyntax';
 import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
-import { CurrencySelect } from '../../../common/CurrencySelect';
 import { currencyOf } from '../../../../utils/currency';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 
@@ -131,17 +130,12 @@ function OfferModal({ offer, onSave, onClose }) {
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
                   <PriceInput
-                    currency={form.currency}
+                    currency="USD"
                     value={form.price}
                     onChange={v => set('price', v)}
                     placeholder={form.category === 'Subscription' ? '199/mo' : '250'}
                     required
                   />
-                </div>
-
-                <div className="mg-field is-short">
-                  <label className="mg-field-label">Currency <span className="req">*</span></label>
-                  <CurrencySelect value={form.currency} onChange={v => set('currency', v)} />
                 </div>
 
                 {form.category === 'Session' && (

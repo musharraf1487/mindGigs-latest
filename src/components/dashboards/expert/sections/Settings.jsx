@@ -528,28 +528,15 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
           </div>
 
           <div style={{ marginBottom: '24px' }}>
-            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Account &amp; payout currency</label>
-            <select
-              className="input"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              style={{ width: '100%' }}
-            >
-              {CURRENCY_OPTIONS.map((c) => (
-                <option key={c.code} value={c.code}>{c.symbol} — {c.label} ({c.code})</option>
-              ))}
-            </select>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Pricing currency</label>
+            <div className="input" style={{ width: '100%', display: 'flex', alignItems: 'center', background: 'rgba(15,23,42,0.04)', color: 'var(--gd)' }}>
+              $ — US Dollar (USD)
+            </div>
             <span style={{ display: 'block', marginTop: '6px', fontSize: '0.75rem', color: 'var(--mu)' }}>
-              Your account default: new offers start in this currency and your earnings totals are
-              shown in it. Each session, product, subscription and book now carries <strong>its own</strong>{' '}
-              currency, set when you create or edit it — so you can price different items in different
-              currencies. Buyers can still pay in their own currency; Stripe converts at checkout.
-              {currency !== DEFAULT_CURRENCY && (
-                <>
-                  {' '}Note: bank transfer is only available on {DEFAULT_CURRENCY}-priced items, so
-                  those buyers pay by card.
-                </>
-              )}
+              Every price on mindGigs is set and charged in US dollars — the single base currency.
+              Visitors browsing your profile see each price converted into their own local currency for
+              guidance, with the US-dollar amount beside it; the charge is always taken in USD, and a
+              card buyer may be converted by Stripe at their own rate at checkout.
             </span>
             {currencyChanged && (
               <div style={{ marginTop: '10px', padding: '12px 14px', borderRadius: 8, background: 'rgba(255,155,81,0.1)', border: '1px solid rgba(255,155,81,0.25)', fontSize: '0.78rem', color: 'var(--gd)' }}>

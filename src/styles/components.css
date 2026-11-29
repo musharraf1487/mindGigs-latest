@@ -1272,3 +1272,88 @@
   .chip-scroller-arrow.is-left { left: 0; }
   .chip-scroller-arrow.is-right { right: 0; }
 }
+
+/* ── Visitor-facing dual price display (Price.jsx) ────────────────────────────
+   The main number inherits the price container's own weight/size/colour so it
+   looks exactly as it did before multi-currency. Only the "(≈ $650)" bracket is
+   styled here: smaller, muted, and allowed to drop to its own line on a narrow
+   card rather than forcing the main price to wrap mid-number. */
+.mg-price {
+  display: inline;
+}
+.mg-price-main {
+  white-space: nowrap;
+}
+.mg-price-usd {
+  font-size: 0.78em;
+  font-weight: 500;
+  color: var(--mu);
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  /* On the narrowest screens let the bracket wrap under the main number so a
+     long converted amount (Rs 185,000) never collides with it. */
+  .mg-price-usd { display: inline-block; }
+}
+
+/* The one-line honesty note under a price that leads into checkout. */
+.mg-price-note {
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--mu);
+  margin-top: 6px;
+}
+
+/* ── Currency switcher (CurrencySwitcher.jsx) ─────────────────────────────── */
+.mg-cur-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 5px 10px;
+  user-select: none;
+  line-height: 1;
+}
+.mg-cur-switch-icon { width: 15px; height: 15px; flex: none; opacity: 0.85; }
+.mg-cur-switch-label { display: none; }
+.mg-cur-switch select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  outline: none;
+}
+.mg-cur-switch select option { color: #0f172a; }
+
+/* Dark public navbar (over the hero/teal bar). */
+.mg-cur-switch--dark {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.mg-cur-switch--dark:hover { background: rgba(255, 255, 255, 0.2); }
+
+/* Light surfaces (profile header, dashboard shell, footer). */
+.mg-cur-switch--light {
+  color: var(--tx, #0f172a);
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+}
+.mg-cur-switch--light:hover { background: rgba(15, 23, 42, 0.09); }
+
+/* Footer variant — muted to sit quietly in the footer row. */
+.mg-cur-switch--footer {
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.mg-cur-switch--footer select option { color: #0f172a; }

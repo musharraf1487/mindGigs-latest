@@ -40,7 +40,8 @@ import { bookSlugOf, offerSlug } from '../../utils/slug';
 import { offeringCategoryOf, orderedOfferingCategories } from '../../data/categories';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
-import { ApproxPrice } from '../common/ApproxPrice';
+import { Price } from '../common/Price';
+import { CurrencySwitcher } from '../common/CurrencySwitcher';
 import { renderFormattedText } from '../../utils/richText';
 import { parseRichText } from '../../utils/richTextSyntax';
 import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef } from '../../utils/book';
@@ -301,7 +302,11 @@ export function OrderSummaryModal({
                 whiteSpace: 'nowrap',
               }}
             >
-              {priceLabel}
+              <Price
+                amount={item.price}
+                suffix={type === 'subscription' && item.price ? periodShort : undefined}
+                fallback="—"
+              />
             </div>
           </div>
         </div>
@@ -370,7 +375,16 @@ export function OrderSummaryModal({
               Total
             </span>
             <span style={{ fontFamily: 'var(--fu)', fontWeight: 800, fontSize: '1.3rem', color: 'var(--gd)' }}>
-              {totalLabel}
+              <Price
+                amount={totalCents / 100}
+                suffix={type === 'subscription' && discountCents === 0 ? periodShort : undefined}
+                fallback="—"
+              />
+              {discountCents > 0 && type === 'subscription' && (
+                <span style={{ fontSize: '.8rem', fontWeight: 600, color: 'var(--mu)' }}>
+                  {period === 'year' ? ' first year' : ' first month'}
+                </span>
+              )}
             </span>
           </div>
           {discountCents > 0 && type === 'subscription' && (
@@ -378,6 +392,12 @@ export function OrderSummaryModal({
               Then {priceLabel} — the discount applies to your first {period === 'year' ? 'year' : 'month'}.
             </div>
           )}
+          {/* Honesty line: the converted figures above are a guide; the card is
+              charged in the listing currency (USD). One sentence, muted. */}
+          <div className="mg-price-note" style={{ marginTop: 10 }}>
+            Converted prices are indicative — your card is charged in US dollars,
+            and your bank or Stripe may convert at its own rate at checkout.
+          </div>
         </div>
 
         <button
@@ -1233,6 +1253,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           </div>
 
           <div className="lb-nav-actions">
+            <CurrencySwitcher variant="dark" className="lb-hidden-sm" />
             {/* Share opens a panel rather than copying straight to the
                 clipboard. A silent copy can only ever hand over one thing, and
                 there are two worth having here — the link and a QR of it — plus
@@ -1533,7 +1554,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                   <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                    {formatOfferPrice(s.price, s.currency || expert)}<ApproxPrice amount={s.price} from={s.currency || expert} />
+                    <Price amount={s.price} />
                   </div>
                   {/* No auth gate here — see handleBookCall: the calendar is
                       public and BookingFlow asks for the account once a slot is
@@ -1570,8 +1591,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                     {c.price && (
                       <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                        {formatOfferPrice(c.price, c.currency || expert)}<ApproxPrice amount={c.price} from={c.currency || expert} />
-                        {c.isSubscription && <span style={{ fontSize: '.8rem', fontWeight: 600, color: 'var(--mu)' }}>{c.billingPeriod === 'year' ? '/yr' : '/mo'}</span>}
+                        <Price amount={c.price} suffix={c.isSubscription ? (c.billingPeriod === 'year' ? '/yr' : '/mo') : undefined} />
                       </div>
                     )}
                     <div style={{ display: 'flex', gap: 8 }}>
@@ -1683,7 +1703,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   </div>
                   <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontFamily: 'var(--fu)', fontSize: '1.15rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-                      {formatOfferPrice(p.price, p.currency || expert)}<ApproxPrice amount={p.price} from={p.currency || expert} />
+                      <Price amount={p.price} />
                     </span>
                     <button
                       className="btn btn-pr btn-sm"
@@ -1765,7 +1785,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   </div>
                   <div style={{ marginTop: 'auto', paddingTop: 6 }}>
                     <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
-                      {formatOfferPrice(b.price, b.currency || expert)}<ApproxPrice amount={b.price} from={b.currency || expert} />
+                      <Price amount={b.price} />
                     </div>
                     {(() => {
                       const { buyNow, amazon, custom } = getBookPurchaseFlags(b);

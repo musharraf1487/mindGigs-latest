@@ -10,7 +10,6 @@ import { RichTextEditor } from '../../../common/RichTextEditor';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { currencyOf } from '../../../../utils/currency';
-import { CurrencySelect } from '../../../common/CurrencySelect';
 import { getBookPurchaseFlags, formatFileSize } from '../../../../utils/book';
 import { normalizeSlug, normalizeSlugInput, bookSlugOf } from '../../../../utils/slug';
 import { generateBrandedQRCode, downloadQRCode } from '../../../../utils/qrCode';
@@ -398,12 +397,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
 
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
-                  <PriceInput currency={form.currency} value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 24" required />
-                </div>
-
-                <div className="mg-field is-short">
-                  <label className="mg-field-label">Currency <span className="req">*</span></label>
-                  <CurrencySelect value={form.currency} onChange={(v) => set('currency', v)} />
+                  <PriceInput currency="USD" value={form.price} onChange={(v) => set('price', v)} placeholder="e.g. 24" required />
                 </div>
               </div>
 

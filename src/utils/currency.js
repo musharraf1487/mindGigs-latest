@@ -43,13 +43,54 @@ export const CURRENCIES = {
   SAR: { code: 'SAR', stripe: 'sar', symbol: 'SR',  label: 'Saudi Riyal',    position: 'before', space: true,  minorUnits: 100 },
   AED: { code: 'AED', stripe: 'aed', symbol: 'AED', label: 'UAE Dirham',     position: 'before', space: true,  minorUnits: 100 },
   PKR: { code: 'PKR', stripe: 'pkr', symbol: 'Rs',  label: 'Pakistani Rupee', position: 'before', space: true, minorUnits: 100 },
+  INR: { code: 'INR', stripe: 'inr', symbol: '₹',   label: 'Indian Rupee',   position: 'before', space: false, minorUnits: 100 },
 };
 
-/** What an account with no `currency` field is treated as — i.e. every existing one. */
+/**
+ * USD-base model (2026-11-29): USD is the single source of truth for every
+ * price on the platform. Prices are stored and charged in USD; any other
+ * currency a visitor sees is a display-layer conversion for guidance only,
+ * resolved at render time from `config/fxRates`. See CurrencyContext.
+ */
 export const DEFAULT_CURRENCY = 'USD';
 
-/** Dropdown order. USD first because it's the default and the most common. */
-export const CURRENCY_OPTIONS = ['USD', 'GBP', 'EUR', 'CAD', 'SAR', 'AED', 'PKR'].map(c => CURRENCIES[c]);
+/** The base all stored prices are quoted in. */
+export const BASE_CURRENCY = 'USD';
+
+/** Dropdown order for per-item editors (seller side, USD baked in). */
+export const CURRENCY_OPTIONS = ['USD', 'GBP', 'EUR', 'CAD', 'SAR', 'AED', 'PKR', 'INR'].map(c => CURRENCIES[c]);
+
+/**
+ * The currencies a BROWSING VISITOR can switch their display into. Deliberately
+ * the short, high-traffic set from the spec rather than every sellable currency
+ * — a visitor picks how to *read* a USD price, and a wall of options helps
+ * nobody. Everything outside this set (and every undetected region) falls back
+ * to USD, which is always correct because it is the base.
+ */
+export const DISPLAY_CURRENCY_CODES = ['USD', 'GBP', 'CAD', 'INR', 'PKR'];
+
+/**
+ * Which locale Intl.NumberFormat renders each currency in (symbol + grouping).
+ * CAD is rendered in en-US on purpose: in en-CA its narrow symbol is a bare "$"
+ * (locally the dollar IS the dollar), which is indistinguishable from USD in a
+ * mixed display — en-US narrows it to the disambiguating "CA$".
+ */
+export const CURRENCY_LOCALE = {
+  USD: 'en-US', GBP: 'en-GB', EUR: 'en-IE', CAD: 'en-US',
+  INR: 'en-IN', PKR: 'en-PK', SAR: 'en', AED: 'en',
+};
+
+/**
+ * ISO-3166 alpha-2 country → display currency. Only the regions this platform
+ * can price in; anywhere else resolves to USD (the base), so a visitor there
+ * is shown the real price and no conversion. Kept in sync with the server's
+ * GEO_COUNTRY_TO_CURRENCY in functions/index.js.
+ */
+export const COUNTRY_TO_CURRENCY = {
+  US: 'USD', GB: 'GBP', PK: 'PKR', IN: 'INR', CA: 'CAD', SA: 'SAR', AE: 'AED',
+  IE: 'EUR', DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR', NL: 'EUR',
+  BE: 'EUR', AT: 'EUR', PT: 'EUR', FI: 'EUR', GR: 'EUR', LU: 'EUR',
+};
 
 /**
  * Resolve anything to a currency definition, never throwing.
@@ -115,6 +156,44 @@ export function formatMoney(value, source, { decimals = 2 } = {}) {
 export function formatCents(cents, source, opts) {
   const cur = currencyOf(source);
   return formatMoney((Number(cents) || 0) / cur.minorUnits, cur, opts);
+}
+
+/**
+ * Format an amount with the browser's own Intl.NumberFormat, in the right
+ * locale and currency symbol — "CA$900", "£148", "Rs 185,000", "$650".
+ *
+ * Used by the visitor-facing dual price display (the Price component). Uses the
+ * full `symbol` form so "CA$900" stays distinct from "$650", and drops the
+ * decimals on whole amounts so a converted, round price reads as "Rs 185,000",
+ * not "Rs 185,000.00". Falls back to the hand-rolled formatMoney() on the rare
+ * engine that rejects the option, so a price always renders.
+ *
+ * @param {number} amount          major units
+ * @param {string|object} source   currency code or any doc with `.currency`
+ * @param {{maxDecimals?: number}} [opts]
+ */
+export function formatIntl(amount, source, { maxDecimals } = {}) {
+  const cur = currencyOf(source);
+  const n = Number(amount) || 0;
+  const isWhole = Math.abs(n - Math.round(n)) < 1e-9;
+  const maximumFractionDigits = maxDecimals != null ? maxDecimals : (isWhole ? 0 : 2);
+  // Whole amounts (and anything explicitly rounded to 0 dp) show no decimals;
+  // a fractional amount shows a full two ("$49.50", never "$49.5").
+  const minimumFractionDigits = Math.min(isWhole ? 0 : 2, maximumFractionDigits);
+  try {
+    return new Intl.NumberFormat(CURRENCY_LOCALE[cur.code] || 'en-US', {
+      style: 'currency',
+      currency: cur.code,
+      // 'symbol', not 'narrowSymbol': the narrow form collapses CA$ → $, which
+      // is indistinguishable from USD in a side-by-side display. The full symbol
+      // keeps the disambiguating country prefix (CA$900 vs $650).
+      currencyDisplay: 'symbol',
+      minimumFractionDigits,
+      maximumFractionDigits,
+    }).format(n);
+  } catch (_) {
+    return formatMoney(n, cur.code, { decimals: isWhole ? 0 : 2 });
+  }
 }
 
 /** Major units → minor units for the Stripe API. toMinorUnits(700, 'SAR') → 70000. */

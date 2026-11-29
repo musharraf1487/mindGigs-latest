@@ -10,7 +10,6 @@ import { ReorderArrows } from '../../../common/ReorderArrows';
 import { PriceInput } from '../../../common/PriceInput';
 import { formatOfferPrice } from '../../../../utils/price';
 import { formatMoney, currencyOf } from '../../../../utils/currency';
-import { CurrencySelect } from '../../../common/CurrencySelect';
 import { sanitizeForFirestore, firestoreErrorMessage } from '../../../../utils/firestoreSafe';
 import { AutoTextarea } from '../../../common/AutoTextarea';
 
@@ -200,12 +199,7 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
 
                 <div className="mg-field is-short">
                   <label className="mg-field-label">Price <span className="req">*</span></label>
-                  <PriceInput currency={form.currency} value={form.price} onChange={v => set('price', v)} placeholder="e.g. 79" required />
-                </div>
-
-                <div className="mg-field is-short">
-                  <label className="mg-field-label">Currency <span className="req">*</span></label>
-                  <CurrencySelect value={form.currency} onChange={v => set('currency', v)} />
+                  <PriceInput currency="USD" value={form.price} onChange={v => set('price', v)} placeholder="e.g. 79" required />
                 </div>
 
                 <div className="mg-field">

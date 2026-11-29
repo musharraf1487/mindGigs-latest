@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
+import { Price } from '../common/Price';
 import { renderFormattedText } from '../../utils/richText';
 import { bookSlugOf } from '../../utils/slug';
 import { spaClick, profilePath } from '../../utils/spaLink';
@@ -293,7 +294,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
             }}
           >
             <span style={{ fontFamily: 'var(--fu)', fontSize: '1.5rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-              {formatOfferPrice(book.price, expert)}
+              <Price amount={book.price} />
             </span>
             {(() => {
               const { buyNow, amazon, custom } = getBookPurchaseFlags(book);

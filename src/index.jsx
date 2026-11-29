@@ -4,6 +4,7 @@ import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { PlatformConfigProvider } from './context/PlatformConfigContext';
+import { CurrencyProvider } from './context/CurrencyContext';
 
 // Render-failure watchdog: if the app hasn't painted anything into #root
 // within a few seconds, surface whatever error caused it directly on the
@@ -45,7 +46,9 @@ ReactDOM.createRoot(rootEl).render(
     <ThemeProvider>
       <AuthProvider>
         <PlatformConfigProvider>
-          <App />
+          <CurrencyProvider>
+            <App />
+          </CurrencyProvider>
         </PlatformConfigProvider>
       </AuthProvider>
     </ThemeProvider>

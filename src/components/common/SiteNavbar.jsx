@@ -2,6 +2,7 @@ import React from 'react';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from './ProfileMenu';
+import { CurrencySwitcher } from './CurrencySwitcher';
 import { USE_CASES } from '../../data/useCases';
 
 /**
@@ -86,6 +87,7 @@ export function SiteNavbar({ nav, onLogin }) {
         </div>
 
         <div className="lb-nav-actions">
+          <CurrencySwitcher variant="dark" className="lb-hidden-sm" />
           {isLoggedIn ? (
             <ProfileMenu nav={nav} dark />
           ) : (
