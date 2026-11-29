@@ -117,8 +117,15 @@ export function Users({ user, notify }) {
   const allUsers = liveUsers;
 
   const filteredUsers = allUsers.filter(u => {
-    const matchSearch = u.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      u.email.toLowerCase().includes(searchTerm.toLowerCase());
+    const q = searchTerm.toLowerCase();
+    // Digits-only form of the query so "+1 555" matches "15550001234".
+    const qDigits = searchTerm.replace(/\D/g, '');
+    const matchSearch = u.name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      (qDigits && (
+        String(u.phone || '').replace(/\D/g, '').includes(qDigits) ||
+        String(u.whatsapp || '').replace(/\D/g, '').includes(qDigits)
+      ));
     const matchRole = filterRole === 'all' || u.role === filterRole;
     const matchStatus = filterStatus === 'all' || u.status === filterStatus;
     const matchVerification =
@@ -356,7 +363,7 @@ export function Users({ user, notify }) {
       <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
         <div style={{ flex: 1, position: 'relative' }}>
           <Search size={14} color="var(--mu)" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-          <input type="text" placeholder="Search by name or email…" value={searchTerm}
+          <input type="text" placeholder="Search by name, email or number…" value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             style={{ width: '100%', padding: '10px 14px 10px 34px', border: '1.5px solid rgba(0,0,0,0.08)', borderRadius: '8px', fontSize: '0.875rem', fontFamily: 'var(--fb)', background: '#fff', outline: 'none', color: 'var(--ch)' }} />
         </div>
@@ -397,6 +404,7 @@ export function Users({ user, notify }) {
                 <tr>
                   <th>User</th>
                   <th>Email</th>
+                  <th>Contact</th>
                   <th>Role</th>
                   <th>Status</th>
                   <th>Verified</th>
@@ -420,6 +428,36 @@ export function Users({ user, notify }) {
                       </div>
                     </td>
                     <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{u.email}</td>
+                    <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>
+                      {(() => {
+                        // Two places a number can live: `phone` (set by any
+                        // account in General settings) and `whatsapp` (the
+                        // expert's contact number, digits-only). Show whichever
+                        // exist; a WA tag marks the WhatsApp one and links to it.
+                        const phone = String(u.phone || '').trim();
+                        const wa = String(u.whatsapp || '').trim();
+                        const waDigits = wa.replace(/\D/g, '');
+                        if (!phone && !waDigits) return '—';
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, whiteSpace: 'nowrap' }}>
+                            {phone && (
+                              <a href={`tel:${phone.replace(/[^\d+]/g, '')}`} style={{ color: 'inherit', textDecoration: 'none' }}>{phone}</a>
+                            )}
+                            {waDigits && waDigits !== phone.replace(/\D/g, '') && (
+                              <a
+                                href={`https://wa.me/${waDigits}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ color: 'inherit', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                              >
+                                +{waDigits}
+                                <span style={{ fontSize: '0.6rem', fontWeight: 700, color: 'var(--teal)', border: '1px solid rgba(26,184,160,0.35)', borderRadius: 4, padding: '0 4px' }}>WA</span>
+                              </a>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </td>
                     <td>
                       <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--fu)', textTransform: 'capitalize', background: roleBg[u.role], color: roleColor[u.role] }}>
                         {u.role}
