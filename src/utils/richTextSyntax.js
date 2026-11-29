@@ -359,6 +359,48 @@ function inlineToSyntax(node) {
 }
 
 /**
+ * A paragraph, split on its top-level <br> into one stored line each.
+ *
+ * A hard break (Shift+Enter, or the <br>s a multi-line paste produces) is a
+ * real line break the expert can see in the editor, but inlineToSyntax flattens
+ * <br> to a space — so a bio typed as several lines used to collapse into one on
+ * save and lose every break on the public profile and after a refresh. The
+ * stored format is line-based (one \n per visible line), so each <br> becomes a
+ * newline here and the two halves re-parse as their own lines. Only top-level
+ * breaks split; a <br> nested inside a mark stays a space, as before.
+ *
+ * A lone trailing <br> is editor filler (ProseMirror keeps one in an otherwise
+ * empty block for the caret), not an intentional extra blank line, so the empty
+ * segment it leaves is dropped — an empty <p> still yields exactly one blank.
+ */
+function paragraphToLines(node) {
+  const lines = [];
+  let cur = '';
+  const kids = Array.from(node.childNodes);
+  for (const child of kids) {
+    if (child.nodeType === Node.ELEMENT_NODE && child.tagName.toLowerCase() === 'br') {
+      lines.push(cur.replace(/\s+$/, ''));
+      cur = '';
+    } else {
+      cur += inlineToSyntax(child);
+    }
+  }
+  lines.push(cur.replace(/\s+$/, ''));
+
+  const lastKid = kids[kids.length - 1];
+  if (
+    lines.length > 1 &&
+    lines[lines.length - 1] === '' &&
+    lastKid &&
+    lastKid.nodeType === Node.ELEMENT_NODE &&
+    lastKid.tagName.toLowerCase() === 'br'
+  ) {
+    lines.pop();
+  }
+  return lines;
+}
+
+/**
  * The editor's HTML → the stored syntax.
  *
  * Only block structure is walked here; anything the editor's schema doesn't
@@ -414,7 +456,9 @@ export function htmlToSyntax(root) {
     if (tag === 'p' || tag === 'div') {
       // An empty paragraph is how the editor represents a deliberate blank
       // line; it has to survive the round trip or spacing collapses on save.
-      lines.push(inlineToSyntax(node).replace(/\s+$/, ''));
+      // A paragraph may also hold hard breaks (<br>) — each becomes its own
+      // stored line so multi-line bios keep their breaks (see paragraphToLines).
+      paragraphToLines(node).forEach((line) => lines.push(line));
       return;
     }
     // Anything else: descend if it holds blocks, otherwise take its text.
