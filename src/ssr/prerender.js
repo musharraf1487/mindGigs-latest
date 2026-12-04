@@ -422,12 +422,47 @@ function staticBody(page) {
 // same copy client-side; this gives a crawler the headline, subtitle, intro and
 // earn paragraphs plus the CTA without waiting on hydration.
 function useCaseBody(entry) {
-  return breadcrumbs([{ name: 'Home', url: '/' }, { name: entry.menuLabel }])
+  const persona = String(entry.menuLabel || '').toLowerCase();
+  const offerings = Array.isArray(entry.offerings) ? entry.offerings : [];
+  const tips = Array.isArray(entry.tips) ? entry.tips : [];
+  const faqs = Array.isArray(entry.faqs) ? entry.faqs : [];
+
+  const offerHtml = offerings.length
+    ? `<h2>What you can offer</h2><ul>`
+      + offerings.map((o) => `<li><strong>${esc(o.title)}</strong> — ${esc(o.text)}</li>`).join('')
+      + `</ul>`
+    : '';
+
+  const setupHtml = `<h2>How to get started</h2><ol>`
+    + `<li>Create your page — claim your personal mindGigs link.</li>`
+    + `<li>Add what you offer and set your own prices.</li>`
+    + `<li>Set your availability so bookings land only when you want to work.</li>`
+    + `<li>Share your link anywhere your audience already is.</li>`
+    + `<li>Get booked and paid upfront, and keep 70%.</li>`
+    + `</ol>`;
+
+  const tipsHtml = tips.length
+    ? `<h2>Tips to earn more</h2><ul>`
+      + tips.map((t) => `<li>${esc(t)}</li>`).join('')
+      + `</ul>`
+    : '';
+
+  const faqHtml = faqs.length
+    ? `<h2>Frequently asked questions</h2>`
+      + faqs.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('')
+    : '';
+
+  return breadcrumbs([{ name: 'Home', url: '/' }, { name: 'Guides' }, { name: entry.menuLabel }])
     + `<h1>${esc(entry.title)}</h1>`
     + `<p>${esc(entry.subtitle)}</p>`
+    + `<h2>What mindGigs is for ${esc(persona)}</h2>`
     + `<p>${esc(entry.intro)}</p>`
-    + `<h2>How you earn on mindGigs</h2>`
+    + offerHtml
+    + setupHtml
+    + `<h2>How you get paid</h2>`
     + `<p>${esc(entry.earn)}</p>`
+    + tipsHtml
+    + faqHtml
     + `<p>${link(SITE_ORIGIN, 'Get started on mindGigs')}</p>`;
 }
 
