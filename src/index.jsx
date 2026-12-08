@@ -5,6 +5,8 @@ import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { PlatformConfigProvider } from './context/PlatformConfigContext';
 import { CurrencyProvider } from './context/CurrencyContext';
+import { LanguageProvider } from './context/LanguageContext';
+import { SiteTranslator } from './components/common/SiteTranslator';
 
 // Render-failure watchdog: if the app hasn't painted anything into #root
 // within a few seconds, surface whatever error caused it directly on the
@@ -47,7 +49,10 @@ ReactDOM.createRoot(rootEl).render(
       <AuthProvider>
         <PlatformConfigProvider>
           <CurrencyProvider>
-            <App />
+            <LanguageProvider>
+              <SiteTranslator />
+              <App />
+            </LanguageProvider>
           </CurrencyProvider>
         </PlatformConfigProvider>
       </AuthProvider>

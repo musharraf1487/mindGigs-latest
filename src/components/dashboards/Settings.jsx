@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   User as UserIcon, Briefcase, Bell, CreditCard, AlertCircle, Trash2, Clock,
-  CheckCircle, Send, TrendingUp, ArrowRight,
+  CheckCircle, Send, TrendingUp, ArrowRight, Globe,
 } from 'lucide-react';
 import { EmailAuthProvider, reauthenticateWithCredential, deleteUser } from 'firebase/auth';
 import {
@@ -9,6 +9,8 @@ import {
 } from 'firebase/firestore';
 
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { LANGUAGES } from '../../i18n/romanUrdu';
 import { db } from '../../config/firebase';
 import { currencyOf, formatMoney } from '../../utils/currency';
 import { ClientSettings } from './client/ClientSections';
@@ -92,6 +94,41 @@ function TabStrip({ tabs, active, onChange }) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/* ── General: display language ─────────────────────────────────────────────── */
+
+function LanguageCard() {
+  const { language, setLanguage } = useLanguage();
+  // setLanguage reloads the page to apply the choice from a clean baseline, so
+  // there's no separate "Save" — picking the option IS the save.
+  return (
+    <div className="card" style={{ marginBottom: 24 }}>
+      <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--card-border)', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Globe size={18} color="var(--teal)" />
+        <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gd)' }}>Language</h3>
+      </div>
+      <div style={{ padding: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 220 }}>
+          <div style={{ fontWeight: 600, color: 'var(--gd)', marginBottom: 4 }}>Display language</div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>
+            Choose the language the site is shown in. The page reloads to apply your choice.
+          </div>
+        </div>
+        <select
+          className="input"
+          aria-label="Display language"
+          value={language}
+          onChange={(e) => setLanguage(e.target.value)}
+          style={{ minWidth: 180 }}
+        >
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code}>{l.native}</option>
+          ))}
+        </select>
+      </div>
     </div>
   );
 }
@@ -438,6 +475,7 @@ export function Settings({ user, notify, logout, nav, onStartSelling, tab: tabPr
 
       {tab === 'general' && (
         <>
+          <LanguageCard />
           <ClientSettings notify={notify} user={user} />
           {/* The invitation lives here too, so someone who came to Settings
               looking for "how do I sell" finds it without going back to Overview. */}

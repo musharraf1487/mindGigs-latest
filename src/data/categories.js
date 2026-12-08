@@ -572,3 +572,83 @@ export function orderedOfferingCategories(offerings = [], preferredOrder = []) {
   const other = remaining.includes('Other') ? ['Other'] : [];
   return [...ordered, ...presets, ...custom, ...other];
 }
+
+/**
+ * The full set of section tabs shown on a public profile — 1:1 Sessions, each
+ * custom-offering category, Digital Products, Books, Highlights — arranged by
+ * the expert's saved order. This is what both the public profile tab-bar and
+ * the dashboard "tab order" control render, so the two can never drift.
+ *
+ * A tab only appears when its section has at least one *listed* item (pass the
+ * already-filtered arrays). Every tab — the fixed sections included, not just
+ * the categories — can be reordered: `preferredOrder` is an array of order
+ * TOKENS, where a category is its own name and a fixed section is its sentinel
+ * key (`__sessions`, `__products`, `__books`, `__highlights`). It's the same
+ * `offeringCategoryOrder` field as before, just widened to also carry the
+ * section sentinels; a legacy array of only category names still works, and any
+ * tab the saved order doesn't mention falls back to its default slot (Sessions,
+ * categories, Products, Books, Highlights).
+ *
+ * Returns tab descriptors `{ key, label, kind, cat?, token }`:
+ *   - `key`   — unique React key / active-tab id (categories are `cat:<name>`)
+ *   - `token` — what to persist in the order array for this tab
+ */
+export function orderedProfileTabs(sections = {}, preferredOrder = []) {
+  const {
+    sessions = [], customOfferings = [], products = [], books = [], highlights = [],
+  } = sections;
+  const order = Array.isArray(preferredOrder) ? preferredOrder : [];
+
+  const sectionTabs = {
+    __sessions: sessions.length ? { key: '__sessions', label: '1:1 Sessions', kind: 'sessions', token: '__sessions' } : null,
+    __products: products.length ? { key: '__products', label: 'Digital Products', kind: 'products', token: '__products' } : null,
+    __books: books.length ? { key: '__books', label: 'Books', kind: 'books', token: '__books' } : null,
+    __highlights: highlights.length ? { key: '__highlights', label: 'Highlights', kind: 'highlights', token: '__highlights' } : null,
+  };
+  const catTab = (c) => ({ key: `cat:${c}`, label: c, kind: 'category', cat: c, token: c });
+  const hasSectionTokens = order.some((t) => typeof t === 'string' && t.startsWith('__'));
+
+  // Legacy / default layout: the fixed sections keep their pinned slots
+  // (Sessions first, then Products, Books, Highlights last) and only the
+  // categories are arranged by the saved order. This is exactly how every
+  // profile already looks; it holds until the expert rearranges tabs with the
+  // new control, whose first save writes the section sentinels below.
+  if (!hasSectionTokens) {
+    return [
+      sectionTabs.__sessions,
+      ...orderedOfferingCategories(customOfferings, order).map(catTab),
+      sectionTabs.__products,
+      sectionTabs.__books,
+      sectionTabs.__highlights,
+    ].filter(Boolean);
+  }
+
+  // Unified order: every tab — fixed sections included — is placed by the saved
+  // token order; any present tab the order doesn't name falls in afterwards, in
+  // the default left-to-right order.
+  const catList = orderedOfferingCategories(customOfferings);
+  const pool = new Map();
+  if (sectionTabs.__sessions) pool.set('__sessions', sectionTabs.__sessions);
+  for (const c of catList) pool.set(c, catTab(c));
+  if (sectionTabs.__products) pool.set('__products', sectionTabs.__products);
+  if (sectionTabs.__books) pool.set('__books', sectionTabs.__books);
+  if (sectionTabs.__highlights) pool.set('__highlights', sectionTabs.__highlights);
+
+  const defaultTokens = [
+    ...(sectionTabs.__sessions ? ['__sessions'] : []),
+    ...catList,
+    ...(sectionTabs.__products ? ['__products'] : []),
+    ...(sectionTabs.__books ? ['__books'] : []),
+    ...(sectionTabs.__highlights ? ['__highlights'] : []),
+  ];
+
+  const result = [];
+  const used = new Set();
+  for (const tok of order) {
+    if (pool.has(tok) && !used.has(tok)) { result.push(pool.get(tok)); used.add(tok); }
+  }
+  for (const tok of defaultTokens) {
+    if (!used.has(tok)) { result.push(pool.get(tok)); used.add(tok); }
+  }
+  return result;
+}

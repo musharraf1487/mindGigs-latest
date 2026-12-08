@@ -37,7 +37,7 @@ import { safeExternalUrl } from '../../utils/externalUrl';
 import { displayFirstName } from '../../utils/names';
 import { spaClick, profilePath } from '../../utils/spaLink';
 import { bookSlugOf, offerSlug } from '../../utils/slug';
-import { offeringCategoryOf, orderedOfferingCategories } from '../../data/categories';
+import { offeringCategoryOf, orderedProfileTabs } from '../../data/categories';
 import { formatOfferPrice, parsePriceCents } from '../../utils/price';
 import { currencyOf, formatCents } from '../../utils/currency';
 import { Price } from '../common/Price';
@@ -1142,18 +1142,16 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
   const highlights = (expert.highlightsList || []).filter(isListed);
 
   // ── Unified section tab-bar ─────────────────────────────────────────────────
-  // Every content section becomes a pill tab, in a fixed order: 1:1 Sessions,
-  // each custom-offering category (in the expert's saved order), Digital
-  // Products, Books, then Highlights last (rightmost). Clicking a tab shows only
-  // that section; an empty section gets no tab.
-  const offeringCategories = orderedOfferingCategories(customOfferings, expert.offeringCategoryOrder);
-  const profileTabs = [
-    ...(sessions.length > 0 ? [{ key: '__sessions', label: '1:1 Sessions', kind: 'sessions' }] : []),
-    ...offeringCategories.map((c) => ({ key: `cat:${c}`, label: c, kind: 'category', cat: c })),
-    ...(products.length > 0 ? [{ key: '__products', label: 'Digital Products', kind: 'products' }] : []),
-    ...(books.length > 0 ? [{ key: '__books', label: 'Books', kind: 'books' }] : []),
-    ...(highlights.length > 0 ? [{ key: '__highlights', label: 'Highlights', kind: 'highlights' }] : []),
-  ];
+  // Every content section becomes a pill tab: 1:1 Sessions, each custom-offering
+  // category, Digital Products, Books, Highlights — arranged by the expert's
+  // saved order (Custom Offerings → "Profile tab order"), defaulting to that
+  // left-to-right order. Clicking a tab shows only that section; an empty
+  // section gets no tab. Built via the shared helper so this bar and the
+  // dashboard's reorder control can never drift.
+  const profileTabs = orderedProfileTabs(
+    { sessions, customOfferings, products, books, highlights },
+    expert.offeringCategoryOrder
+  );
   // Fall back to the first tab when nothing's selected or the selection no longer
   // exists (e.g. a category was renamed/removed between renders).
   const activeTabKey = profileTabs.some((t) => t.key === activeTab) ? activeTab : (profileTabs[0]?.key || null);

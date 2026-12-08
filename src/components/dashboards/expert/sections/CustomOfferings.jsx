@@ -12,7 +12,7 @@ import { toPlainText } from '../../../../utils/richTextSyntax';
 import { formatCents, currencyOf } from '../../../../utils/currency';
 import { parsePriceCents } from '../../../../utils/price';
 import { safeExternalUrl, isBlankOrSafeUrl } from '../../../../utils/externalUrl';
-import { OFFERING_CATEGORIES, orderedOfferingCategories } from '../../../../data/categories';
+import { OFFERING_CATEGORIES, orderedProfileTabs } from '../../../../data/categories';
 import {
   INSTALLMENT_PLAN_OPTIONS, MIN_INSTALLMENT_TOTAL, DEFAULT_INSTALLMENTS,
   normalizeInstallments, buildSchedule, validateInstallments, minDepositPercent,
@@ -544,10 +544,24 @@ export function CustomOfferings({ user, expertData, notify }) {
     setCategoryOrder(user?.offeringCategoryOrder || expertData?.offeringCategoryOrder || []);
   }, [user, expertData]);
 
-  // The category tabs as they'll appear on the public profile — derived from the
-  // offerings' categories, arranged by the expert's saved order. The reorder
-  // control only matters (and only shows) when there's more than one tab.
-  const categories = orderedOfferingCategories(offerings, categoryOrder);
+  // The profile's section tabs exactly as they appear publicly — 1:1 Sessions,
+  // each custom-offering category, Digital Products, Books, Highlights — arranged
+  // by the expert's saved order. Mirrors the live tab-bar (shared helper), so a
+  // section only shows once it has a listed item, and every tab — Books and the
+  // other fixed sections included — can be reordered. The control only matters
+  // (and only shows) when there's more than one tab.
+  const isListed = (x) => x?.active !== false;
+  const pick = (k) => user?.[k] || expertData?.[k] || [];
+  const tabs = orderedProfileTabs(
+    {
+      sessions: pick('sessionsList').filter(isListed),
+      customOfferings: offerings.filter(isListed),
+      products: pick('productsList').filter(isListed),
+      books: pick('booksList').filter(isListed),
+      highlights: pick('highlightsList').filter(isListed),
+    },
+    categoryOrder
+  );
 
   // Returns whether the write landed — callers must await it before claiming
   // success, or a failed save still reports "Offering listed successfully!"
@@ -584,14 +598,17 @@ export function CustomOfferings({ user, expertData, notify }) {
     }
   };
 
-  const handleMoveCategory = async (index, direction) => {
+  const handleMoveTab = async (index, direction) => {
     const newIndex = index + direction;
-    if (newIndex < 0 || newIndex >= categories.length) return;
+    if (newIndex < 0 || newIndex >= tabs.length) return;
     const previous = categoryOrder;
-    const updated = [...categories];
-    [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
-    setCategoryOrder(updated);
-    if (!await saveCategoryOrder(updated)) setCategoryOrder(previous);
+    const reordered = [...tabs];
+    [reordered[index], reordered[newIndex]] = [reordered[newIndex], reordered[index]];
+    // Persist the full token order (category names + section sentinels like
+    // `__books`) so the fixed sections stay put where the expert placed them.
+    const order = reordered.map((t) => t.token);
+    setCategoryOrder(order);
+    if (!await saveCategoryOrder(order)) setCategoryOrder(previous);
   };
 
   const handleCreate = async (form) => {
@@ -676,28 +693,29 @@ export function CustomOfferings({ user, expertData, notify }) {
         <button className="btn btn-gr" onClick={() => setShowCreate(true)}>+ List an Idea</button>
       </div>
 
-      {/* Category tab order — a horizontal row of chips mirroring the pill tabs
-          on the public profile, each with left/right arrows to move it along the
-          row. Only shown when there's more than one category (matching when the
-          tabs actually appear). */}
-      {categories.length > 1 && (
+      {/* Profile tab order — a horizontal row of chips mirroring the pill tabs
+          on the public profile (1:1 Sessions, each category, Digital Products,
+          Books, Highlights), each with left/right arrows to move it along the
+          row. Only shown when there's more than one tab (matching when the tabs
+          actually appear). */}
+      {tabs.length > 1 && (
         <div style={{ marginBottom: 24, padding: '14px 16px', borderRadius: 12, background: 'rgba(0,0,0,0.02)', border: '1px solid rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gd)' }}>Category tab order</div>
+          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--gd)' }}>Profile tab order</div>
           <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginBottom: 12 }}>
             Use the arrows to arrange how these tabs appear, left to right, on your public profile.
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-            {categories.map((cat, i) => (
+            {tabs.map((tab, i) => (
               <div
-                key={cat}
+                key={tab.key}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 8px 6px 14px', borderRadius: 999, background: '#fff', border: '1px solid rgba(0,0,0,0.08)', boxShadow: '0 1px 4px rgba(15,23,42,0.05)' }}
               >
-                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', whiteSpace: 'nowrap' }}>{cat}</span>
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', whiteSpace: 'nowrap' }}>{tab.label}</span>
                 <div style={{ display: 'inline-flex', gap: 4 }}>
-                  <button type="button" title="Move left" aria-label={`Move ${cat} left`} onClick={() => handleMoveCategory(i, -1)} disabled={i === 0} style={catArrowStyle(i === 0)}>
+                  <button type="button" title="Move left" aria-label={`Move ${tab.label} left`} onClick={() => handleMoveTab(i, -1)} disabled={i === 0} style={catArrowStyle(i === 0)}>
                     <ChevronLeft size={15} strokeWidth={2.5} />
                   </button>
-                  <button type="button" title="Move right" aria-label={`Move ${cat} right`} onClick={() => handleMoveCategory(i, 1)} disabled={i === categories.length - 1} style={catArrowStyle(i === categories.length - 1)}>
+                  <button type="button" title="Move right" aria-label={`Move ${tab.label} right`} onClick={() => handleMoveTab(i, 1)} disabled={i === tabs.length - 1} style={catArrowStyle(i === tabs.length - 1)}>
                     <ChevronRight size={15} strokeWidth={2.5} />
                   </button>
                 </div>
