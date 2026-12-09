@@ -2,15 +2,9 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Notifications } from './components/common/Notifications';
 import { ImpersonationBanner } from './components/common/ImpersonationBanner';
 import { BookDownloadModal } from './components/common/BookDownloadModal';
-import { PublicProfile } from './components/pages/PublicProfile';
-import { BookDetailPage } from './components/pages/BookDetailPage';
-// Eager for the same reason as PublicProfile and BookDetailPage: blog URLs
-// are indexable, so a visitor arriving cold from search must not wait on a
-// second chunk before the article paints.
-import { BlogPage, BlogPostPage } from './components/pages/BlogPage';
-import { ExpertsDirectory } from './components/pages/ExpertsDirectory';
-import { LoginPage } from './components/pages/LoginPage';
-import { SignupPage } from './components/pages/SignupPage';
+// The public page components (PublicProfile, BookDetailPage, BlogPage,
+// ExpertsDirectory, LoginPage, SignupPage) are now lazy — see the route-level
+// code-splitting block below, which also warms the matching chunk on first load.
 import { useAuth } from './context/AuthContext';
 import { db } from './config/firebase';
 import { collection, query, where, onSnapshot, doc, getDoc, getDocs, limit } from 'firebase/firestore';
@@ -174,41 +168,85 @@ function directoryPath(category) {
 // wizard, Swiper and Framer Motion before the profile could paint. Googlebot
 // pays that cost too, on a render budget it does not have to extend for us.
 //
-// What stays EAGER is what a cold visitor from search can land on:
-// PublicProfile, BookDetailPage, ExpertsDirectory — the three page types that
-// make up every indexable URL — plus the auth forms, which are small and are
-// the most common destination from a public page.
+// EVERY page is now lazy — including the public pages a cold search visitor
+// lands on (PublicProfile, BookDetailPage, BlogPage, ExpertsDirectory, the auth
+// forms). They used to be eager so that cold paint didn't wait on a second
+// chunk, but that reasoning is now redundant: public/api/page.php serves every
+// indexable URL its real content and <a href> links as raw pre-rendered HTML
+// (see src/ssr/prerender.js), so crawlers never depend on the JS chunk, and the
+// branded first-paint splash (index.html) + the identical-looking RouteFallback
+// cover the human's chunk fetch with no flash of a half-built page. The win: the
+// entry chunk no longer carries all six public pages at once, so a visitor who
+// lands on a profile downloads the profile's code and nothing else.
 //
-// What goes LAZY is everything reachable only after a click:
+// `warmRouteChunk()` below claws back the one trade-off — the extra round trip
+// on the cold page — by kicking off the matching chunk's import the instant this
+// module evaluates, so it downloads in parallel with react/firebase instead of
+// waiting for React's first render to ask for it.
 //
-//   LandingBoard     the homepage, and the only user of Swiper (93 KB) and of
-//                    Framer Motion. (It used to share Framer Motion with
-//                    LandingPage, the separate "join as an expert" landing
-//                    page — that route is retired, see HOME_ALIAS below.)
-//   Dashboard        every expert/client section, and the only user of
-//                    qrcode (22 KB)
-//   AdminDashboard   admin-only, never a search entry point
-//   (the expert wizard now ships inside the Dashboard chunk — see Dashboard.jsx)
-//   BookingFlow      reached from a profile, never cold
-//
-// LandingBoard being lazy is the one real trade-off: it IS the homepage, so it
-// costs one extra round trip there. Taken because profile and book pages are
-// 71 of the 91 indexable URLs and the homepage already ranks on brand terms —
-// and because the entry chunk it leaves behind parses far faster, which claws
-// most of that round trip back.
-const LandingBoard = lazy(() => import('./components/pages/LandingBoard').then(m => ({ default: m.LandingBoard })));
-const BookingFlow = lazy(() => import('./components/pages/BookingFlow').then(m => ({ default: m.BookingFlow })));
-const Dashboard = lazy(() => import('./components/dashboards/Dashboard').then(m => ({ default: m.Dashboard })));
-const AdminDashboard = lazy(() => import('./components/dashboards/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-// Lazy for the same reason as the rest: reached only from the signup form's
-// disclaimer, so no visitor should pay for the policy text on first paint.
-const PrivacyPolicy = lazy(() => import('./components/pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
-const MakeMoneyPage = lazy(() => import('./components/pages/MakeMoneyPage').then(m => ({ default: m.MakeMoneyPage })));
-const InfoPage = lazy(() => import('./components/pages/InfoPage').then(m => ({ default: m.InfoPage })));
-// Lazy: the use-case landing pages are reached only from the nav dropdown, so
-// no cold visitor should pay for them on first paint. Placeholder for now; each
-// use case gets its own bespoke page later. See src/data/useCases.js.
-const UseCasePage = lazy(() => import('./components/pages/UseCasePage').then(m => ({ default: m.UseCasePage })));
+// Still lazy, and never a cold search entry point:
+//   LandingBoard     the homepage; only user of Swiper (93 KB) + Framer Motion.
+//   Dashboard        every expert/client section; only user of qrcode (22 KB).
+//   AdminDashboard   admin-only. (Expert wizard ships inside Dashboard's chunk.)
+//   BookingFlow      reached from a profile, never cold.
+//   PrivacyPolicy / MakeMoneyPage / InfoPage / UseCasePage   reached from a link.
+
+// Import factory per lazy page, shared by lazy() and warmRouteChunk() so a page
+// is defined in exactly one place. BlogPage/BlogPostPage share one module, so
+// both factories resolve to the same chunk.
+const load = {
+  LandingBoard:    () => import('./components/pages/LandingBoard').then(m => ({ default: m.LandingBoard })),
+  PublicProfile:   () => import('./components/pages/PublicProfile').then(m => ({ default: m.PublicProfile })),
+  BookDetailPage:  () => import('./components/pages/BookDetailPage').then(m => ({ default: m.BookDetailPage })),
+  BlogPage:        () => import('./components/pages/BlogPage').then(m => ({ default: m.BlogPage })),
+  BlogPostPage:    () => import('./components/pages/BlogPage').then(m => ({ default: m.BlogPostPage })),
+  ExpertsDirectory:() => import('./components/pages/ExpertsDirectory').then(m => ({ default: m.ExpertsDirectory })),
+  LoginPage:       () => import('./components/pages/LoginPage').then(m => ({ default: m.LoginPage })),
+  SignupPage:      () => import('./components/pages/SignupPage').then(m => ({ default: m.SignupPage })),
+  BookingFlow:     () => import('./components/pages/BookingFlow').then(m => ({ default: m.BookingFlow })),
+  Dashboard:       () => import('./components/dashboards/Dashboard').then(m => ({ default: m.Dashboard })),
+  AdminDashboard:  () => import('./components/dashboards/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })),
+  PrivacyPolicy:   () => import('./components/pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })),
+  MakeMoneyPage:   () => import('./components/pages/MakeMoneyPage').then(m => ({ default: m.MakeMoneyPage })),
+  InfoPage:        () => import('./components/pages/InfoPage').then(m => ({ default: m.InfoPage })),
+  UseCasePage:     () => import('./components/pages/UseCasePage').then(m => ({ default: m.UseCasePage })),
+};
+
+const LandingBoard = lazy(load.LandingBoard);
+const PublicProfile = lazy(load.PublicProfile);
+const BookDetailPage = lazy(load.BookDetailPage);
+const BlogPage = lazy(load.BlogPage);
+const BlogPostPage = lazy(load.BlogPostPage);
+const ExpertsDirectory = lazy(load.ExpertsDirectory);
+const LoginPage = lazy(load.LoginPage);
+const SignupPage = lazy(load.SignupPage);
+const BookingFlow = lazy(load.BookingFlow);
+const Dashboard = lazy(load.Dashboard);
+const AdminDashboard = lazy(load.AdminDashboard);
+const PrivacyPolicy = lazy(load.PrivacyPolicy);
+const MakeMoneyPage = lazy(load.MakeMoneyPage);
+const InfoPage = lazy(load.InfoPage);
+const UseCasePage = lazy(load.UseCasePage);
+
+// Warm the chunk for the page THIS url resolves to, immediately on module load,
+// so its download overlaps the entry parse and the react/firebase fetches rather
+// than starting only once React's first render asks for it. It reuses the exact
+// same parsers the app routes with (above), so it can never guess a different
+// page than the one that will render; and a miss is harmless anyway — the real
+// route still loads through Suspense, we just forgo the head start.
+function warmRouteChunk() {
+  try {
+    if (getStaticRouteFromLocation() === 'login') return void load.LoginPage();
+    if (getDirectoryRouteFromLocation()) return void load.ExpertsDirectory();
+    if (getUseCaseRouteFromLocation()) return void load.UseCasePage();
+    const parsed = getPendingPathFromLocation();
+    if (parsed?.blog) return void (parsed.postSlug ? load.BlogPostPage() : load.BlogPage());
+    if (parsed?.bookSlug) return void load.BookDetailPage();
+    if (parsed) return void load.PublicProfile();
+    if (window.location.pathname.replace(/\/+$/, '') === '') return void load.LandingBoard();
+  } catch { /* defensive: a parser throwing must never block the app booting */ }
+}
+warmRouteChunk();
 
 // Shown while a lazy chunk is in flight. Deliberately the same mark and
 // background as the 'resolving-handle' state below, so a cold load that passes

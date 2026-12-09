@@ -1152,6 +1152,11 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     { sessions, customOfferings, products, books, highlights },
     expert.offeringCategoryOrder
   );
+  // Ordered list of the custom-offering category names present on this profile,
+  // derived from the unified tab-bar so it can never drift from the tab order.
+  const offeringCategories = profileTabs
+    .filter((t) => t.kind === 'category')
+    .map((t) => t.cat);
   // Fall back to the first tab when nothing's selected or the selection no longer
   // exists (e.g. a category was renamed/removed between renders).
   const activeTabKey = profileTabs.some((t) => t.key === activeTab) ? activeTab : (profileTabs[0]?.key || null);

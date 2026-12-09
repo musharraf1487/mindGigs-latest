@@ -909,7 +909,8 @@ const CURRENCIES = {
   CAD: { code: "CAD", stripe: "cad", symbol: "C$", label: "Canadian Dollar", position: "before", space: false, minorUnits: 100 },
   SAR: { code: "SAR", stripe: "sar", symbol: "SR", label: "Saudi Riyal", position: "before", space: true, minorUnits: 100 },
   AED: { code: "AED", stripe: "aed", symbol: "AED", label: "UAE Dirham", position: "before", space: true, minorUnits: 100 },
-  PKR: { code: "PKR", stripe: "pkr", symbol: "Rs", label: "Pakistani Rupee", position: "before", space: true, minorUnits: 100 }
+  PKR: { code: "PKR", stripe: "pkr", symbol: "Rs", label: "Pakistani Rupee", position: "before", space: true, minorUnits: 100 },
+  INR: { code: "INR", stripe: "inr", symbol: "₹", label: "Indian Rupee", position: "before", space: false, minorUnits: 100 }
 };
 const DEFAULT_CURRENCY = "USD";
 function currencyOf(source) {
@@ -1914,85 +1915,247 @@ const SHARED_TESTIMONIAL = {
 const USE_CASE_CONTENT = {
   authors: {
     menuLabel: "Authors",
-    title: "Your book was just the beginning",
-    subtitle: "Turn readers into paying clients with one-on-one sessions, right where your books already live.",
-    intro: "Readers who finish your book want more of you. mindGigs gives you a page to meet them, talk to them, and sell to them, without building a website or chasing platforms.",
-    earn: "You set a price and take paid reader sessions, manuscript reviews, or writing advice. Your books sit on the same page ready to buy, and a newsletter keeps every reader close. You keep 70% of everything.",
+    title: "Turn your readers into paying clients",
+    accent: "paying clients",
+    subtitle: "Meet your readers, sell sessions, and keep your books earning — all from one link.",
+    readTime: "4 min read",
+    intro: "Readers who finish your book want more of you. mindGigs gives you a single page to meet them, talk to them, and sell to them — no website to build, no platform to wrangle.",
+    earn: "You set a price and take paid reader sessions, manuscript reviews, or writing advice. Your books sit on the same page ready to buy, and a newsletter keeps every reader close.",
+    offerings: [
+      { icon: "video", title: "Reader sessions", text: "One-on-one calls where fans ask about your book, your world, or your writing life." },
+      { icon: "file", title: "Manuscript reviews", text: "Paid feedback for aspiring writers on their pages, pitches, or opening chapters." },
+      { icon: "book", title: "Your books", text: "List your titles right on your page so readers can buy the moment they land." },
+      { icon: "mail", title: "A newsletter", text: "Capture emails from everyone who visits and keep your next launch one message away." }
+    ],
+    tips: [
+      "Put your mindGigs link in the back matter of your book and your email signature — that is where finished readers go looking for more.",
+      'Price a short "ask me anything" session low to fill your calendar, then add a premium manuscript review for serious writers.',
+      "Announce each new session type to your newsletter first; your existing readers book fastest."
+    ],
+    faqs: [
+      { q: "Do I need a big following to earn?", a: "No. Even a few hundred engaged readers can fill a calendar. mindGigs works from one link, so every reader who already has your book is a potential booking." },
+      { q: "Can I sell my books here too?", a: "Yes. Your titles live on the same page as your sessions, so a reader can buy a book and book a call in the same visit." },
+      { q: "What does it cost me?", a: "Setting up your page is free. You keep 70% of everything you earn, and only pay when you get paid — there is no monthly fee." }
+    ],
     seoTitle: "mindGigs for Authors",
-    seoDescription: "Turn readers into paying clients. Sell one-on-one sessions, manuscript reviews and your books from one page on mindGigs, and keep 70% of everything."
+    seoDescription: "Turn readers into paying clients on mindGigs: sell reader sessions, manuscript reviews and your books from one page, and keep 70% of everything."
   },
   experts: {
     menuLabel: "Experts",
     title: "Get paid for what you already know",
-    subtitle: "Book paid one-on-one sessions with people who need your expertise, on your schedule.",
-    intro: "You have answers people pay for. mindGigs turns your knowledge into booked, paid calls without the back and forth of scheduling and invoicing.",
-    earn: "Offer sessions, packages, or digital products from one simple page. Clients book, pay upfront, and the call link is created for you. You keep 70%, every time.",
+    accent: "what you already know",
+    subtitle: "Turn your knowledge into booked, paid one-on-one sessions — on your own schedule.",
+    readTime: "4 min read",
+    intro: "You have answers people pay for. mindGigs turns your expertise into booked, paid calls without the back-and-forth of scheduling and invoicing.",
+    earn: "Offer sessions, packages, or digital products from one simple page. Clients book, pay upfront, and the video call link is created for you automatically.",
+    offerings: [
+      { icon: "video", title: "One-on-one sessions", text: "Paid video calls where you solve a specific problem or answer the questions only you can." },
+      { icon: "layers", title: "Multi-session packages", text: "Bundle several calls at a set price for clients who need ongoing help." },
+      { icon: "package", title: "Digital products", text: "Sell templates, guides, or recordings alongside your live time." },
+      { icon: "chat", title: "Consultations", text: "Let prospects pay to pick your brain before committing to bigger work." }
+    ],
+    tips: [
+      'Name your session after the outcome, not the format — "Fix your pricing in 45 minutes" beats "30-min call".',
+      "Set your real hourly rate from day one; mindGigs handles the payment so you never have to negotiate it live.",
+      "Add a package for repeat clients so your best customers can rebook in one click."
+    ],
+    faqs: [
+      { q: "How do clients pay me?", a: "Clients pay upfront when they book. The money is handled for you, so there is no invoicing and no chasing — you just show up for the call." },
+      { q: "Do I need my own video software?", a: "No. When a session is booked, the call link is created and shared with your client automatically." },
+      { q: "What is the fee?", a: "Your page is free to set up. You keep 70% of every booking and only pay when you are paid." }
+    ],
     seoTitle: "mindGigs for Experts",
-    seoDescription: "Get paid for what you already know. Book paid one-on-one video sessions, packages and digital products on mindGigs, on your schedule. Keep 70%."
+    seoDescription: "Get paid for what you already know: book paid one-on-one video sessions, packages and digital products on mindGigs, on your schedule, and keep 70%."
   },
   influencers: {
     menuLabel: "Influencers",
-    title: "Your audience is worth more than a sponsorship",
-    subtitle: "Sell your time and your knowledge directly to the followers who already trust you.",
-    intro: "Brand deals come and go. mindGigs lets you earn straight from your audience with paid calls, shoutouts, and digital products they actually want.",
-    earn: "Drop one link in your bio. Followers book one-on-ones, buy your products, and join your list, all in one place. You keep 70% and you own the relationship.",
+    title: "Earn directly from the audience you built",
+    accent: "the audience you built",
+    subtitle: "Sell your time and knowledge straight to the followers who already trust you — one link, no middleman.",
+    readTime: "4 min read",
+    intro: "Brand deals come and go. mindGigs lets you earn straight from your audience with paid calls, shoutouts, and digital products they actually want — and you own the relationship.",
+    earn: "Drop one link in your bio. Followers book one-on-ones, buy your products, and join your list — all in one place, and you keep 70%.",
+    offerings: [
+      { icon: "video", title: "Personal calls", text: "Face-to-face time your most dedicated followers will happily pay for." },
+      { icon: "megaphone", title: "Shoutouts & messages", text: "Custom video messages for fans, birthdays, or small businesses." },
+      { icon: "package", title: "Digital products", text: "Presets, guides, courses, or templates your audience keeps asking for." },
+      { icon: "mail", title: "A mailing list", text: "Own your audience off-platform so an algorithm change never cuts your reach." }
+    ],
+    tips: [
+      "Pin your mindGigs link in your bio and mention it in your highest-performing content, not just once.",
+      "Start with a low-priced shoutout to prove demand, then layer on calls and products.",
+      "Use your list to launch — a single email to engaged followers outperforms a feed post."
+    ],
+    faqs: [
+      { q: "Will this replace my brand deals?", a: "It complements them. Brand deals pay once; your mindGigs page earns every day from the audience you already have, and you keep the relationship." },
+      { q: "What if my following is small?", a: "A smaller, engaged audience often earns more than a large passive one. One link is all you need to start." },
+      { q: "How much do I keep?", a: "You keep 70% of everything, the page is free to set up, and you only pay when you earn." }
+    ],
     seoTitle: "mindGigs for Influencers",
-    seoDescription: "Earn straight from your audience with paid calls, shoutouts and digital products. One link in your bio, you keep 70%, and you own the relationship."
+    seoDescription: "Earn directly from your audience on mindGigs: sell paid calls, shoutouts and digital products from one link in your bio, keep 70%, and own the relationship."
   },
   publishers: {
     menuLabel: "Publishers",
-    title: "Turn your authors into a global revenue stream",
-    subtitle: "Put your whole roster on mindGigs and earn every time they do.",
+    title: "Turn your whole roster into revenue",
+    accent: "revenue",
+    subtitle: "Put your authors on mindGigs as a branded house and earn a commission every time they sell.",
+    readTime: "5 min read",
     intro: "Your authors are experts people want to meet. mindGigs gives your house a branded page, lists your authors as experts, and sells their sessions and books worldwide.",
-    earn: "Your authors keep 70%, you take a publisher commission on everything they sell, and your catalog reaches readers far beyond the shelf. No setup cost and no tech to build.",
+    earn: "Your authors keep 70%, you take a publisher commission on everything they sell, and your catalog reaches readers far beyond the shelf — with no setup cost and no tech to build.",
+    offerings: [
+      { icon: "store", title: "A branded house page", text: "A single destination that carries your name and lists your whole roster." },
+      { icon: "video", title: "Author sessions", text: "Each author takes paid reader calls, workshops, and reviews under your brand." },
+      { icon: "book", title: "Your catalog", text: "Sell every title worldwide from the same pages your authors live on." },
+      { icon: "dollar", title: "A commission stream", text: "Earn a slice of everything your authors sell, tracked automatically." }
+    ],
+    tips: [
+      "Onboard your most active authors first — their bookings prove the model to the rest of the roster.",
+      "Bundle a reader session with each new release to turn launches into recurring revenue.",
+      "Feature your house page in catalogs, email footers, and author bios so every channel points back to it."
+    ],
+    faqs: [
+      { q: "How is the commission handled?", a: "Every author keeps 70% and your publisher commission is tracked and paid automatically on everything they sell — no manual accounting." },
+      { q: "Is there a setup cost?", a: "No. There is no setup fee and nothing to build. Your house page and author listings are created on the platform." },
+      { q: "Do authors need their own tech?", a: "No. Scheduling, payment, and the video call are all handled for them, so authors just show up." }
+    ],
     seoTitle: "mindGigs for Publishers",
-    seoDescription: "Put your whole author roster on mindGigs. Sell their sessions and books worldwide and earn a publisher commission on everything. No setup cost."
+    seoDescription: "Put your whole author roster on mindGigs, sell their sessions and books worldwide, and earn a publisher commission on everything. No setup cost."
   },
   affiliates: {
     menuLabel: "Affiliates",
-    title: "Earn by sending people to experts they will love",
-    subtitle: "Share what you believe in and get paid on every sale.",
+    title: "Earn by recommending what you love",
+    accent: "what you love",
+    subtitle: "Promote the experts and books you believe in, and get paid on every sale you send.",
+    readTime: "4 min read",
     intro: "You do not need your own product to earn on mindGigs. Promote the experts and books you rate, and earn a commission when your audience buys.",
-    earn: "Grab your personal link or code, share it anywhere, and every purchase it brings is tracked and paid to you. Simple, transparent, and lifetime on the clients you refer.",
+    earn: "Grab your personal link or code, share it anywhere, and every purchase it brings is tracked and paid to you — simply, transparently, and lifetime on the clients you refer.",
+    offerings: [
+      { icon: "users", title: "Expert referrals", text: "Send your audience to coaches and experts they will genuinely benefit from." },
+      { icon: "book", title: "Book promotions", text: "Recommend titles you love and earn when readers buy them." },
+      { icon: "link", title: "Your personal link", text: "One trackable link or code that works across every channel you use." },
+      { icon: "dollar", title: "Lifetime earnings", text: "Keep earning on the clients you refer, not just their first purchase." }
+    ],
+    tips: [
+      "Promote only what you would recommend for free — trust is what converts, and it compounds over time.",
+      "Share your link where buying intent is high: reviews, resource lists, and comparison posts.",
+      "Track which placements convert and double down on the ones that work."
+    ],
+    faqs: [
+      { q: "Do I need my own product?", a: "No. You earn purely by referring buyers to experts and books already on mindGigs." },
+      { q: "How are my referrals tracked?", a: "You get a personal link or code. Every purchase it brings is attributed to you automatically and paid out." },
+      { q: "Is it a one-time payout?", a: "No. You earn lifetime on the clients you refer, so a single good referral can pay for a long time." }
+    ],
     seoTitle: "mindGigs for Affiliates",
-    seoDescription: "Earn on mindGigs with no product of your own. Share your personal link, and every purchase it brings is tracked and paid to you, lifetime on referred clients."
+    seoDescription: "Earn on mindGigs with no product of your own: share your personal link, and every purchase it brings is tracked and paid to you, lifetime on referred clients."
   },
   coaches: {
     menuLabel: "Coaches",
-    title: "Fill your calendar with clients who are ready to pay",
-    subtitle: "Sell coaching sessions and packages without the admin headache.",
+    title: "Fill your calendar with clients ready to pay",
+    accent: "ready to pay",
+    subtitle: "Sell coaching sessions and packages without the admin — booking and payment handled for you.",
+    readTime: "4 min read",
     intro: "Coaching is your craft, not chasing payments and calendars. mindGigs handles booking, payment, and the call so you just show up and coach.",
     earn: "Set your rate, offer single sessions or packages, and get paid upfront. You keep 70% of every booking, and your clients rebook from the same page.",
+    offerings: [
+      { icon: "video", title: "Single sessions", text: "A focused one-on-one call for clients who want help with one thing." },
+      { icon: "layers", title: "Coaching packages", text: "Bundle a block of sessions for clients committing to real change." },
+      { icon: "chat", title: "Discovery calls", text: "A low-cost or free intro that turns curious prospects into clients." },
+      { icon: "users", title: "Group sessions", text: "Coach several clients at once to scale your time and lower their cost." }
+    ],
+    tips: [
+      "Offer a short discovery call to remove the risk for first-timers, then convert them into a package.",
+      "Price packages so the per-session rate beats a single booking — it rewards commitment and smooths your income.",
+      "End every call by letting the client rebook from your page while the momentum is fresh."
+    ],
+    faqs: [
+      { q: "Do I have to chase payments?", a: "No. Clients pay upfront when they book, so there is no invoicing and nothing to chase." },
+      { q: "Can I sell packages, not just single calls?", a: "Yes. You can offer single sessions, multi-session packages, and group sessions from the same page." },
+      { q: "What do I keep?", a: "You keep 70% of every booking. The page is free to set up and you only pay when you get paid." }
+    ],
     testimonial: SHARED_TESTIMONIAL,
     seoTitle: "mindGigs for Coaches",
-    seoDescription: "Fill your calendar with clients ready to pay. Sell coaching sessions and packages on mindGigs, get paid upfront, and keep 70% of every booking."
+    seoDescription: "Fill your calendar with clients ready to pay: sell coaching sessions and packages on mindGigs, get paid upfront, and keep 70% of every booking."
   },
   psychologists: {
     menuLabel: "Psychologists",
-    title: "Reach the people who need your guidance",
-    subtitle: "Offer private wellbeing and counselling sessions on your own terms.",
-    intro: "mindGigs connects you with clients seeking support and gives you a calm, professional space to meet them, with scheduling and payment handled for you.",
+    title: "Offer private sessions, on your own terms",
+    accent: "your own terms",
+    subtitle: "Run private wellbeing and counselling sessions with scheduling and payment handled for you.",
+    readTime: "4 min read",
+    intro: "mindGigs connects you with clients seeking support and gives you a calm, professional space to meet them — with scheduling and payment handled for you.",
     earn: "Offer confidential one-on-one sessions, set your own hours, and get paid upfront for every booking. You keep 70%, and you build a steady practice without the busywork.",
+    offerings: [
+      { icon: "video", title: "One-on-one sessions", text: "Confidential video appointments on a schedule you control." },
+      { icon: "layers", title: "Session packages", text: "Offer a block of appointments for clients in ongoing care." },
+      { icon: "chat", title: "Intro consultations", text: "A first call that lets a client find the right fit before committing." },
+      { icon: "clock", title: "Flexible hours", text: "Open only the times you want to work, and close your calendar when you do not." }
+    ],
+    tips: [
+      "Set your available hours clearly so bookings only land when you want to work.",
+      "Use an intro consultation to establish fit — it protects both your time and the client experience.",
+      "Offer a package for ongoing clients so continuity of care is built into the booking."
+    ],
+    faqs: [
+      { q: "Are sessions private?", a: "Yes. Sessions are one-on-one video appointments, and you control who can book and when." },
+      { q: "Do I set my own schedule?", a: "Entirely. You open only the hours you want to work, and bookings can only land in those slots." },
+      { q: "How am I paid?", a: "Clients pay upfront when they book. You keep 70% and only pay when you are paid." }
+    ],
     seoTitle: "mindGigs for Psychologists",
-    seoDescription: "Offer private wellbeing and counselling sessions on your own terms. mindGigs handles scheduling and payment, you set your hours and keep 70%."
+    seoDescription: "Offer private wellbeing and counselling sessions on your own terms: mindGigs handles scheduling and payment, you set your hours and keep 70%."
   },
   actors: {
     menuLabel: "Actors",
     title: "Your fans will pay to meet the real you",
-    subtitle: "Monetize your reach with personal calls, shoutouts, and masterclasses.",
+    accent: "the real you",
+    subtitle: "Monetise your reach between roles with fan calls, custom shoutouts, and masterclasses.",
+    readTime: "4 min read",
     intro: "Between roles, your audience is still there. mindGigs lets you earn from them with one-on-one calls, personalized messages, and acting workshops.",
-    earn: "Offer fan calls, custom video shoutouts, or coach the next generation of actors. Set your price, get booked, and keep 70%, all from one page you share anywhere.",
+    earn: "Offer fan calls, custom video shoutouts, or coach the next generation of actors. Set your price, get booked, and keep 70% — all from one page you share anywhere.",
+    offerings: [
+      { icon: "video", title: "Fan calls", text: "Live one-on-one video time your fans will remember for years." },
+      { icon: "megaphone", title: "Custom shoutouts", text: "Personalized video messages for fans, gifts, or special occasions." },
+      { icon: "grad", title: "Acting masterclasses", text: "Coach aspiring actors on audition technique, scenes, or the craft." },
+      { icon: "users", title: "Q&A sessions", text: "Group calls where fans or students get to ask you anything." }
+    ],
+    tips: [
+      "Open a limited number of fan calls at a time — scarcity lifts both demand and price.",
+      "Price shoutouts to sell in volume and reserve live calls as your premium offer.",
+      "Share your link right after a release or announcement, when attention is highest."
+    ],
+    faqs: [
+      { q: "Do I need a huge following?", a: "No. Even a dedicated niche audience will pay for personal access. One shareable link is enough to start." },
+      { q: "Can I limit how many bookings I take?", a: "Yes. You control your availability, so you can open only the slots you want and close them anytime." },
+      { q: "What do I keep?", a: "You keep 70% of every booking, the page is free to set up, and you only pay when you earn." }
+    ],
     seoTitle: "mindGigs for Actors",
-    seoDescription: "Monetize your reach between roles. Offer fan calls, custom video shoutouts and acting masterclasses on mindGigs, set your price and keep 70%."
+    seoDescription: "Monetise your reach between roles: offer fan calls, custom video shoutouts and acting masterclasses on mindGigs, set your price and keep 70%."
   },
   teachers: {
     menuLabel: "Teachers",
-    title: "Teach beyond the classroom and get paid for it",
-    subtitle: "Sell tutoring, classes, and your own materials to students anywhere.",
+    title: "Teach beyond the classroom, get paid for it",
+    accent: "get paid for it",
+    subtitle: "Sell tutoring, classes, and your own materials to students anywhere — mindGigs handles the rest.",
+    readTime: "4 min read",
     intro: "Your lessons are worth more than one classroom. mindGigs lets you tutor one-on-one, run group classes, and sell your notes and courses to students worldwide.",
-    earn: "Set your rate, take bookings, and sell your materials from the same page. Payment and scheduling are handled, so you teach while mindGigs does the rest. You keep 70%.",
+    earn: "Set your rate, take bookings, and sell your materials from the same page. Payment and scheduling are handled, so you teach while mindGigs does the rest.",
+    offerings: [
+      { icon: "video", title: "One-on-one tutoring", text: "Focused sessions for students who need help with a specific subject." },
+      { icon: "users", title: "Group classes", text: "Teach several students at once to reach more and lower their cost." },
+      { icon: "file", title: "Notes & courses", text: "Sell your study materials, worksheets, and recorded lessons." },
+      { icon: "target", title: "Exam prep", text: "Timed revision sessions and packages around exam season." }
+    ],
+    tips: [
+      "Package a block of tutoring sessions around exam dates — parents book ahead when results are on the line.",
+      "Sell your notes and recordings so you keep earning from lessons you have already taught.",
+      "Run a group class at a lower price point to fill quieter hours and reach more students."
+    ],
+    faqs: [
+      { q: "Can I teach students anywhere?", a: "Yes. Sessions are online, so you can tutor or run classes for students worldwide from one page." },
+      { q: "Can I sell materials as well as time?", a: "Yes. Your notes, worksheets, and recorded courses sit on the same page as your live sessions." },
+      { q: "How much do I keep?", a: "You keep 70% of everything you earn. The page is free to set up and you only pay when you are paid." }
+    ],
     seoTitle: "mindGigs for Teachers",
-    seoDescription: "Teach beyond the classroom. Tutor one-on-one, run group classes and sell your notes and courses to students worldwide on mindGigs. Keep 70%."
+    seoDescription: "Teach beyond the classroom: tutor one-on-one, run group classes and sell your notes and courses to students worldwide on mindGigs. Keep 70%."
   }
 };
 const MENU_ORDER = [
@@ -2370,7 +2533,15 @@ function staticBody(page) {
   return breadcrumbs([{ name: "Home", url: "/" }, { name: page.heading }]) + `<h1>${esc(page.heading)}</h1><p>${esc(meta.description)}</p>`;
 }
 function useCaseBody(entry) {
-  return breadcrumbs([{ name: "Home", url: "/" }, { name: entry.menuLabel }]) + `<h1>${esc(entry.title)}</h1><p>${esc(entry.subtitle)}</p><p>${esc(entry.intro)}</p><h2>How you earn on mindGigs</h2><p>${esc(entry.earn)}</p><p>${link(SITE_ORIGIN, "Get started on mindGigs")}</p>`;
+  const persona = String(entry.menuLabel || "").toLowerCase();
+  const offerings = Array.isArray(entry.offerings) ? entry.offerings : [];
+  const tips = Array.isArray(entry.tips) ? entry.tips : [];
+  const faqs = Array.isArray(entry.faqs) ? entry.faqs : [];
+  const offerHtml = offerings.length ? `<h2>What you can offer</h2><ul>` + offerings.map((o) => `<li><strong>${esc(o.title)}</strong> — ${esc(o.text)}</li>`).join("") + `</ul>` : "";
+  const setupHtml = `<h2>How to get started</h2><ol><li>Create your page — claim your personal mindGigs link.</li><li>Add what you offer and set your own prices.</li><li>Set your availability so bookings land only when you want to work.</li><li>Share your link anywhere your audience already is.</li><li>Get booked and paid upfront, and keep 70%.</li></ol>`;
+  const tipsHtml = tips.length ? `<h2>Tips to earn more</h2><ul>` + tips.map((t) => `<li>${esc(t)}</li>`).join("") + `</ul>` : "";
+  const faqHtml = faqs.length ? `<h2>Frequently asked questions</h2>` + faqs.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join("") : "";
+  return breadcrumbs([{ name: "Home", url: "/" }, { name: "Guides" }, { name: entry.menuLabel }]) + `<h1>${esc(entry.title)}</h1><p>${esc(entry.subtitle)}</p><h2>What mindGigs is for ${esc(persona)}</h2><p>${esc(entry.intro)}</p>` + offerHtml + setupHtml + `<h2>How you get paid</h2><p>${esc(entry.earn)}</p>` + tipsHtml + faqHtml + `<p>${link(SITE_ORIGIN, "Get started on mindGigs")}</p>`;
 }
 function notFoundBody() {
   return '<h1>Page not found</h1><p>There is no expert or page at this address. It may have been renamed.</p><p><a href="/experts">Browse all experts</a> · <a href="/">Go to the homepage</a></p>';

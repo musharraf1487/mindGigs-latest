@@ -319,6 +319,84 @@ export const ROMAN_URDU = {
   'Reset link sent! Check your email.': 'Reset link bhej diya! Apni email check karein.',
   'Failed to send reset email.': 'Reset email bhejne mein nakami.',
   'Failed to sign in with Google.': 'Google se sign in nakaam raha.',
+
+  // ── Onboarding (expert setup wizard) ────────────────────────────────────────
+  // Header / progress
+  'You\'ll keep your account, bookings and referral code — this adds selling to it. Your selling tools appear in the sidebar the moment you finish.':
+    'Aap ka account, bookings aur referral code barqarar rahenge — yeh us mein bechna shamil karta hai. Mukammal karte hi aap ke selling tools sidebar mein aa jate hain.',
+  'Profile Setup': 'Profile Tayyari',
+  'Add First Offer': 'Pehla Offer Shamil Karein',
+  // Step 1 — profile
+  'Step 01': 'Marhala 01',
+  'Set Up Your Profile': 'Apna Profile Set Up Karein',
+  'Skip for now →': 'Abhi ke liye chhodein →',
+  'Photo selected. Click to change.': 'Photo muntakhab. Tabdeel karne ke liye click karein.',
+  'Click to upload profile photo': 'Profile photo upload karne ke liye click karein',
+  'Tell experts and visitors who you are and what you offer...':
+    'Mahireen aur visitors ko batayein aap kaun hain aur kya pesh karte hain...',
+  'Professional Headline': 'Peshawarana Headline',
+  'Shown below your name on your profile card': 'Aap ke profile card par naam ke neeche nazar aata hai',
+  'Your Public Handle': 'Aap ka Public Handle',
+  'Only lowercase letters, numbers, hyphens': 'Sirf chhote harf, numbers, hyphens',
+  'Expertise Tags': 'Maharat ke Tags',
+  'Suggest one from my bio and tags': 'Meri bio aur tags se tajweez karein',
+  'Socials & links (optional)': 'Socials aur links (ikhtiyari)',
+  'Which one would you like to add?': 'Aap kaunsa shamil karna chahenge?',
+  'Add another': 'Aik aur shamil karein',
+  'Add socials': 'Socials shamil karein',
+  'All links added.': 'Tamaam links shamil ho gaye.',
+  // Step 1 — booking availability
+  'Booking availability': 'Booking Dastyabi',
+  'When can clients book sessions with you? Slot length and buffers live in Settings — the defaults work for most experts.':
+    'Clients aap ke saath sessions kab book kar sakte hain? Slot ki tawalat aur buffers Settings mein hain — defaults aksar experts ke liye kaafi hain.',
+  'Google Calendar connected': 'Google Calendar connect ho gaya',
+  'Connect Google Calendar': 'Google Calendar Connect Karein',
+  'Optional — hides your busy times from your booking page.':
+    'Ikhtiyari — aap ki masroof auqaat ko booking page se chhupa deta hai.',
+  'What does connecting my calendar do?': 'Calendar connect karne se kya hota hai?',
+  'Busy times on your own calendar are hidden from your booking page, so nobody books over something you already have. mindGigs only reads free/busy — never event details. The consent screen opens in a new tab, so you won\'t lose anything you\'ve entered here, and bookings work fine without it.':
+    'Aap ke apne calendar ki masroof auqaat booking page se chhupi rehti hain, taake koi aisi cheez par booking na kare jo aap ke paas pehle se hai. mindGigs sirf free/busy parhta hai — kabhi event ki tafseelat nahi. Consent screen naye tab mein khulti hai, is liye jo aap ne yahan likha hai woh zaya nahi hoga, aur bookings is ke baghair bhi theek chalti hain.',
+  // Step 2 — offers
+  'Step 02': 'Marhala 02',
+  'Add Your First Offer': 'Apna Pehla Offer Shamil Karein',
+  'You can fill in multiple offer types — all non-empty ones will be saved.':
+    'Aap kai offer types bhar sakte hain — jo khaali nahi hongi woh sab mehfooz hongi.',
+  'Every price you set below is in this currency. Buyers can still pay in their own — Stripe converts at checkout.':
+    'Neeche aap jo bhi qeemat set karte hain woh isi currency mein hai. Khareedaar phir bhi apni currency mein ada kar sakte hain — Stripe checkout par tabdeel kar deta hai.',
+  'Digital Product': 'Digital Mahsool',
+  'Subscription Name': 'Subscription Ka Naam',
+  'What\'s Included': 'Kya Shamil Hai',
+  'Product Title': 'Mahsool Ka Title',
+  'Description': 'Tafseel',
+  'What\'s inside and who is it for?': 'Andar kya hai aur kis ke liye hai?',
+  'Upload file (PDF, ZIP, DOC) — optional': 'File upload karein (PDF, ZIP, DOC) — ikhtiyari',
+  'Use this for anything you sell — 1:1 sessions, workshops, courses, consulting packages, group programs, and more. Add as many as you like.':
+    'Ise har us cheez ke liye istemal karein jo aap bechte hain — 1:1 sessions, workshops, courses, consulting packages, group programs, waghera. Jitni chahein shamil karein.',
+  'Offer Title': 'Offer Ka Title',
+  'Offer Type / Format': 'Offer Ki Qisam / Format',
+  'What\'s included, how it works, who it\'s for...': 'Kya shamil hai, kaise kaam karta hai, kis ke liye hai...',
+  'Add another offer': 'Aik aur offer shamil karein',
+  'Showcase an award, press mention, or achievement on your profile.':
+    'Apne profile par koi award, press mention, ya kaamyabi numayaan karein.',
+  'Title': 'Unwan',
+  'Link (optional)': 'Link (ikhtiyari)',
+  'Image (optional)': 'Tasveer (ikhtiyari)',
+  'Upload image (PNG, JPG) — optional': 'Tasveer upload karein (PNG, JPG) — ikhtiyari',
+  // Nav / submit
+  '← Back': '← Wapas',
+  'Continue →': 'Jari Rakhein →',
+  'Launch My Profile': 'Mera Profile Launch Karein',
+  'Launching...': 'Launch ho raha hai...',
+  // Toasts
+  'User not authenticated': 'User tasdeeq shuda nahi',
+  'Please sign in again to connect your calendar.': 'Apna calendar connect karne ke liye dobara sign in karein.',
+  'Calendar connection is not configured. Please contact support.':
+    'Calendar connection configure nahi hai. Baraaye meharbani support se raabta karein.',
+  'Please choose a public username before publishing your profile.':
+    'Apna profile publish karne se pehle aik public username chunein.',
+  'You\'re an expert now — your profile is live and your selling tools are in the sidebar.':
+    'Ab aap expert hain — aap ka profile live hai aur aap ke selling tools sidebar mein hain.',
+  'Profile live! Your page is ready.': 'Profile live ho gaya! Aap ka page tayyar hai.',
 };
 
 /** Trim + collapse internal whitespace so "Save   Changes\n" matches "Save Changes". */

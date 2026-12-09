@@ -24,13 +24,35 @@ window.addEventListener('unhandledrejection', (e) => {
 
 const rootEl = document.getElementById('root');
 
+// First-paint splash (index.html) covers the plain server pre-render until the
+// real app shows. Fade it out and remove it; called the moment React paints
+// real content, and again from the watchdog so it never hides the error screen.
+function dismissSplash() {
+  const s = document.getElementById('app-splash');
+  if (!s) return;
+  s.classList.add('is-hidden');
+  setTimeout(() => s.remove(), 400);
+}
+
+// "Real content painted" means a #root child React added, i.e. one WITHOUT the
+// data-ssr marker the pre-render puts on its fragment. Poll briefly for it and
+// drop the splash as soon as it appears, so the branded splash hands straight
+// off to the app with no flash of the plain SSR page in between.
+const hasReactPaint = () =>
+  !!rootEl && Array.from(rootEl.children).some((el) => !el.hasAttribute('data-ssr'));
+const splashPoll = setInterval(() => {
+  if (hasReactPaint()) { clearInterval(splashPoll); dismissSplash(); }
+}, 50);
+
 // "Nothing painted" means nothing but the server-rendered placeholder:
 // public/api/page.php pre-fills #root with the page's content ([data-ssr]) so
 // crawlers and first paint have something to show, and React's first commit
 // replaces it. Counting children alone would read that placeholder as a
 // successful mount and never show the error.
 setTimeout(() => {
-  const mounted = rootEl && Array.from(rootEl.children).some((el) => !el.hasAttribute('data-ssr'));
+  const mounted = hasReactPaint();
+  clearInterval(splashPoll);
+  dismissSplash();
   if (rootEl && !mounted) {
     rootEl.innerHTML = `
       <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">

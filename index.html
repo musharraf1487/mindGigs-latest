@@ -93,12 +93,41 @@
   <meta name="apple-mobile-web-app-title" content="mindGigs" />
   <link rel="manifest" href="/site.webmanifest" />
   <style>
-    
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    /* ── First-paint splash ──────────────────────────────────────────────────
+       The server pre-render (public/api/page.php) fills #root with a plain,
+       readable HTML fragment for crawlers and first paint. For a human that
+       bare fragment flashed on screen as "broken-looking" text until the real
+       React app painted over it. This splash sits OUTSIDE #root (so React's
+       createRoot never owns or clears it) and covers that moment with the
+       mindGigs mark instead. src/index.jsx removes it the instant React paints
+       real content — or when the load watchdog gives up — so it can never trap
+       a visitor on a blank or error screen. The SSR fragment stays untouched in
+       the DOM underneath, so nothing changes for crawlers. */
+    #app-splash {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+      background: #ffffff; transition: opacity .35s ease;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    #app-splash.is-hidden { opacity: 0; pointer-events: none; }
+    #app-splash .mg-mark { font-weight: 800; font-size: 1.6rem; letter-spacing: -.02em; color: #0f172a; }
+    #app-splash .mg-mark b { color: #19b5a6; }
+    #app-splash .mg-spin {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 3px solid #e2e8f0; border-top-color: #19b5a6;
+      animation: spin .8s linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) { #app-splash .mg-spin { animation-duration: 2s; } }
   </style>
 </head>
 <body>
   <div id="root"></div>
+  <div id="app-splash" aria-hidden="true">
+    <div class="mg-mark">mind<b>Gigs</b></div>
+    <div class="mg-spin"></div>
+  </div>
   <script type="module" src="/src/index.jsx"></script>
 </body>
 </html>
