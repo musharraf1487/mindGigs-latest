@@ -1,12 +1,39 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import '../../styles/auth.css';
 
 /**
  * Shared shell for the Login / Signup pages: a near-full-bleed white card split
  * into a left form panel (the page's own content, passed as children) and a
- * right navy brand panel. Replaces the old single centred card. All layout lives
- * in auth.css, scoped under `.auth2`. See docs-vault/LoginPage? (auth pages).
+ * right navy brand panel that cycles through marketing slides. All layout lives
+ * in auth.css, scoped under `.auth2`. See docs-vault/AuthLayout.md.
  */
+export function AuthShell({ children, nav }) {
+  return (
+    <div className="auth2">
+      <div className="auth2-card">
+        {/* LEFT — the form */}
+        <div className="auth2-form">
+          <div className="auth2-form-inner">
+            <div
+              className="auth2-brand"
+              onClick={() => nav('landingboard')}
+              role="button"
+              tabIndex={0}
+              aria-label="mindGigs home"
+            >
+              <span className="auth2-wordmark">mind<span>G</span>igs</span>
+            </div>
+            {children}
+          </div>
+        </div>
+
+        {/* RIGHT — brand panel (hidden on mobile) */}
+        <AuthAside nav={nav} />
+      </div>
+    </div>
+  );
+}
+
 /**
  * Google "G" mark, inline and self-contained — the auth buttons used to point at
  * an external SVG host (svgrepo.com) that could (and did) fail to load, leaving a
@@ -23,87 +50,111 @@ export function GoogleIcon({ size = 20 }) {
   );
 }
 
-export function AuthShell({ children, nav }) {
+// The slides shown on the right brand panel. Brand palette only (navy + teal +
+// gold). Slide 1 is the affiliate program (the reference the user supplied).
+const SLIDES = [
+  {
+    eyebrow: 'Affiliate Program',
+    titleLead: 'We grow through ',
+    titleAccent: 'people, not ads.',
+    sub: 'Get your own coupon code, share it anywhere, and earn on every sale it drives. Onboard an expert and keep earning for as long as they sell.',
+    cta: { label: 'Become a Partner', page: 'makemoney' },
+    stats: [
+      { big: '7.5%', label: 'On every sale your code drives, at signup or checkout' },
+      { big: '70+7.5%', label: 'Experts keep up to this much on their own referrals' },
+      { big: '$0', label: 'To join the program and get your code' },
+      { big: '∞', label: 'Lifetime earnings from experts you onboard' },
+    ],
+  },
+  {
+    eyebrow: 'For Learners',
+    titleLead: 'Learn from people who ',
+    titleAccent: 'have done it.',
+    sub: 'Book 1:1 sessions, courses and digital products from vetted experts — and pay in your own currency, wherever you are.',
+    cta: { label: 'Browse experts', page: 'experts' },
+    stats: [
+      { big: '1:1', label: 'Live sessions with real, vetted experts' },
+      { big: '100+', label: 'Experts across business, tech and creative fields' },
+      { big: 'Local', label: 'Prices shown in your own currency' },
+      { big: '★★★', label: 'Verified reviews from real clients' },
+    ],
+  },
+  {
+    eyebrow: 'For Experts',
+    titleLead: 'Turn your expertise into ',
+    titleAccent: 'income.',
+    sub: 'Create offerings, sell sessions, books and products, and get paid — switch selling on any time from your dashboard.',
+    cta: { label: 'Start selling', page: 'signup' },
+    stats: [
+      { big: '70%+', label: 'Keep up to 70% +7.5% of everything you sell' },
+      { big: 'Fast', label: 'Payouts sent straight to your bank' },
+      { big: 'Free', label: 'No fee to start selling your knowledge' },
+      { big: 'Yours', label: 'Own your audience and your newsletter' },
+    ],
+  },
+];
+
+const SLIDE_MS = 5000;
+
+// Right brand panel: a carousel that auto-advances every 5s with a slide
+// animation. Hidden on mobile via CSS. Pauses while the pointer is over it.
+function AuthAside({ nav }) {
+  const [i, setI] = useState(0);
+  const paused = useRef(false);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!paused.current) setI((p) => (p + 1) % SLIDES.length);
+    }, SLIDE_MS);
+    return () => clearInterval(t);
+  }, []);
+
   return (
-    <div className="auth2">
-      <div className="auth2-card">
-        {/* LEFT — the form */}
-        <div className="auth2-form">
-          <div className="auth2-form-inner">
-            <div
-              className="auth2-brand"
-              onClick={() => nav('landingboard')}
-              role="button"
-              tabIndex={0}
-              aria-label="mindGigs home"
-            >
-              <div className="auth2-logo-tile">m<span>G</span></div>
+    <aside
+      className="auth2-aside"
+      onMouseEnter={() => { paused.current = true; }}
+      onMouseLeave={() => { paused.current = false; }}
+    >
+      <div className="auth2-track" style={{ transform: `translateX(-${i * 100}%)` }}>
+        {SLIDES.map((s, idx) => (
+          <div className="auth2-slide" key={idx} aria-hidden={idx !== i}>
+            <div className="auth2-pill">{s.eyebrow}</div>
+            <h3 className="auth2-slide-h">
+              {s.titleLead}<span>{s.titleAccent}</span>
+            </h3>
+            <p className="auth2-slide-sub">{s.sub}</p>
+            <div className="auth2-stats">
+              {s.stats.map((st) => (
+                <div className="auth2-stat" key={st.big}>
+                  <div className="auth2-stat-big">{st.big}</div>
+                  <div className="auth2-stat-lbl">{st.label}</div>
+                </div>
+              ))}
             </div>
-            {children}
+            {s.cta && (
+              <button
+                type="button"
+                className="auth2-partner-btn"
+                tabIndex={idx === i ? 0 : -1}
+                onClick={() => nav(s.cta.page)}
+              >
+                {s.cta.label}
+              </button>
+            )}
           </div>
-        </div>
-
-        {/* RIGHT — brand panel (decorative; hidden on mobile) */}
-        <AuthAside />
-      </div>
-    </div>
-  );
-}
-
-// Decorative brand panel: mock widgets + marketing copy, brand colours only.
-// No real data — it's a visual, echoing the reference mockup.
-function AuthAside() {
-  return (
-    <aside className="auth2-aside" aria-hidden="true">
-      <div className="auth2-widgets">
-        {/* mini "time / earnings" widget with an area chart */}
-        <div className="auth2-w auth2-w-a">
-          <div className="auth2-w-head">
-            <span><span className="auth2-w-dot" />Hours booked</span>
-            <span>⋯</span>
-          </div>
-          <div className="auth2-w-big">1,240h<span className="auth2-w-up">+12%</span></div>
-          <svg className="auth2-chart" viewBox="0 0 200 48" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="auth2g" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="rgba(25,181,166,0.35)" />
-                <stop offset="100%" stopColor="rgba(25,181,166,0)" />
-              </linearGradient>
-            </defs>
-            <path d="M0 36 C 20 30, 30 20, 50 24 S 85 38, 105 28 S 140 10, 160 18 S 190 30, 200 22 L 200 48 L 0 48 Z" fill="url(#auth2g)" />
-            <path d="M0 36 C 20 30, 30 20, 50 24 S 85 38, 105 28 S 140 10, 160 18 S 190 30, 200 22" fill="none" stroke="#19b5a6" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          <div className="auth2-chart-x"><span>Mon</span><span>Wed</span><span>Fri</span></div>
-        </div>
-
-        {/* "sessions by status" donut */}
-        <div className="auth2-w auth2-w-b">
-          <div className="auth2-w-head">
-            <span><span className="auth2-w-dot" />Sessions by status</span>
-          </div>
-          <div className="auth2-donut-wrap">
-            <div className="auth2-donut-c">
-              <div className="auth2-donut" />
-              <div className="auth2-donut-label">78%<br />booked</div>
-            </div>
-          </div>
-          <div className="auth2-legend">
-            <span><i style={{ background: 'var(--purp)' }} />Upcoming</span>
-            <span><i style={{ background: 'var(--teal)' }} />Done</span>
-            <span><i style={{ background: 'var(--gold)' }} />Pending</span>
-          </div>
-        </div>
+        ))}
       </div>
 
-      <div className="auth2-aside-copy">
-        <div className="auth2-aside-h">Smart tools to grow your expertise</div>
-        <div className="auth2-aside-sub">
-          Book sessions, sell your knowledge, and earn a lifetime commission on everyone you refer —
-          all from one dashboard built for experts and learners.
-        </div>
-        <div className="auth2-dots">
-          <i className="is-on" /><i /><i />
-        </div>
+      <div className="auth2-dots">
+        {SLIDES.map((_, idx) => (
+          <button
+            key={idx}
+            type="button"
+            className={idx === i ? 'is-on' : ''}
+            aria-label={`Slide ${idx + 1}`}
+            onClick={() => setI(idx)}
+          />
+        ))}
       </div>
     </aside>
   );

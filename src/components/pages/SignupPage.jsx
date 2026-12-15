@@ -170,9 +170,6 @@ export function SignupPage({ nav, notify, role: _ignoredRole = null, expertId = 
       <h2 className="stitle" style={{ fontSize: '1.8rem' }}>
         {cfg.title}
       </h2>
-      <p style={{ fontSize: '.875rem', color: 'var(--sl)', marginBottom: 24 }}>
-        {cfg.sub}
-      </p>
 
       {expertId && (
         <div style={{ fontSize: '.8rem', color: 'var(--teal)', background: 'rgba(25,181,166,0.08)', borderRadius: 8, padding: '10px 14px', marginBottom: 20 }}>
@@ -229,7 +226,7 @@ export function SignupPage({ nav, notify, role: _ignoredRole = null, expertId = 
         Sign up with Google
       </button>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
+      <div className="auth2-divider" style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
         <div style={{ height: 1, flex: 1, background: 'rgba(37,52,63,0.1)' }} />
         <span style={{ fontSize: '.75rem', color: 'var(--sl)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
           Or continue with email

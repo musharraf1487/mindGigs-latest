@@ -257,7 +257,7 @@ export function LoginPage({ nav, notify, emailHint }) {
         Sign in with Google
       </button>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '24px 0' }}>
+      <div className="auth2-divider" style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '24px 0' }}>
         <div style={{ height: 1, flex: 1, background: 'rgba(37,52,63,0.1)' }} />
         <span style={{ fontSize: '.75rem', color: 'var(--sl)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
           Or continue with email
