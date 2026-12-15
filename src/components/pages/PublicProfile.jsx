@@ -5,7 +5,6 @@ import {
   FileText,
   Clock,
   Check,
-  Award,
   User,
   Lock,
   ExternalLink,
@@ -20,6 +19,7 @@ import {
   Globe,
   ChevronDown,
   ChevronUp,
+  Play,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -49,6 +49,9 @@ import { BookDownloadModal } from '../common/BookDownloadModal';
 import { InstallmentModal } from '../common/InstallmentModal';
 import { installmentsOffered, normalizeInstallments } from '../../utils/installments';
 import { initiateInstallmentPlan } from '../../services/stripeService';
+// LOCAL PROTOTYPE (branch local-profile-redesign): profile page restyle.
+import '../../styles/profile-redesign.css';
+import { ProfileBookShelf } from './ProfileBookShelf';
 
 const BADGE_BG = 'rgba(25, 181, 166, 0.08)';
 // One round icon-button shell for the profile's social links (hero left card).
@@ -512,7 +515,7 @@ function SectionHeader({ icon, eyebrow, title }) {
             {eyebrow}
           </div>
         )}
-        <div style={{ fontFamily: 'var(--fu)', fontSize: '1.25rem', fontWeight: 700, color: 'var(--gd)', marginTop: 2 }}>
+        <div className="pp2-h" style={{ fontFamily: 'var(--fu)', fontSize: '1.25rem', fontWeight: 700, color: 'var(--gd)', marginTop: 2 }}>
           {title}
         </div>
       </div>
@@ -1143,13 +1146,15 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
   // ── Unified section tab-bar ─────────────────────────────────────────────────
   // Every content section becomes a pill tab: 1:1 Sessions, each custom-offering
-  // category, Digital Products, Books, Highlights — arranged by the expert's
-  // saved order (Custom Offerings → "Profile tab order"), defaulting to that
-  // left-to-right order. Clicking a tab shows only that section; an empty
-  // section gets no tab. Built via the shared helper so this bar and the
-  // dashboard's reorder control can never drift.
+  // category, Digital Products, Books — arranged by the expert's saved order
+  // (Custom Offerings → "Profile tab order"), defaulting to that left-to-right
+  // order. Clicking a tab shows only that section; an empty section gets no tab.
+  // Built via the shared helper so this bar and the dashboard's reorder control
+  // can never drift.
+  // Highlights are intentionally NOT a tab: they render as the "Watch" video
+  // row near the foot of the page instead, so `highlights: []` is passed here.
   const profileTabs = orderedProfileTabs(
-    { sessions, customOfferings, products, books, highlights },
+    { sessions, customOfferings, products, books, highlights: [] },
     expert.offeringCategoryOrder
   );
   // Ordered list of the custom-offering category names present on this profile,
@@ -1307,7 +1312,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         </div>
       </nav>
 
-      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '40px 24px 64px' }}>
+      <div className="pp2" style={{ maxWidth: 1040, margin: '0 auto', padding: '40px 24px 64px' }}>
         {/* Profile Header — two-column hero (layout experiment per reference
             mockup): a sticky summary card on the left, identity + specialties +
             about on the right. */}
@@ -1315,7 +1320,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
           {/* LEFT — summary card */}
           <div className="card profile-hero-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 14 }}>
-            <div style={{ position: 'relative', width: '100%', maxWidth: 190, aspectRatio: '1 / 1' }}>
+            <div className="pp2-photo" style={{ position: 'relative', width: '100%', maxWidth: 190, aspectRatio: '1 / 1' }}>
               <div style={{ position: 'absolute', inset: -10, borderRadius: '50%', background: 'radial-gradient(circle, rgba(25,148,136,0.18) 0%, rgba(15,23,42,0.08) 60%, rgba(15,23,42,0) 78%)', filter: 'blur(2px)' }} />
               <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', background: 'linear-gradient(135deg, var(--gd), var(--teal))', boxShadow: '0 10px 28px rgba(15,23,42,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', border: '4px solid #fff' }}>
                 {expert.image ? (
@@ -1330,6 +1335,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                 photo. Separate from the round social-icon row above. */}
             {expert.whatsapp && (
               <a
+                className="pp2-wa"
                 href={`https://wa.me/${expert.whatsapp}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -1345,7 +1351,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
             )}
 
             {reviewsLoaded && ratingCount > 0 && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--teal)', color: '#fff', fontWeight: 700, fontSize: '.82rem', padding: '5px 12px', borderRadius: 99 }}>
+              <div className="pp2-rating" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--teal)', color: '#fff', fontWeight: 700, fontSize: '.82rem', padding: '5px 12px', borderRadius: 99 }}>
                 <Star size={13} fill="#fff" color="#fff" /> {ratingAvg.toFixed(1)}
               </div>
             )}
@@ -1353,7 +1359,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
             {/* Social links — recognisable round icon buttons, each rendered
                 only when the expert filled that field in. */}
             {(hasBlog || expert.twitter || expert.linkedin || expert.youtube || expert.website) && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 168 }}>
+              <div className="pp2-social" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 168 }}>
                 {hasBlog && (
                   <a href={`/${expert.handle}/blog`} onClick={(e) => { e.preventDefault(); nav('blog', { expertId: expert?.id || expert?.uid, expert }); }} title="Blog" aria-label="Blog" style={SOCIAL_ICON_BTN}>
                     <FileText size={18} color="var(--teal)" />
@@ -1385,7 +1391,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
             {/* Primary CTA — jumps to the consultation offerings / sessions below. */}
             {hasBookable && (
-              <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginTop: 2 }}>
+              <div className="pp2-cta" style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginTop: 2 }}>
                 <button className="btn btn-gr" style={{ width: '100%' }} onClick={handleBookConsultation}>
                   Book Consultation
                 </button>
@@ -1396,7 +1402,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                 shown up front (no reveal-first step). Only on a finished
                 profile, never on your own. */}
             {expert.onboardingComplete && !isOwnProfile && (
-              <div style={{ width: '100%', marginTop: 4 }}>
+              <div className="pp2-news" style={{ width: '100%', marginTop: 4 }}>
                 {subStatus === 'subscribed' || subStatus === 'resubscribed' ? (
                   <div style={{
                     padding: '14px 16px', borderRadius: 12,
@@ -1454,21 +1460,21 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
               bar) would force this column wider than the page and overflow the
               About text off the right edge. */}
           <div className="profile-hero-main" style={{ minWidth: 0 }}>
-          <div>
+          <div className="pp2-id">
             {/* An <h1>, not a <div>: this is the page's subject, and an expert
                 profile is the single most common way a visitor arrives from
                 search. `margin: 0` cancels the UA stylesheet's heading margin. */}
-            <h1 style={{ margin: 0, fontFamily: 'var(--fu)', fontSize: '2.4rem', fontWeight: 800, color: 'var(--gd)', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 10, lineHeight: 1.1 }}>
+            <h1 className="pp2-name" style={{ margin: 0, fontFamily: 'var(--fu)', fontSize: '2.4rem', fontWeight: 800, color: 'var(--gd)', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 10, lineHeight: 1.1 }}>
               {expert.name}
               {expert.verified && <VerifiedBadge size={26} />}
             </h1>
             {expert.headline && (
-              <div style={{ fontSize: '1rem', color: 'var(--sl)', fontWeight: 500, marginTop: 8 }}>{expert.headline}</div>
+              <div className="pp2-headline" style={{ fontSize: '1rem', color: 'var(--sl)', fontWeight: 500, marginTop: 8 }}>{expert.headline}</div>
             )}
           </div>
 
           {expert.tags?.length > 0 && (
-            <div style={{ marginTop: 20 }}>
+            <div className="pp2-tags" style={{ marginTop: 20 }}>
               <div style={{ fontSize: '.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: 'var(--mu)', marginBottom: 8 }}>
                 Specialties
               </div>
@@ -1480,11 +1486,23 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
             </div>
           )}
 
+          {/* LOCAL PROTOTYPE: the books as part of the hero, right under the
+              navy band. Each cover opens the book's own page. */}
+          <ProfileBookShelf
+            expert={expert}
+            books={books}
+            onOpen={handleOpenBook}
+            onSeeAll={() => {
+              setActiveTab('__books');
+              setTimeout(() => document.getElementById('profile-sections')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+            }}
+          />
+
           {expert.bio && (
-            <div style={{ marginTop: 24, width: '100%' }}>
+            <div className="pp2-about" style={{ marginTop: 24, width: '100%' }}>
               {/* Reference-style About: a plain bold heading, muted body copy,
                   and a "Learn more ⌄" toggle. */}
-              <div style={{ fontFamily: 'var(--fu)', fontSize: '1.3rem', fontWeight: 800, color: 'var(--gd)', marginBottom: 12 }}>
+              <div className="pp2-h" style={{ fontFamily: 'var(--fu)', fontSize: '1.3rem', fontWeight: 800, color: 'var(--gd)', marginBottom: 12 }}>
                 About
               </div>
               <ExpandableBio
@@ -1532,7 +1550,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
               <div
                 key={s.title}
                 id={`offer-${offerSlug(s.title)}`}
-                className="card"
+                className="card pp2-offer"
                 style={{
                   padding: '28px 32px',
                   display: 'flex',
@@ -1555,7 +1573,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     </div>
                   )}
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
+                <div className="pp2-offer-side" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                   <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
                     <Price amount={s.price} />
                   </div>
@@ -1581,17 +1599,17 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           <div id="profile-offerings" style={{ marginTop: 28 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {visibleOfferings.map((c) => (
-                <div key={c.title} id={`offer-${offerSlug(c.title)}`} className="card" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
+                <div key={c.title} id={`offer-${offerSlug(c.title)}`} className="card pp2-offer" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 240 }}>
                     <div style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)', fontSize: '1.05rem', marginBottom: 4 }}>{c.title}</div>
                     {c.type && (
-                      <span style={{ display: 'inline-block', background: BADGE_BG, color: 'var(--teal)', fontSize: '.72rem', fontWeight: 700, padding: '2px 10px', borderRadius: 99, marginBottom: 6 }}>
+                      <span className="pp2-offer-type" style={{ display: 'inline-block', background: BADGE_BG, color: 'var(--teal)', fontSize: '.72rem', fontWeight: 700, padding: '2px 10px', borderRadius: 99, marginBottom: 6 }}>
                         {c.type}
                       </span>
                     )}
                     {c.desc && <ExpandableOfferingDesc desc={c.desc} />}
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
+                  <div className="pp2-offer-side" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
                     {c.price && (
                       <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
                         <Price amount={c.price} suffix={c.isSubscription ? (c.billingPeriod === 'year' ? '/yr' : '/mo') : undefined} />
@@ -1732,8 +1750,9 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           />
           <div className="grid-4" style={{ gap: 20 }}>
             {books.map((b, i) => (
-              <div key={b.title} className="card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div key={b.title} className="card pp2-book" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div
+                  className="pp2-book-cover"
                   onClick={() => handleOpenBook(b)}
                   style={{
                     width: 88,
@@ -1762,6 +1781,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     <a
                       href={profilePath(expert) && bookSlugOf(b) ? `${profilePath(expert)}/${bookSlugOf(b)}` : undefined}
                       onClick={spaClick(() => handleOpenBook(b))}
+                      className="pp2-book-title"
                       style={{ display: 'block', textDecoration: 'none', fontFamily: 'var(--fu)', fontSize: '1rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.3, cursor: 'pointer' }}
                     >
                       {b.title}
@@ -1770,7 +1790,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                       <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 3 }}>by {b.author}</div>
                     )}
                   </div>
-                  <div style={{ fontSize: '.84rem', color: 'var(--sl)', lineHeight: 1.5 }}>{b.tagline}</div>
+                  <div className="pp2-book-tag" style={{ fontSize: '.84rem', color: 'var(--sl)', lineHeight: 1.5 }}>{b.tagline}</div>
                   <div>
                     <span
                       style={{
@@ -1787,7 +1807,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     </span>
                   </div>
                   <div style={{ marginTop: 'auto', paddingTop: 6 }}>
-                    <div style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
+                    <div className="pp2-book-price" style={{ fontFamily: 'var(--fu)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums', marginBottom: 8 }}>
                       <Price amount={b.price} />
                     </div>
                     {(() => {
@@ -1822,58 +1842,8 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         </div>
         )}
 
-        {/* Highlights */}
-        {highlights.length > 0 && activeTabKey === '__highlights' && (
-        <div style={{ marginTop: 28 }}>
-          <SectionHeader
-            title="Highlights"
-          />
-          <div className="grid-3" style={{ gap: 16 }}>
-            {highlights.map((h, i) => {
-              const card = (
-                <div className="card" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '100%' }}>
-                  <div
-                    style={{
-                      width: '100%',
-                      aspectRatio: '16/10',
-                      overflow: 'hidden',
-                      background: h.imageUrl ? '#eef1f4' : PRODUCT_GRADIENTS[i % PRODUCT_GRADIENTS.length],
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {h.imageUrl ? (
-                      <img src={h.imageUrl} alt={h.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      <Award size={28} color="#fff" opacity={0.85} />
-                    )}
-                  </div>
-                  <div style={{ padding: '14px 16px' }}>
-                    <div style={{ fontFamily: 'var(--fu)', fontSize: '.9rem', fontWeight: 700, color: 'var(--gd)', lineHeight: 1.35 }}>
-                      {h.title}
-                    </div>
-                  </div>
-                </div>
-              );
-              return h.link ? (
-                <a
-                  key={h.title}
-                  href={h.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ textDecoration: 'none', display: 'block' }}
-                >
-                  {card}
-                </a>
-              ) : (
-                <div key={h.title}>{card}</div>
-              );
-            })}
-          </div>
-        </div>
-        )}
+        {/* Highlights no longer render as a tab/section here — they appear as
+            the "Watch {firstName}" video row near the foot of the page. */}
 
         {/* Reviews — social proof from clients who've had sessions. Shown only
             when there's at least one, and it's the visible content the
@@ -1948,6 +1918,51 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           <div style={{ marginTop: 56, textAlign: 'center', padding: '48px 24px', color: 'var(--mu)' }}>
             <div style={{ fontSize: '.95rem' }}>{firstName} hasn't published any offerings yet. Check back soon!</div>
           </div>
+        )}
+
+        {/* Highlights — shown as a "Watch" video row. The expert's Highlights
+            (title + thumbnail + optional link) render as video cards: the first
+            is the lead, the rest smaller. This replaces the old Highlights tab;
+            each card opens the highlight's link in a new tab. */}
+        {highlights.length > 0 && (
+        <div className="pp2-videos">
+          <div className="pp2-videos-head">
+            <div>
+              <div className="pp2-eyebrow">Highlights</div>
+              <div className="pp2-h">Watch {firstName}</div>
+            </div>
+          </div>
+          <div className="pp2-video-grid" data-count={Math.min(highlights.length, 4)}>
+            {highlights.map((h, i) => {
+              const cls = `pp2-video${i === 0 ? ' is-lead' : ''}`;
+              const inner = (
+                <>
+                  <div
+                    className="pp2-video-thumb"
+                    style={!h.imageUrl ? { background: PRODUCT_GRADIENTS[i % PRODUCT_GRADIENTS.length] } : undefined}
+                  >
+                    {h.imageUrl && <img src={h.imageUrl} alt={h.title || ''} loading="lazy" />}
+                    <span className="pp2-video-play" aria-hidden="true"><Play size={22} fill="#fff" color="#fff" /></span>
+                  </div>
+                  {h.title && <div className="pp2-video-title">{h.title}</div>}
+                </>
+              );
+              return h.link ? (
+                <a
+                  key={h.link || h.title || i}
+                  className={cls}
+                  href={h.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {inner}
+                </a>
+              ) : (
+                <div key={h.title || i} className={cls}>{inner}</div>
+              );
+            })}
+          </div>
+        </div>
         )}
 
       </div>
