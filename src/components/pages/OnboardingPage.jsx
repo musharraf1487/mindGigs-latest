@@ -26,6 +26,7 @@ import {
 import { AutoTextarea } from '../common/AutoTextarea';
 import { RichTextEditor } from '../common/RichTextEditor';
 import { toPlainText } from '../../utils/richTextSyntax';
+import '../../styles/onboarding.css';
 
 const BIO_MAX_WORDS = 1000;
 
@@ -450,7 +451,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
         <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 60% 40% at 50% 0%,rgba(25, 181, 166, 0.1) 0%,transparent 65%)', pointerEvents: 'none' }} />
       )}
 
-      <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative' }}>
+      <div style={{ maxWidth: 1152, margin: '0 auto', position: 'relative' }}>
         <div style={{ textAlign: 'center', marginBottom: 40 }}>
           {!embedded && (
             <span style={{ fontFamily: 'var(--fb)', fontWeight: 700, fontSize: '1.3rem', color: '#0F172A', letterSpacing: '-0.04em' }}>
@@ -482,8 +483,8 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
         <div className="card" style={{ padding: 40 }}>
           {/* ── STEP 1: Profile Setup ── */}
           {step === 0 && (
-            <>
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+            <div className="onb-grid">
+              <div className="onb-full" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
                 <div>
                   <div className="slabel">Step 01</div>
                   <h2 className="stitle" style={{ fontSize: '1.6rem' }}>Set Up Your Profile</h2>
@@ -498,6 +499,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
               </div>
 
               {/* Avatar */}
+              <div className="onb-center">
               <div
                 style={{ width: 80, height: 80, borderRadius: '50%', background: avatarPreview ? `url(${avatarPreview}) top center/cover` : 'rgba(25, 181, 166, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 8px', border: '3px dashed rgba(25, 181, 166, 0.2)', cursor: 'pointer', overflow: 'hidden', color: 'var(--teal)', fontWeight: 700, fontSize: '1.5rem' }}
                 onClick={() => fileInputRef.current?.click()}
@@ -508,8 +510,11 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
               <p style={{ textAlign: 'center', fontSize: '.78rem', color: 'var(--mu)', marginBottom: 24 }}>
                 {avatarPreview ? 'Photo selected. Click to change.' : 'Click to upload profile photo'}
               </p>
+              </div>
 
-              <div className="field">
+              <div className="field onb-bio">
+                {/* Bio sits in the left column; the two short fields (headline +
+                    handle) stack in the right column beside it — see .onb-pair. */}
                 <label className="label">Bio (max {BIO_MAX_WORDS} words)</label>
                 {/* Same editor and same stored syntax as the offer
                     descriptions below. The limit is counted rather than
@@ -526,32 +531,35 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                 </span>
               </div>
 
-              <div className="field">
-                <label className="label">Professional Headline</label>
-                <input
-                  className="input"
-                  placeholder="e.g. CMO · SaaS Advisor · Author"
-                  value={headline}
-                  onChange={(e) => setHeadline(e.target.value)}
-                />
-                <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>Shown below your name on your profile card</span>
-              </div>
-
-              <div className="field">
-                <label className="label">Your Public Handle</label>
-                <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: '.85rem', color: 'var(--mu)' }}>
-                    mindgigs.com/
-                  </span>
+              {/* Headline + handle stack in the right column beside the bio. */}
+              <div className="onb-pair">
+                <div className="field">
+                  <label className="label">Professional Headline</label>
                   <input
                     className="input"
-                    style={{ paddingLeft: 120 }}
-                    placeholder="yourname"
-                    value={handleEdit}
-                    onChange={(e) => setHandleEdit(normalizeHandle(e.target.value))}
+                    placeholder="e.g. CMO · SaaS Advisor · Author"
+                    value={headline}
+                    onChange={(e) => setHeadline(e.target.value)}
                   />
+                  <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>Shown below your name on your profile card</span>
                 </div>
-                <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>Only lowercase letters, numbers, hyphens</span>
+
+                <div className="field">
+                  <label className="label">Your Public Handle</label>
+                  <div style={{ position: 'relative' }}>
+                    <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: '.85rem', color: 'var(--mu)' }}>
+                      mindgigs.com/
+                    </span>
+                    <input
+                      className="input"
+                      style={{ paddingLeft: 120 }}
+                      placeholder="yourname"
+                      value={handleEdit}
+                      onChange={(e) => setHandleEdit(normalizeHandle(e.target.value))}
+                    />
+                  </div>
+                  <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>Only lowercase letters, numbers, hyphens</span>
+                </div>
               </div>
 
               <div className="field">
@@ -588,7 +596,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
               </div>
 
               {/* ── Socials & links ── */}
-              <div className="field">
+              <div className="field onb-full">
                 <label className="label">Socials & links (optional)</label>
 
                 {socials.map((s) => {
@@ -655,9 +663,9 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
               </div>
 
               {/* ── Booking availability ── */}
-              <div style={{ borderTop: '1px solid rgba(0,0,0,0.08)', margin: '28px 0 24px' }} />
+              <div className="onb-full" style={{ borderTop: '1px solid rgba(0,0,0,0.08)', margin: '28px 0 24px' }} />
 
-              <div style={{ marginBottom: 20 }}>
+              <div className="onb-full" style={{ marginBottom: 20 }}>
                 <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)', marginBottom: 4 }}>
                   Booking availability
                 </div>
@@ -677,7 +685,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                   saved yet, so a redirect would throw away everything typed
                   above. The connection is stored server-side against the uid,
                   so it lands either way. */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 20, position: 'relative' }}>
+              <div className="onb-full" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 20, position: 'relative' }}>
                 {calendarConnected ? (
                   <>
                     <CheckCircle2 size={16} color="var(--teal)" />
@@ -724,13 +732,15 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                 )}
               </div>
 
-              <BookingConfigFields config={bookingConfig} onChange={setBookingField} showSessionRules={false} />
-            </>
+              <div className="onb-full">
+                <BookingConfigFields config={bookingConfig} onChange={setBookingField} showSessionRules={false} />
+              </div>
+            </div>
           )}
 
           {/* ── STEP 2: Offers ── */}
           {step === 1 && (
-            <>
+            <div className="onb-step2">
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
                 <div>
                   <div className="slabel">Step 02</div>
@@ -906,12 +916,12 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                   </div>
                 </>
               )}
-            </>
+            </div>
           )}
 
 
           {/* Navigation */}
-          <div style={{ display: 'flex', gap: 12, marginTop: 32 }}>
+          <div className="onb-nav" style={{ display: 'flex', gap: 12, marginTop: 32 }}>
             {step > 0 && (
               <button className="btn btn-gh flex-1" onClick={() => setStep((s) => s - 1)}>
                 ← Back

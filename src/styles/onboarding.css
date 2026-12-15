@@ -1,0 +1,41 @@
+/* ── "Become an Expert" onboarding — Set Up Your Profile ─────────────────────
+   The card is widened (see the container maxWidth in OnboardingPage.jsx) and the
+   Step-1 fields are laid out in TWO columns so the form is much shorter and needs
+   far less scrolling. The fields themselves keep their width: each column is one
+   field wide (~516px). Tall, section-level blocks (socials, booking availability)
+   stay a single field wide too — only their alignment changes, nothing is widened.
+   Scoped under .onb-grid so no other page is affected. */
+
+.onb-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;   /* two equal columns = two fields side by side */
+  column-gap: 40px;
+  align-items: start;
+}
+.onb-grid > * { min-width: 0; }
+
+/* A single-column section that still spans the full row, kept to one field's
+   width and aligned to the left column so its inputs are never widened. */
+.onb-full { grid-column: 1 / -1; max-width: 516px; }
+
+/* A full-width block whose own content is centred (the avatar). */
+.onb-center { grid-column: 1 / -1; text-align: center; }
+
+/* The bio editor sits in the left column, paired with .onb-pair (the two short
+   fields, headline + handle, stacked) in the right column on the same row. */
+.onb-bio { grid-column: 1; }
+.onb-pair { grid-column: 2; display: flex; flex-direction: column; }
+
+/* Step 2 (Add Your First Offer) stays a single centred column in the wide card. */
+.onb-step2 { max-width: 560px; margin: 0 auto; }
+
+/* Keep the Back / Continue buttons at their current width (don't let flex-1
+   stretch them across the wide card). */
+.onb-nav { max-width: 516px; }
+
+/* Phone / narrow: one column, nothing constrained. */
+@media (max-width: 760px) {
+  .onb-grid { grid-template-columns: 1fr; column-gap: 0; }
+  .onb-full, .onb-bio, .onb-pair { grid-column: 1; max-width: none; }
+  .onb-step2 { max-width: none; }
+}
