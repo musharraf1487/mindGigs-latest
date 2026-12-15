@@ -4,52 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../config/firebase';
 import { checkAccountExists } from '../../services/authService';
-function AuthShell({ children, nav }) {
-  return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: 'var(--cr)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-        position: 'relative',
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background:
-            'radial-gradient(ellipse 60% 60% at 50% 0%, rgba(25, 181, 166, 0.08) 0%, transparent 70%)',
-          pointerEvents: 'none',
-        }}
-      />
-      <div style={{ width: '100%', maxWidth: 480, position: 'relative', zIndex: 1 }}>
-        <div
-          style={{ textAlign: 'center', marginBottom: 32, cursor: 'pointer' }}
-          onClick={() => nav('landingboard')}
-        >
-          <span
-            style={{
-              fontFamily: 'var(--fb)',
-              fontWeight: 800,
-              fontSize: '1.4rem',
-              color: '#0F172A',
-              letterSpacing: '-0.04em',
-            }}
-          >
-            mind<span style={{ color: 'var(--teal)' }}>G</span>igs
-          </span>
-        </div>
-        <div className="card" style={{ padding: 40 }}>
-          {children}
-        </div>
-      </div>
-    </div>
-  );
-}
+import { AuthShell, GoogleIcon } from '../common/AuthLayout';
 
 // One shared login form for every kind of account. There is no portal to pick
 // and no expected role to match — whoever the credentials belong to is who you
@@ -298,7 +253,7 @@ export function LoginPage({ nav, notify, emailHint }) {
           }
         }}
       >
-        <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" style={{ width: 20, height: 20 }} />
+        <GoogleIcon size={20} />
         Sign in with Google
       </button>
 
