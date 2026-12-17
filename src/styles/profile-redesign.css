@@ -334,15 +334,13 @@
 }
 .pp2 .pp2-eyebrow + .pp2-h::before { display: none; }
 
-/* About: the opening paragraph reads as a lead */
+/* About: one even voice. Same font, size and weight from first line to last,
+   whatever bold the expert typed, with equal space between paragraphs. */
 .pp2 .pp2-about { margin-top: 60px !important; }
-.pp2 .pp2-about [style*="justify"] > :first-child {
-  font-family: var(--fd);
-  font-size: 1.5rem;
-  line-height: 1.4;
-  color: var(--gd);
-  margin-bottom: 0.8em;
-}
+.pp2 .pp2-about strong { font-weight: inherit; }
+.pp2 .pp2-about [style*="justify"] > p { margin: 0 0 14px !important; }
+.pp2 .pp2-about [style*="justify"] > p:last-child { margin-bottom: 0 !important; }
+.pp2 .pp2-about [style*="justify"] > div:empty { height: 0 !important; }
 
 /* newsletter strip: navy, to bookend the hero */
 .pp2 .pp2-news > div {
@@ -453,7 +451,6 @@
   .pp2 .pp2-social { margin: 18px 0 38px !important; }
   .pp2 .pp2-h { font-size: 1.8rem !important; }
   .pp2 .pp2-about { margin-top: 40px !important; }
-  .pp2 .pp2-about [style*="justify"] > :first-child { font-size: 1.28rem; }
   .pp2 .pp2-offer { padding: 26px 22px !important; }
   .pp2 .pp2-offer-side > div:first-child { font-size: 1.8rem !important; }
   .pp2 .pp2-videos { margin-top: 56px; padding-top: 40px; }
@@ -610,4 +607,48 @@
   .pp2 .pp2-feature-foot { flex-wrap: wrap; }
   .pp2 .pp2-feature-cta { padding: 8px 13px; font-size: .8rem; }
   .pp2 .pp2-rack-row { grid-auto-columns: 96px; }
+}
+
+/* ── Profiles with little filled in, and long highlight lists ───────────── */
+
+/* No tags and no buttons: the name sits in the middle of the band, level with
+   the photo, instead of on its bottom edge. */
+@media (min-width: 901px) {
+  .pp2 .profile-hero-grid:not(:has(.pp2-tags, .pp2-cta, .pp2-wa, .pp2-rating, .pp2-social)) .pp2-id {
+    grid-row: 1 / 4;
+    align-self: center;
+    margin-top: 40px;
+    margin-bottom: 40px;
+  }
+  /* tags but no buttons: keep the band's bottom breathing space */
+  .pp2 .profile-hero-grid:not(:has(.pp2-cta, .pp2-wa, .pp2-rating, .pp2-social)) .pp2-tags { margin-bottom: 52px !important; }
+}
+/* phone: without social icons nothing else holds the bottom of the band open */
+@media (max-width: 900px) {
+  .pp2 .profile-hero-grid:not(:has(.pp2-social))::after { content: ''; grid-row: 7; grid-column: 1; height: 36px; }
+}
+
+/* one book: the featured card takes the whole width */
+.pp2 .pp2-shelf-body.is-single { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 901px) {
+  .pp2 .pp2-shelf-body.is-single .pp2-feature { grid-template-columns: 170px minmax(0, 1fr); gap: 36px; padding: 28px 36px; }
+  .pp2 .pp2-shelf-body.is-single .pp2-feature-title { font-size: 2.3rem; max-width: 22em; }
+  .pp2 .pp2-shelf-body.is-single .pp2-feature-tagline { font-size: 1rem; max-width: 46em; }
+  .pp2 .pp2-shelf-body.is-single .pp2-feature-foot { justify-content: flex-start; gap: 22px; margin-top: 22px; }
+}
+
+/* five or more highlights: four even columns, the lead filling a 2 x 2 block */
+.pp2 .pp2-video-go {
+  position: absolute; z-index: 1; right: 12px; top: 12px;
+  width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  background: rgba(13, 20, 36, 0.55); border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: background 0.2s;
+}
+.pp2 .pp2-video:hover .pp2-video-go { background: var(--teal); }
+.pp2 .pp2-video-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (min-width: 901px) {
+  .pp2 .pp2-video-grid[data-count="5"] { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px 22px; }
+  .pp2 .pp2-video-grid[data-count="5"] .is-lead { grid-column: span 2; grid-row: span 2; align-self: stretch; display: flex; flex-direction: column; }
+  .pp2 .pp2-video-grid[data-count="5"] .is-lead .pp2-video-thumb { flex: 1; aspect-ratio: auto; min-height: 300px; }
 }

@@ -4,6 +4,7 @@ import { Price } from '../common/Price';
 import { bookSlugOf } from '../../utils/slug';
 import { spaClick, profilePath } from '../../utils/spaLink';
 import { parsePriceParts } from '../../utils/price';
+import { displayFirstName } from '../../utils/names';
 
 /**
  * The expert's books as part of the profile hero: one featured book (the first
@@ -19,7 +20,7 @@ export function ProfileBookShelf({ expert, books, onOpen, onSeeAll }) {
   const [lead, ...rest] = books;
   const href = (b) => (profilePath(expert) && bookSlugOf(b) ? `${profilePath(expert)}/${bookSlugOf(b)}` : undefined);
   const priceOf = (b) => (parsePriceParts(b.price).amount === 0 ? 'Free' : <Price amount={b.price} />);
-  const firstName = String(expert?.name || '').split(' ')[0];
+  const firstName = displayFirstName(expert?.name, 'this author');
 
   return (
     <section className="pp2-shelf" aria-label={`Books by ${expert?.name || 'this author'}`}>
@@ -28,12 +29,14 @@ export function ProfileBookShelf({ expert, books, onOpen, onSeeAll }) {
           <div className="pp2-eyebrow">Books</div>
           <div className="pp2-shelf-h">{books.length} {books.length === 1 ? 'book' : 'books'} by {firstName}</div>
         </div>
-        <button type="button" className="pp2-shelf-all" onClick={onSeeAll}>
-          See all books <ArrowRight size={15} />
-        </button>
+        {rest.length > 0 && (
+          <button type="button" className="pp2-shelf-all" onClick={onSeeAll}>
+            See all books <ArrowRight size={15} />
+          </button>
+        )}
       </div>
 
-      <div className="pp2-shelf-body">
+      <div className={`pp2-shelf-body${rest.length ? '' : ' is-single'}`}>
         {/* Featured book */}
         <a className="pp2-feature" href={href(lead)} onClick={spaClick(() => onOpen(lead))}>
           <div className="pp2-feature-cover">

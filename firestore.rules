@@ -225,6 +225,38 @@ service cloud.firestore {
          resource.data.expertId == request.auth.uid);
     }
 
+    // Book reviews (LOCAL PROTOTYPE, not deployed) — one review per purchase:
+    // the document id is the purchase id, and that purchase must belong to the
+    // reviewer and be for this seller's book (by ref, or by title for older
+    // purchases). Free downloads are purchases too (confirmFreeSale).
+    // Note: the title fallback does not tie the title to the slug; a callable
+    // function that looks the book up on the seller's doc would close that.
+    match /bookReviews/{purchaseId} {
+      function bookPurchase() {
+        return get(/databases/$(database)/documents/purchases/$(purchaseId)).data;
+      }
+      function validReview() {
+        let r = request.resource.data;
+        let p = bookPurchase();
+        return r.buyerId == request.auth.uid
+          && p.buyerId == request.auth.uid
+          && p.expertId == r.expertId
+          && r.bookRef == r.expertId + '__' + r.bookSlug
+          && (p.get('bookRef', null) == r.bookRef ||
+              (p.get('bookRef', null) == null &&
+               p.get('itemTitle', '').lower() == r.bookTitle.lower()))
+          && r.rating is int && r.rating >= 1 && r.rating <= 5
+          && r.text is string && r.text.size() >= 20 && r.text.size() <= 4000
+          && r.headline is string && r.headline.size() <= 140
+          && r.buyerName is string && r.buyerName.size() <= 60
+          && r.verified in ['purchase', 'download'];
+      }
+      allow read: if true;
+      allow create: if request.auth != null && validReview();
+      allow update: if request.auth != null && resource.data.buyerId == request.auth.uid && validReview();
+      allow delete: if request.auth != null && resource.data.buyerId == request.auth.uid;
+    }
+
     // Reviews — public read, authenticated create
     match /reviews/{id} {
       allow read: if true;

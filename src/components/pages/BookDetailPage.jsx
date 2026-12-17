@@ -1,45 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, Share2, Globe, Download } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { BookOpen, Share2, Globe, Download, ChevronRight, ShieldCheck, Zap, RefreshCw } from 'lucide-react';
+import { BookReviews, Stars } from './BookReviews';
+import { listBookReviews, summarize } from '../../services/bookReviewService';
+import '../../styles/book-page.css';
 import { useAuth } from '../../context/AuthContext';
 import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../services/pendingIntentService';
 import { initiateProductPayment, confirmFreeProduct } from '../../services/stripeService';
-import { formatOfferPrice, parsePriceCents } from '../../utils/price';
+import { formatOfferPrice, parsePriceCents, parsePriceParts } from '../../utils/price';
 import { Price } from '../common/Price';
 import { renderFormattedText } from '../../utils/richText';
 import { bookSlugOf } from '../../utils/slug';
+import { displayFirstName } from '../../utils/names';
 import { spaClick, profilePath } from '../../utils/spaLink';
 import { getBookPurchaseFlags, getBookCustomLabel, getBookFile, buildBookRef, bookHasDownload } from '../../utils/book';
 import { BookDownloadModal } from '../common/BookDownloadModal';
 import { OrderSummaryModal } from './PublicProfile';
-
-function CoverPanel({ url, label }) {
-  return (
-    <div style={{ flex: '1 1 220px', maxWidth: 260 }}>
-      <div
-        style={{
-          width: '100%',
-          aspectRatio: '2/3',
-          borderRadius: 12,
-          overflow: 'hidden',
-          background: url ? '#eef1f4' : 'linear-gradient(135deg, var(--gd), var(--gb))',
-          boxShadow: '0 8px 24px rgba(15,23,42,0.18)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        {url ? (
-          <img src={url} alt={label} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-        ) : (
-          <BookOpen size={40} color="#fff" opacity={0.85} />
-        )}
-      </div>
-      <div style={{ textAlign: 'center', fontSize: '.72rem', color: 'var(--mu)', marginTop: 8, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-        {label}
-      </div>
-    </div>
-  );
-}
 
 export function BookDetailPage({ nav, notify, expert, book }) {
   const { currentUser } = useAuth();
@@ -176,10 +151,48 @@ export function BookDetailPage({ nav, notify, expert, book }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book, resumeIntent, resumeHandled, currentUser, expertId]);
 
+
+  // Reviews: loaded here (not only in BookReviews) so the rating sits under
+  // the title, the way a reader expects to see it before scrolling.
+  const [reviews, setReviews] = useState(null);
+  const [cover, setCover] = useState('front');
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setReviews(null);
+    setCover('front');
+    setOverviewOpen(false);
+    if (!book || !expertId) return undefined;
+    listBookReviews(expertId, book)
+      .then((r) => { if (live) setReviews(r); })
+      .catch(() => { if (live) setReviews([]); });
+    return () => { live = false; };
+  }, [book, expertId]);
+  const summary = useMemo(() => summarize(reviews || []), [reviews]);
+
+  // Other listed books by the same author, for the shelf at the bottom.
+  const moreBooks = useMemo(
+    () => (expert?.booksList || []).filter((b) => b.active !== false && b.title !== book?.title),
+    [expert, book]
+  );
+  const openBook = (b) => {
+    nav('book-detail', { book: b, expertId, expert });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   if (!book) return null;
 
+  const { buyNow, amazon, custom } = getBookPurchaseFlags(book);
+  // Explicitly free ("0"), not merely unpriced.
+  const free = parsePriceParts(book.price).amount === 0;
+  const instantFile = bookHasDownload(book);
+  const mainLabel = bookFile && free ? 'Download free' : 'Buy now';
+  const firstName = displayFirstName(expert?.name, 'the author');
+  const shownCover = cover === 'back' && book.backCoverUrl ? book.backCoverUrl : book.coverUrl;
+  const longOverview = String(book.overview || '').length > 700;
+
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--gmt)', padding: 'clamp(56px, 9vw, 80px) clamp(14px, 4vw, 24px) 64px' }}>
+    <div className="bk2">
       <OrderSummaryModal
         pendingPurchase={pendingBuy ? { type: 'product', item: book } : null}
         expert={expert}
@@ -196,130 +209,179 @@ export function BookDetailPage({ nav, notify, expert, book }) {
           onClose={() => setDownloadRef(null)}
         />
       )}
-      <div style={{ maxWidth: 880, margin: '0 auto' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 32 }}>
-          <a
-            href={profilePath(expert)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontFamily: 'var(--fu)', fontWeight: 700, color: 'var(--gd)', textDecoration: 'none' }}
-            onClick={spaClick(() => nav('public-profile'))}
-          >
-            <ArrowLeft size={18} /> Back to {expert?.name ? `${expert.name}'s Profile` : 'Profile'}
-          </a>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+
+      <div className="bk2-wrap">
+        {/* Breadcrumb + page actions */}
+        <div className="bk2-top">
+          <nav className="bk2-crumbs" aria-label="Breadcrumb">
+            <a href={profilePath(expert)} onClick={spaClick(() => nav('public-profile'))}>{expert?.name || 'Profile'}</a>
+            <ChevronRight size={14} />
+            <a href={profilePath(expert)} onClick={spaClick(() => nav('public-profile'))}>Books</a>
+            <ChevronRight size={14} />
+            <span aria-current="page">{book.title}</span>
+          </nav>
+          <div className="bk2-top-actions">
             {websiteUrl && (
-              <button className="btn btn-gh btn-sm" onClick={handleVisitWebsite} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Globe size={14} /> Visit Website
-              </button>
+              <button className="bk2-chip" onClick={handleVisitWebsite}><Globe size={14} /> Website</button>
             )}
-            <button className="btn btn-gh btn-sm" onClick={handleShare} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Share2 size={14} /> Share
-            </button>
+            <button className="bk2-chip" onClick={handleShare}><Share2 size={14} /> Share</button>
           </div>
         </div>
 
-        <div className="card" style={{ padding: 'clamp(20px, 5vw, 40px)' }}>
-          <div style={{ display: 'flex', gap: 32, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 32 }}>
-            <CoverPanel url={book.coverUrl} label="Front Cover" />
-            {book.backCoverUrl && <CoverPanel url={book.backCoverUrl} label="Back Cover" />}
-          </div>
-
-          {/* A small quick-access download sitting right under the covers, so a
-              visitor who just wants the book doesn't have to scroll past the
-              overview to the full CTA below. Same gated flow as "Buy Now":
-              a free book downloads instantly, a paid one routes through checkout
-              first. Shown only when there's actually a file/link to deliver. */}
-          {(() => {
-            const { buyNow } = getBookPurchaseFlags(book);
-            if (!buyNow || !bookHasDownload(book)) return null;
-            const free = bookFile && parsePriceCents(book.price) === 0;
-            return (
-              <div style={{ textAlign: 'center', marginBottom: 24 }}>
-                <button
-                  className="btn btn-pr btn-sm"
-                  disabled={checkoutLoading}
-                  onClick={handleBuyBookNow}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Download size={14} /> {checkoutLoading ? '...' : (free ? 'Download Free' : 'Download')}
-                </button>
+        {/* Hero: cover | details | buy box */}
+        <section className="bk2-hero">
+          <div className="bk2-gallery">
+            <div className="bk2-stage">
+              <div className={`bk2-book${shownCover ? '' : ' is-empty'}`}>
+                {shownCover
+                  ? <img src={shownCover} alt={`${book.title} ${cover === 'back' ? 'back' : 'front'} cover`} />
+                  : <BookOpen size={46} color="#fff" opacity={0.85} />}
               </div>
-            );
-          })()}
-
-          <div style={{ textAlign: 'center', marginBottom: 24 }}>
-            {/* An <h1>, not a <div> — the book is this page's subject, and
-                /{handle}/{book-slug} is a shareable URL that lands here cold.
-                `margin: 0` cancels the UA stylesheet's heading margin so the
-                layout is unchanged. */}
-            <h1 style={{ margin: 0, fontFamily: 'var(--fu)', fontSize: '1.6rem', fontWeight: 800, color: 'var(--gd)' }}>{book.title}</h1>
-            {book.author && <div style={{ fontSize: '.9rem', color: 'var(--mu)', marginTop: 4 }}>by {book.author}</div>}
-            {book.format && (
-              <span
-                style={{
-                  display: 'inline-block',
-                  background: 'rgba(15,23,42,0.05)',
-                  color: 'var(--sl)',
-                  fontSize: '.72rem',
-                  fontWeight: 600,
-                  padding: '4px 11px',
-                  borderRadius: 999,
-                  marginTop: 10,
-                }}
-              >
-                {book.format}
-              </span>
-            )}
-          </div>
-
-          {(book.overview || book.tagline) && (
-            <div style={{ borderTop: '1px solid rgba(0,0,0,0.06)', paddingTop: 24, marginBottom: 28 }}>
-              <div style={{ fontFamily: 'var(--fu)', fontSize: '.78rem', fontWeight: 700, color: 'var(--teal)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
-                Overview
-              </div>
-              {book.overview
-                ? renderFormattedText(book.overview, { fontSize: '.94rem', color: 'var(--sl)', lineHeight: 1.7 })
-                : <p style={{ fontSize: '.94rem', color: 'var(--sl)', lineHeight: 1.7 }}>{book.tagline}</p>}
             </div>
-          )}
-
-          <div
-            style={{
-              borderTop: '1px solid rgba(0,0,0,0.06)',
-              paddingTop: 24,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 16,
-              flexWrap: 'wrap',
-            }}
-          >
-            <span style={{ fontFamily: 'var(--fu)', fontSize: '1.5rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
-              <Price amount={book.price} />
-            </span>
-            {(() => {
-              const { buyNow, amazon, custom } = getBookPurchaseFlags(book);
-              return (
-                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  {buyNow && (
-                    <button className="btn btn-pr btn-lg" disabled={checkoutLoading} onClick={handleBuyBookNow}>
-                      {checkoutLoading ? '...' : (bookFile && parsePriceCents(book.price) === 0 ? 'Download Free' : 'Buy Now')}
-                    </button>
-                  )}
-                  {amazon && (
-                    <button className="btn btn-gh btn-lg" onClick={handleBuyBookAmazon}>
-                      Buy on Amazon
-                    </button>
-                  )}
-                  {custom && (
-                    <button className="btn btn-gh btn-lg" onClick={handleBuyBookCustom}>
-                      {getBookCustomLabel(book)}
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
+            {book.backCoverUrl && (
+              <div className="bk2-thumbs" role="tablist" aria-label="Covers">
+                {[['front', book.coverUrl, 'Front'], ['back', book.backCoverUrl, 'Back']].map(([key, url, label]) => (
+                  <button key={key} role="tab" aria-selected={cover === key} className={`bk2-thumb${cover === key ? ' is-on' : ''}`} onClick={() => setCover(key)}>
+                    {url ? <img src={url} alt="" /> : <BookOpen size={16} />}
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
+
+          <div className="bk2-info">
+            <div className="bk2-eyebrow">
+              {book.format && <span className="bk2-pill">{book.format}</span>}
+              {free && <span className="bk2-pill is-teal">Free</span>}
+            </div>
+            {/* An <h1>: the book is this page's subject, and /{handle}/{slug}
+                is a shareable URL that lands here cold. */}
+            <h1 className="bk2-title">{book.title}</h1>
+            {book.tagline && <p className="bk2-tagline">{book.tagline}</p>}
+            <div className="bk2-byline">
+              by{' '}
+              {book.author
+                ? <span>{book.author}</span>
+                : <a href={profilePath(expert)} onClick={spaClick(() => nav('public-profile'))}>{expert?.name}</a>}
+            </div>
+            <a className="bk2-rating" href="#reviews" onClick={(e) => { e.preventDefault(); document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' }); }}>
+              {summary.count > 0 ? (
+                <>
+                  <Stars value={summary.average} size={17} />
+                  <strong>{summary.average.toFixed(1)}</strong>
+                  <span>{summary.count} {summary.count === 1 ? 'review' : 'reviews'} from readers</span>
+                </>
+              ) : (
+                <>
+                  <Stars value={0} size={17} />
+                  <span>{reviews === null ? 'Loading reviews…' : 'No reviews yet. Be the first reader to review it.'}</span>
+                </>
+              )}
+            </a>
+
+            {(book.overview || book.tagline) && (
+              <div className="bk2-overview">
+                <div className="bk2-label">About this book</div>
+                <div className={`bk2-overview-body${longOverview && !overviewOpen ? ' is-clamped' : ''}`}>
+                  {book.overview
+                    ? renderFormattedText(book.overview, { fontSize: '1rem', color: 'var(--sl)', lineHeight: 1.75 })
+                    : <p>{book.tagline}</p>}
+                </div>
+                {longOverview && (
+                  <button className="bk2-more" onClick={() => setOverviewOpen((v) => !v)}>
+                    {overviewOpen ? 'Show less' : 'Read more'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <dl className="bk2-facts">
+              <div><dt>Format</dt><dd>{book.format || 'Ebook'}</dd></div>
+              <div><dt>Author</dt><dd>{book.author || expert?.name}</dd></div>
+              <div><dt>Delivery</dt><dd>{instantFile ? 'Instant download' : (amazon ? 'From Amazon' : 'Online')}</dd></div>
+              <div><dt>Sold by</dt><dd>{expert?.name} on mindGigs</dd></div>
+            </dl>
+          </div>
+
+          <aside className="bk2-buy" aria-label="Get this book">
+            <div className="bk2-price">
+              {free ? <span>Free</span> : <Price amount={book.price} />}
+            </div>
+            {free && <div className="bk2-price-note">No payment needed. Sign in and it is yours.</div>}
+            <div className="bk2-buy-btns">
+              {buyNow && (
+                <button className="bk2-btn is-primary" disabled={checkoutLoading} onClick={handleBuyBookNow}>
+                  {checkoutLoading ? '…' : (<>{bookFile && free ? <Download size={16} /> : null} {mainLabel}</>)}
+                </button>
+              )}
+              {amazon && <button className="bk2-btn" onClick={handleBuyBookAmazon}>Buy on Amazon</button>}
+              {custom && <button className="bk2-btn" onClick={handleBuyBookCustom}>{getBookCustomLabel(book)}</button>}
+            </div>
+            <ul className="bk2-trust">
+              {instantFile && <li><Zap size={15} /> Instant PDF, straight after {free ? 'you sign in' : 'checkout'}</li>}
+              <li><RefreshCw size={15} /> Download it again any time from your account</li>
+              {!free && <li><ShieldCheck size={15} /> Secure checkout by Stripe</li>}
+            </ul>
+            <div className="bk2-buy-foot">
+              Every review on this page is from a reader who bought or downloaded the book.
+            </div>
+          </aside>
+        </section>
+
+        {/* The author: the thing Amazon can't give you */}
+        <section className="bk2-author">
+          <div className="bk2-author-photo">
+            {expert?.image ? <img src={expert.image} alt={expert?.name} /> : <span>{(expert?.name || '?').slice(0, 1)}</span>}
+          </div>
+          <div className="bk2-author-text">
+            <div className="bk2-label">About the author</div>
+            <div className="bk2-author-name">{expert?.name}</div>
+            {expert?.headline && <div className="bk2-author-head">{expert.headline}</div>}
+            <p>Questions about the book? {firstName} is on mindGigs: book a one-to-one call and ask the author directly.</p>
+          </div>
+          <a className="bk2-btn is-primary bk2-author-cta" href={profilePath(expert)} onClick={spaClick(() => nav('public-profile'))}>
+            Talk to {firstName}
+          </a>
+        </section>
+
+        <BookReviews
+          nav={nav}
+          notify={notify}
+          expert={expert}
+          expertId={expertId}
+          book={book}
+          reviews={reviews}
+          setReviews={setReviews}
+          summary={summary}
+          onGetBook={handleBuyBookNow}
+          canGetBook={buyNow}
+        />
+
+        {moreBooks.length > 0 && (
+          <section className="bk2-more-books">
+            <div className="bk2-section-head">
+              <div className="bk2-label">More from {firstName}</div>
+              <h2>Keep reading</h2>
+            </div>
+            <div className="bk2-shelf">
+              {moreBooks.map((b) => (
+                <a
+                  key={b.title}
+                  className="bk2-shelf-item"
+                  href={profilePath(expert) && bookSlugOf(b) ? `${profilePath(expert)}/${bookSlugOf(b)}` : undefined}
+                  onClick={spaClick(() => openBook(b))}
+                >
+                  <div className="bk2-shelf-cover">
+                    {b.coverUrl ? <img src={b.coverUrl} alt={b.title} loading="lazy" /> : <BookOpen size={22} color="#fff" />}
+                  </div>
+                  <div className="bk2-shelf-title">{b.title}</div>
+                  <div className="bk2-shelf-price">{parsePriceParts(b.price).amount === 0 ? 'Free' : <Price amount={b.price} />}</div>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

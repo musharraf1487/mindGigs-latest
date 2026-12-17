@@ -52,6 +52,7 @@ import { initiateInstallmentPlan } from '../../services/stripeService';
 // LOCAL PROTOTYPE (branch local-profile-redesign): profile page restyle.
 import '../../styles/profile-redesign.css';
 import { ProfileBookShelf } from './ProfileBookShelf';
+import { isVideoLink } from '../../utils/videoLink';
 
 const BADGE_BG = 'rgba(25, 181, 166, 0.08)';
 // One round icon-button shell for the profile's social links (hero left card).
@@ -1921,18 +1922,18 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         )}
 
         {/* Highlights — shown as a "Watch" video row. The expert's Highlights
-            (title + thumbnail + optional link) render as video cards: the first
-            is the lead, the rest smaller. This replaces the old Highlights tab;
+            (title + thumbnail + optional link) render as cards: the first is
+            the lead, the rest smaller. This replaces the old Highlights tab;
             each card opens the highlight's link in a new tab. */}
         {highlights.length > 0 && (
         <div className="pp2-videos">
           <div className="pp2-videos-head">
             <div>
               <div className="pp2-eyebrow">Highlights</div>
-              <div className="pp2-h">Watch {firstName}</div>
+              <div className="pp2-h">{highlights.some((h) => isVideoLink(h.link)) ? `Watch ${firstName}` : `More from ${firstName}`}</div>
             </div>
           </div>
-          <div className="pp2-video-grid" data-count={Math.min(highlights.length, 4)}>
+          <div className="pp2-video-grid" data-count={Math.min(highlights.length, 5)}>
             {highlights.map((h, i) => {
               const cls = `pp2-video${i === 0 ? ' is-lead' : ''}`;
               const inner = (
@@ -1942,7 +1943,12 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     style={!h.imageUrl ? { background: PRODUCT_GRADIENTS[i % PRODUCT_GRADIENTS.length] } : undefined}
                   >
                     {h.imageUrl && <img src={h.imageUrl} alt={h.title || ''} loading="lazy" />}
-                    <span className="pp2-video-play" aria-hidden="true"><Play size={22} fill="#fff" color="#fff" /></span>
+                    {/* Play only where a click plays something; other links get an arrow. */}
+                    {isVideoLink(h.link) ? (
+                      <span className="pp2-video-play" aria-hidden="true"><Play size={22} fill="#fff" color="#fff" /></span>
+                    ) : h.link ? (
+                      <span className="pp2-video-go" aria-hidden="true"><ExternalLink size={15} /></span>
+                    ) : null}
                   </div>
                   {h.title && <div className="pp2-video-title">{h.title}</div>}
                 </>
