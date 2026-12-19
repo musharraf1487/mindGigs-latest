@@ -73,9 +73,11 @@ function FanDisplay({ experts }) {
                     >
                         {exp.image ? (
                             <img
-                                src={exp.image}
+                                src={exp.imageThumb || exp.image}
                                 alt={exp.name}
                                 referrerPolicy="no-referrer"
+                                loading="lazy"
+                                decoding="async"
                                 style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center' }}
                             />
                         ) : (
@@ -127,9 +129,11 @@ function ExpertGridCard({ expert, nav }) {
             }}>
                 {expert.image ? (
                     <img
-                        src={expert.image}
+                        src={expert.imageThumb || expert.image}
                         alt={expert.name}
                         referrerPolicy="no-referrer"
+                        loading="lazy"
+                        decoding="async"
                         style={{
                             width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center',
                             transition: 'transform 0.5s ease',

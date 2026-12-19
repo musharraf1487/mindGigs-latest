@@ -1325,7 +1325,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
               <div style={{ position: 'absolute', inset: -10, borderRadius: '50%', background: 'radial-gradient(circle, rgba(25,148,136,0.18) 0%, rgba(15,23,42,0.08) 60%, rgba(15,23,42,0) 78%)', filter: 'blur(2px)' }} />
               <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '50%', background: 'linear-gradient(135deg, var(--gd), var(--teal))', boxShadow: '0 10px 28px rgba(15,23,42,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', border: '4px solid #fff' }}>
                 {expert.image ? (
-                  <img src={expert.image} alt={expert.name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center' }} />
+                  <img src={expert.imageThumb || expert.image} alt={expert.name} decoding="async" fetchpriority="high" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center' }} />
                 ) : (
                   <span style={{ fontFamily: 'var(--fu)', fontSize: 64, fontWeight: 700, color: '#fff' }}>{initials}</span>
                 )}
@@ -1696,7 +1696,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   }}
                 >
                   {p.imageUrl ? (
-                    <img src={p.imageUrl} alt={p.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={p.imageUrl} alt={p.title} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     <FileText size={30} color="#fff" opacity={0.9} />
                   )}
@@ -1770,7 +1770,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   }}
                 >
                   {b.coverUrl ? (
-                    <img src={b.coverUrl} alt={b.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={b.coverThumb || b.coverUrl} alt={b.title} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     <BookOpen size={22} color="#fff" opacity={0.85} />
                   )}
@@ -2076,7 +2076,7 @@ function SharePanel({ link, isPromo, expertName, handle, myCode, notify, onClose
         {qrLoading ? (
           <span style={{ fontSize: '0.8rem', color: 'var(--mu)' }}>Generating…</span>
         ) : qrDataUrl ? (
-          <img src={qrDataUrl} alt={`QR code for ${link}`}
+          <img src={qrDataUrl} alt={`QR code for ${link}`} loading="lazy" decoding="async"
             style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 8 }} />
         ) : (
           <span style={{ fontSize: '0.8rem', color: 'var(--mu)' }}>QR unavailable</span>

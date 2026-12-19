@@ -150,7 +150,7 @@ function expertCard(e) {
   if (!url) return '';
   const category = normalizeCategory(e.category);
   return '<li class="ssr-card">'
-    + `<a href="${esc(url)}">${image(e.image, e.name || e.handle, 64)}<strong>${esc(text(e.name) || e.handle)}</strong></a>`
+    + `<a href="${esc(url)}">${image(e.imageThumb || e.image, e.name || e.handle, 64)}<strong>${esc(text(e.name) || e.handle)}</strong></a>`
     + (text(e.headline) ? `<p>${esc(text(e.headline))}</p>` : '')
     + (category ? `<p class="ssr-muted">${link(href('experts', categorySlug(category)), category)}</p>` : '')
     + '</li>';
@@ -297,7 +297,7 @@ function profileBody(expert, posts) {
     { name },
   ])
     + '<article>'
-    + image(expert.image, name, 160)
+    + image(expert.imageThumb || expert.image, name, 160)
     + `<h1>${esc(name)}</h1>`
     + (text(expert.headline) ? `<p><strong>${esc(text(expert.headline))}</strong></p>` : '')
     + (categoryUrl ? `<p class="ssr-muted">${link(categoryUrl, category)}</p>` : '')
@@ -314,7 +314,7 @@ function profileBody(expert, posts) {
     + itemsSection('Books', books, (b) => {
       const title = text(b.title);
       if (!title) return '';
-      return `<li>${image(b.coverUrl, title, 120)}<h3>${link(href(handle, bookSlugOf(b)), title)}</h3>`
+      return `<li>${image(b.coverThumb || b.coverUrl, title, 120)}<h3>${link(href(handle, bookSlugOf(b)), title)}</h3>`
         + (text(b.tagline) ? `<p>${esc(text(b.tagline))}</p>` : '') + price(b.price, b.currency || expert) + '</li>';
     })
     + itemsSection('Products', products, (p) => text(p.title) && `<li><h3>${esc(text(p.title))}</h3>`
@@ -360,7 +360,7 @@ function bookBody(book, expert) {
     { name: title },
   ])
     + '<article>'
-    + image(book.coverUrl, title, 240)
+    + image(book.coverThumb || book.coverUrl, title, 240)
     + `<h1>${esc(title)}</h1>`
     + `<p>by ${link(href(handle), author)}</p>`
     + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : '')

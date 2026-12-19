@@ -2388,7 +2388,7 @@ function expertCard(e) {
   if (!url)
     return "";
   const category = normalizeCategory(e.category);
-  return `<li class="ssr-card"><a href="${esc(url)}">${image(e.image, e.name || e.handle, 64)}<strong>${esc(text(e.name) || e.handle)}</strong></a>` + (text(e.headline) ? `<p>${esc(text(e.headline))}</p>` : "") + (category ? `<p class="ssr-muted">${link(href("experts", categorySlug(category)), category)}</p>` : "") + "</li>";
+  return `<li class="ssr-card"><a href="${esc(url)}">${image(e.imageThumb || e.image, e.name || e.handle, 64)}<strong>${esc(text(e.name) || e.handle)}</strong></a>` + (text(e.headline) ? `<p>${esc(text(e.headline))}</p>` : "") + (category ? `<p class="ssr-muted">${link(href("experts", categorySlug(category)), category)}</p>` : "") + "</li>";
 }
 function expertList(experts) {
   const cards = experts.map(expertCard).filter(Boolean);
@@ -2479,11 +2479,11 @@ function profileBody(expert, posts) {
     { name: "Experts", url: "/experts" },
     ...categoryUrl ? [{ name: category, url: categoryUrl }] : [],
     { name }
-  ]) + "<article>" + image(expert.image, name, 160) + `<h1>${esc(name)}</h1>` + (text(expert.headline) ? `<p><strong>${esc(text(expert.headline))}</strong></p>` : "") + (categoryUrl ? `<p class="ssr-muted">${link(categoryUrl, category)}</p>` : "") + (Number(expert.ratingCount) > 0 && Number(expert.ratingAvg) > 0 ? `<p class="ssr-muted">Rated ${(Math.round(Number(expert.ratingAvg) * 10) / 10).toFixed(1)} out of 5 from ${Math.round(Number(expert.ratingCount))} review${Math.round(Number(expert.ratingCount)) === 1 ? "" : "s"}</p>` : "") + (expert.bio ? `<section><h2>About ${esc(name)}</h2>${rich(expert.bio)}</section>` : "") + itemsSection("1:1 Sessions", sessions, (s) => `<li><h3>${esc(text(s.title) || `Session with ${name}`)}</h3>` + (text(s.duration) ? `<p class="ssr-muted">${esc(text(s.duration))}</p>` : "") + rich(s.desc) + price(s.price, s.currency || expert) + "</li>") + itemsSection("Books", books, (b) => {
+  ]) + "<article>" + image(expert.imageThumb || expert.image, name, 160) + `<h1>${esc(name)}</h1>` + (text(expert.headline) ? `<p><strong>${esc(text(expert.headline))}</strong></p>` : "") + (categoryUrl ? `<p class="ssr-muted">${link(categoryUrl, category)}</p>` : "") + (Number(expert.ratingCount) > 0 && Number(expert.ratingAvg) > 0 ? `<p class="ssr-muted">Rated ${(Math.round(Number(expert.ratingAvg) * 10) / 10).toFixed(1)} out of 5 from ${Math.round(Number(expert.ratingCount))} review${Math.round(Number(expert.ratingCount)) === 1 ? "" : "s"}</p>` : "") + (expert.bio ? `<section><h2>About ${esc(name)}</h2>${rich(expert.bio)}</section>` : "") + itemsSection("1:1 Sessions", sessions, (s) => `<li><h3>${esc(text(s.title) || `Session with ${name}`)}</h3>` + (text(s.duration) ? `<p class="ssr-muted">${esc(text(s.duration))}</p>` : "") + rich(s.desc) + price(s.price, s.currency || expert) + "</li>") + itemsSection("Books", books, (b) => {
     const title = text(b.title);
     if (!title)
       return "";
-    return `<li>${image(b.coverUrl, title, 120)}<h3>${link(href(handle, bookSlugOf(b)), title)}</h3>` + (text(b.tagline) ? `<p>${esc(text(b.tagline))}</p>` : "") + price(b.price, b.currency || expert) + "</li>";
+    return `<li>${image(b.coverThumb || b.coverUrl, title, 120)}<h3>${link(href(handle, bookSlugOf(b)), title)}</h3>` + (text(b.tagline) ? `<p>${esc(text(b.tagline))}</p>` : "") + price(b.price, b.currency || expert) + "</li>";
   }) + itemsSection("Products", products, (p) => text(p.title) && `<li><h3>${esc(text(p.title))}</h3>` + rich(p.description || p.desc) + price(p.price, p.currency || expert) + "</li>") + itemsSection("Custom Offerings", custom, (c) => text(c.title) && `<li><h3>${esc(text(c.title))}</h3>` + (text(c.duration) ? `<p class="ssr-muted">${esc(text(c.duration))}</p>` : "") + rich(c.desc) + price(c.price, c.currency || expert) + "</li>") + itemsSection("Highlights", highlights, (h) => {
     const title = text(h.title);
     if (!title)
@@ -2510,7 +2510,7 @@ function bookBody(book, expert) {
     { name: "Experts", url: "/experts" },
     { name, url: href(handle) },
     { name: title }
-  ]) + "<article>" + image(book.coverUrl, title, 240) + `<h1>${esc(title)}</h1><p>by ${link(href(handle), author)}</p>` + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : "") + (text(book.format) ? `<p class="ssr-muted">${esc(text(book.format))}</p>` : "") + (websiteUrl ? `<p>${link(websiteUrl, "Visit Website", ' target="_blank" rel="noopener noreferrer nofollow"')}</p>` : "") + price(book.price, book.currency || expert) + (book.overview ? `<section><h2>About this book</h2>${rich(book.overview)}</section>` : "") + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p></article>` + (otherBooks.length ? `<section><h2>More books by ${esc(name)}</h2><ul>${otherBooks.map((b) => `<li>${link(href(handle, bookSlugOf(b)), text(b.title))}</li>`).join("")}</ul></section>` : "");
+  ]) + "<article>" + image(book.coverThumb || book.coverUrl, title, 240) + `<h1>${esc(title)}</h1><p>by ${link(href(handle), author)}</p>` + (text(book.tagline) ? `<p><strong>${esc(text(book.tagline))}</strong></p>` : "") + (text(book.format) ? `<p class="ssr-muted">${esc(text(book.format))}</p>` : "") + (websiteUrl ? `<p>${link(websiteUrl, "Visit Website", ' target="_blank" rel="noopener noreferrer nofollow"')}</p>` : "") + price(book.price, book.currency || expert) + (book.overview ? `<section><h2>About this book</h2>${rich(book.overview)}</section>` : "") + `<p>${link(href(handle), `Book a 1:1 session with ${name}`)}</p></article>` + (otherBooks.length ? `<section><h2>More books by ${esc(name)}</h2><ul>${otherBooks.map((b) => `<li>${link(href(handle, bookSlugOf(b)), text(b.title))}</li>`).join("")}</ul></section>` : "");
 }
 function blogIndexBody(expert, posts) {
   const handle = normalizeHandle(expert.handle);

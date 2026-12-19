@@ -198,7 +198,7 @@ function HeroFanBackground({ experts }) {
                         >
                             {exp.image ? (
                                 <img
-                                    src={exp.image}
+                                    src={exp.imageThumb || exp.image}
                                     alt=""
                                     referrerPolicy="no-referrer"
                                     decoding="async"
@@ -1242,9 +1242,11 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                         >
                                             {expert.image ? (
                                                 <img
-                                                    src={expert.image}
+                                                    src={expert.imageThumb || expert.image}
                                                     alt={expert.name}
                                                     referrerPolicy="no-referrer"
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     style={{
                                                         width: '100%',
                                                         height: '100%',

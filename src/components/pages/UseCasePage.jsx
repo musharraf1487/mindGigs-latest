@@ -225,7 +225,7 @@ export function UseCasePage({ nav, onLogin, slug }) {
                 <figcaption>
                   <div className="ucg-quote-avatar">
                     {testimonial.avatar
-                      ? <img src={testimonial.avatar} alt={testimonial.name} />
+                      ? <img src={testimonial.avatar} alt={testimonial.name} loading="lazy" decoding="async" />
                       : testimonial.name.charAt(0)}
                   </div>
                   <div>

@@ -234,15 +234,15 @@ export function BookDetailPage({ nav, notify, expert, book }) {
             <div className="bk2-stage">
               <div className={`bk2-book${shownCover ? '' : ' is-empty'}`}>
                 {shownCover
-                  ? <img src={shownCover} alt={`${book.title} ${cover === 'back' ? 'back' : 'front'} cover`} />
+                  ? <img src={shownCover} alt={`${book.title} ${cover === 'back' ? 'back' : 'front'} cover`} decoding="async" fetchpriority="high" />
                   : <BookOpen size={46} color="#fff" opacity={0.85} />}
               </div>
             </div>
             {book.backCoverUrl && (
               <div className="bk2-thumbs" role="tablist" aria-label="Covers">
-                {[['front', book.coverUrl, 'Front'], ['back', book.backCoverUrl, 'Back']].map(([key, url, label]) => (
+                {[['front', book.coverThumb || book.coverUrl, 'Front'], ['back', book.backCoverThumb || book.backCoverUrl, 'Back']].map(([key, url, label]) => (
                   <button key={key} role="tab" aria-selected={cover === key} className={`bk2-thumb${cover === key ? ' is-on' : ''}`} onClick={() => setCover(key)}>
-                    {url ? <img src={url} alt="" /> : <BookOpen size={16} />}
+                    {url ? <img src={url} alt="" loading="lazy" decoding="async" /> : <BookOpen size={16} />}
                     <span>{label}</span>
                   </button>
                 ))}
@@ -332,7 +332,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
         {/* The author: the thing Amazon can't give you */}
         <section className="bk2-author">
           <div className="bk2-author-photo">
-            {expert?.image ? <img src={expert.image} alt={expert?.name} /> : <span>{(expert?.name || '?').slice(0, 1)}</span>}
+            {expert?.image ? <img src={expert.imageThumb || expert.image} alt={expert?.name} loading="lazy" decoding="async" /> : <span>{(expert?.name || '?').slice(0, 1)}</span>}
           </div>
           <div className="bk2-author-text">
             <div className="bk2-label">About the author</div>
@@ -373,7 +373,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
                   onClick={spaClick(() => openBook(b))}
                 >
                   <div className="bk2-shelf-cover">
-                    {b.coverUrl ? <img src={b.coverUrl} alt={b.title} loading="lazy" /> : <BookOpen size={22} color="#fff" />}
+                    {b.coverUrl ? <img src={b.coverThumb || b.coverUrl} alt={b.title} loading="lazy" /> : <BookOpen size={22} color="#fff" />}
                   </div>
                   <div className="bk2-shelf-title">{b.title}</div>
                   <div className="bk2-shelf-price">{parsePriceParts(b.price).amount === 0 ? 'Free' : <Price amount={b.price} />}</div>

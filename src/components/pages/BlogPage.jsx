@@ -114,7 +114,7 @@ function AuthorCard({ expert, nav }) {
       background: 'rgba(0,0,0,0.015)', display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap',
     }}>
       {expert?.image ? (
-        <img src={expert.image} alt={expert.name || ''} style={{ width: 56, height: 56, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+        <img src={expert.imageThumb || expert.image} alt={expert.name || ''} loading="lazy" decoding="async" style={{ width: 56, height: 56, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
       ) : (
         <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(26,184,160,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           <PenSquare size={22} color="var(--teal)" />

@@ -40,7 +40,7 @@ export function ProfileBookShelf({ expert, books, onOpen, onSeeAll }) {
         {/* Featured book */}
         <a className="pp2-feature" href={href(lead)} onClick={spaClick(() => onOpen(lead))}>
           <div className="pp2-feature-cover">
-            {lead.coverUrl ? <img src={lead.coverUrl} alt={lead.title} /> : <BookOpen size={34} color="#fff" />}
+            {lead.coverUrl ? <img src={lead.coverThumb || lead.coverUrl} alt={lead.title} loading="lazy" decoding="async" /> : <BookOpen size={34} color="#fff" />}
           </div>
           <div className="pp2-feature-text">
             <span className="pp2-feature-tag">Featured book</span>
@@ -60,7 +60,7 @@ export function ProfileBookShelf({ expert, books, onOpen, onSeeAll }) {
               {rest.map((b) => (
                 <a key={b.title} className="pp2-rack-item" href={href(b)} onClick={spaClick(() => onOpen(b))} title={b.title}>
                   <div className="pp2-rack-cover">
-                    {b.coverUrl ? <img src={b.coverUrl} alt={b.title} loading="lazy" /> : <BookOpen size={20} color="#fff" />}
+                    {b.coverUrl ? <img src={b.coverThumb || b.coverUrl} alt={b.title} loading="lazy" /> : <BookOpen size={20} color="#fff" />}
                   </div>
                   <div className="pp2-rack-title">{b.title}</div>
                   <div className="pp2-rack-meta">

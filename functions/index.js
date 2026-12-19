@@ -69,11 +69,14 @@
 const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onObjectFinalized } = require('firebase-functions/v2/storage');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue, FieldPath } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
 const { getStorage } = require('firebase-admin/storage');
+const crypto = require('crypto');
+const sharp = require('sharp');
 const Stripe = require('stripe');
 const { Resend } = require('resend');
 
@@ -6994,6 +6997,412 @@ exports.notifyNewMessage = onDocumentCreated(
       console.log(`[notifyNewMessage] Emailed ${receiverId} about ${event.params.conversationId}`);
     } catch (err) {
       console.error('[notifyNewMessage] Email failed:', err);
+    }
+  },
+);
+
+// ─── Avatar thumbnails ────────────────────────────────────────────────────────
+/**
+ * Why this exists
+ * ===============
+ * Experts upload avatars straight from a phone or a 1:1 crop tool, so the
+ * stored file at `avatars/{uid}` is the full original — measured live at up to
+ * ~800 KB (and some 3000×3000 / 4160×3120 camera frames). Those same faces
+ * render as 56–160 px circles on the homepage fan, the experts directory, the
+ * blog author card and the profile hero. One homepage view pulled **4.2 MB
+ * across 23 avatars** — the single biggest thing on the page, ~18× the gzipped
+ * JS/CSS. Firebase Storage does no resizing and no compression of its own.
+ *
+ * This generates a small square WebP once per avatar and records its URL on the
+ * user doc as `imageThumb`; the public surfaces render `imageThumb || image`,
+ * falling back to the original whenever a thumb hasn't been built yet (a brand
+ * new upload in the second before this runs, or an avatar from before this
+ * shipped and before the backfill). A 320 px WebP of a face is ~15–30 KB, so
+ * the homepage drops from ~4.2 MB to a few hundred KB.
+ *
+ * 320 px, not 160: it has to stay crisp on a 2× display at the largest place an
+ * avatar appears (the profile hero, ~150 px → 300 px of real pixels). One size
+ * covers every use rather than carrying a matrix of sizes per avatar.
+ *
+ * Linking without guesswork
+ * ==========================
+ * The thumb is a DIFFERENT object from the original, with its own Firebase
+ * download token, so its URL can't be derived from the stored original URL.
+ * Rather than make callers fetch a download URL at render time (an extra
+ * round-trip per face, racing the upload), the trigger writes the finished URL
+ * onto the user doc. normalizeExpertDoc in src/App.jsx already spreads every
+ * field through, so `expert.imageThumb` arrives on the public pages for free.
+ *
+ * Cache-busting
+ * =============
+ * The output path carries a short content hash — `thumbnails/avatars/{uid}-{h}.webp`
+ * — so each new avatar yields a new object at a new URL. That makes the thumb
+ * safely `immutable` for a year (a stable path would have to choose between a
+ * long cache and ever showing the new face). Old hashes for the same uid are
+ * deleted after the new one is saved, so stale thumbs don't accumulate.
+ *
+ * Re-trigger safety: the trigger only matches single-segment `avatars/{uid}`,
+ * so the thumbnails it writes under `thumbnails/avatars/...` never fire it
+ * again. The read rule for `thumbnails/**` lives in storage.rules.
+ */
+const AVATAR_THUMB_SIZE = 320;        // px, square (fit: cover)
+const AVATAR_THUMB_QUALITY = 80;      // WebP quality
+const AVATAR_THUMB_DIR = 'thumbnails/avatars';
+
+function firebaseDownloadUrl(bucketName, objectPath, token) {
+  return `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(objectPath)}?alt=media&token=${token}`;
+}
+
+/**
+ * Resize the avatar original at `avatars/{uid}` into a square WebP thumb, store
+ * it with a stable download token, delete any older thumb for the same uid, and
+ * return the thumb's download URL. Returns null when there is no usable source
+ * image (no avatar uploaded, or the bytes aren't a decodable image), so callers
+ * can tell "nothing to do" from a thrown error.
+ *
+ * Shared by the onObjectFinalized trigger (new/changed avatars) and
+ * adminBackfillThumbnails (the existing roster) so both produce identical output.
+ */
+async function buildAvatarThumb(bucket, uid) {
+  const srcFile = bucket.file(`avatars/${uid}`);
+  const [exists] = await srcFile.exists();
+  if (!exists) return null;
+
+  const [buf] = await srcFile.download();
+
+  let out;
+  try {
+    out = await sharp(buf, { failOn: 'none' })
+      .rotate()                        // bake in EXIF orientation before cropping
+      .resize(AVATAR_THUMB_SIZE, AVATAR_THUMB_SIZE, { fit: 'cover', position: 'centre' })
+      .webp({ quality: AVATAR_THUMB_QUALITY })
+      .toBuffer();
+  } catch (err) {
+    console.error(`[thumbnails] sharp could not decode avatars/${uid}: ${err.message}`);
+    return null;
+  }
+
+  const hash = crypto.createHash('sha1').update(out).digest('hex').slice(0, 12);
+  const thumbPath = `${AVATAR_THUMB_DIR}/${uid}-${hash}.webp`;
+  const token = crypto.randomUUID();
+
+  await bucket.file(thumbPath).save(out, {
+    resumable: false,
+    contentType: 'image/webp',
+    metadata: {
+      cacheControl: 'public, max-age=31536000, immutable',
+      metadata: { firebaseStorageDownloadTokens: token },
+    },
+  });
+
+  // Delete older thumbs for this uid (different hash). Best-effort: a leftover
+  // object is only wasted storage, never a correctness problem.
+  try {
+    const [olds] = await bucket.getFiles({ prefix: `${AVATAR_THUMB_DIR}/${uid}-` });
+    await Promise.all(
+      olds
+        .filter((f) => f.name !== thumbPath)
+        .map((f) => f.delete().catch((e) => console.warn(`[thumbnails] stale delete ${f.name}: ${e.message}`))),
+    );
+  } catch (err) {
+    console.warn(`[thumbnails] cleanup skipped for ${uid}: ${err.message}`);
+  }
+
+  return firebaseDownloadUrl(bucket.name, thumbPath, token);
+}
+
+/**
+ * Fires on every Storage upload; acts only on avatar originals (`avatars/{uid}`,
+ * a single path segment — not the `thumbnails/...` it writes, and not book or
+ * product images). Builds the thumb and stamps `imageThumb` on the user doc.
+ *
+ * `generateBookCoverThumbnails` does watch users/{uid}, so this `imageThumb`
+ * write does wake it — but with no stale cover it is a snapshot-only no-op, so
+ * there is no meaningful cascade.
+ */
+exports.generateAvatarThumbnail = onObjectFinalized(
+  // Storage triggers must run in the same region as the bucket. The default
+  // bucket (mindgigs-62f27.firebasestorage.app) is in us-east1, which differs
+  // from the us-central1 setGlobalOptions default, so pin it explicitly.
+  { region: 'us-east1', memory: '1GiB', timeoutSeconds: 120, concurrency: 20 },
+  async (event) => {
+    const name = event.data?.name;
+    const contentType = event.data?.contentType || '';
+    if (!name) return;
+
+    const m = name.match(/^avatars\/([^/]+)$/);
+    if (!m) return; // not an avatar original
+
+    if (contentType && !contentType.startsWith('image/')) {
+      console.warn(`[thumbnails] skipping non-image avatar ${name} (${contentType})`);
+      return;
+    }
+
+    const uid = m[1];
+    const bucket = getStorage().bucket(event.data.bucket);
+    try {
+      const url = await buildAvatarThumb(bucket, uid);
+      if (!url) return;
+      await db.collection('users').doc(uid).set({ imageThumb: url }, { merge: true });
+      console.log(`[thumbnails] avatar thumb ready for ${uid}`);
+    } catch (err) {
+      console.error(`[thumbnails] failed for ${name}:`, err);
+    }
+  },
+);
+
+/**
+ * One-time (and re-runnable) backfill of avatar thumbnails for the existing
+ * roster. Admin-only, POST, no body. Idempotent: a user that already has
+ * `imageThumb` is skipped, so if this ever times out mid-run just POST it again
+ * and it resumes where it left off. Pass `?force=1` to rebuild every thumb (for
+ * a size or quality change). Users with no uploaded avatar are counted and
+ * skipped, never written.
+ *
+ * Deliberately long-running and memory-heavy (each avatar is downloaded and
+ * decoded), so it carries its own 1 GiB / 9-minute budget rather than the
+ * defaults.
+ */
+exports.adminBackfillThumbnails = onRequest(
+  { secrets: ['CLIENT_URL'], memory: '1GiB', timeoutSeconds: 540 },
+  async (req, res) => {
+    setCors(res, req);
+    if (req.method === 'OPTIONS') return res.status(204).send('');
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    const caller = await requireAdmin(req, res);
+    if (!caller) return;
+
+    const force = req.query.force === '1' || req.body?.force === true;
+    const bucket = getStorage().bucket(BOOK_BUCKET);
+
+    try {
+      const snap = await db.collection('users').get();
+      let scanned = 0, built = 0, skipped = 0, noAvatar = 0, failed = 0;
+
+      for (const d of snap.docs) {
+        scanned += 1;
+        if (!force && d.data().imageThumb) { skipped += 1; continue; }
+        try {
+          const url = await buildAvatarThumb(bucket, d.id);
+          if (!url) { noAvatar += 1; continue; }
+          await d.ref.set({ imageThumb: url }, { merge: true });
+          built += 1;
+        } catch (err) {
+          console.error(`[adminBackfillThumbnails] ${d.id}: ${err.message}`);
+          failed += 1;
+        }
+      }
+
+      return res.status(200).json({ success: true, scanned, built, skipped, noAvatar, failed });
+    } catch (err) {
+      console.error('[adminBackfillThumbnails] Error:', err);
+      return res.status(500).json({ error: 'Backfill failed.' });
+    }
+  },
+);
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * Book-cover thumbnails
+ *
+ * Unlike avatars, a book is not its own document: each is an element of the
+ * `booksList` array on `users/{uid}`, and a cover is linked only by its
+ * `coverUrl` download URL (originals live at `books/{uid}/{ts}-{name}`). There
+ * is therefore no Storage path that maps to one record, and a Storage-finalize
+ * trigger would also race the array write that follows the upload. The reliable
+ * hook is the user doc itself: reconcile the whole booksList whenever it
+ * changes.
+ *
+ * Covers are portrait, so the thumb preserves aspect (fit: inside) inside a
+ * 480×720 box rather than cropping to a square. Thumbs are content-hashed,
+ * immutable-cached and written under `thumbnails/books/{uid}/` (public read is
+ * already granted by the `thumbnails/{allPaths=**}` rule in storage.rules, so
+ * no rules change is needed). Idempotency: each element carries a
+ * `coverThumbSrc` / `backCoverThumbSrc` fingerprint = the exact source URL its
+ * thumb was built from, so a reconcile that changes nothing writes nothing and
+ * the function's own write does not loop.
+ * ────────────────────────────────────────────────────────────────────────── */
+const BOOK_THUMB_W = 480;             // px, max width  (portrait cover, fit: inside)
+const BOOK_THUMB_H = 720;             // px, max height
+const BOOK_THUMB_QUALITY = 80;        // WebP quality
+const BOOK_THUMB_DIR = 'thumbnails/books';
+
+/** The Storage object path encoded in a Firebase download URL, or null. */
+function storagePathFromDownloadUrl(url) {
+  const m = /\/o\/([^?]+)/.exec(typeof url === 'string' ? url : '');
+  try { return m ? decodeURIComponent(m[1]) : null; } catch (e) { return null; }
+}
+
+/**
+ * Build one cover thumb and return its download URL. Returns null for a source
+ * that isn't a cover we own (an external URL, or no such object in this bucket)
+ * or an undecodable image — all permanent "nothing to do" outcomes the caller
+ * can mark as processed. Throws only on a transient download failure, so the
+ * caller can leave it unmarked and let the next write retry.
+ *
+ * The `books/${uid}/` prefix check is also the guard that stops this from
+ * fetching an arbitrary URL a user might have put in `coverUrl`.
+ */
+async function buildBookCoverThumb(bucket, uid, srcUrl) {
+  const path = storagePathFromDownloadUrl(srcUrl);
+  if (!path || !path.startsWith(`books/${uid}/`)) return null; // not an own-bucket cover
+  const srcFile = bucket.file(path);
+  const [exists] = await srcFile.exists();
+  if (!exists) return null;
+
+  const [buf] = await srcFile.download();
+
+  let out;
+  try {
+    out = await sharp(buf, { failOn: 'none' })
+      .rotate()
+      .resize(BOOK_THUMB_W, BOOK_THUMB_H, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: BOOK_THUMB_QUALITY })
+      .toBuffer();
+  } catch (err) {
+    console.error(`[bookThumb] sharp could not decode ${path}: ${err.message}`);
+    return null; // undecodable = permanent
+  }
+
+  const hash = crypto.createHash('sha1').update(out).digest('hex').slice(0, 12);
+  const thumbPath = `${BOOK_THUMB_DIR}/${uid}/${hash}.webp`;
+  const token = crypto.randomUUID();
+  await bucket.file(thumbPath).save(out, {
+    resumable: false,
+    contentType: 'image/webp',
+    metadata: {
+      cacheControl: 'public, max-age=31536000, immutable',
+      metadata: { firebaseStorageDownloadTokens: token },
+    },
+  });
+  return firebaseDownloadUrl(bucket.name, thumbPath, token);
+}
+
+/**
+ * Reconcile every cover in a booksList against its thumbs. Returns the possibly
+ * rebuilt list and whether anything changed; never writes Firestore itself, so
+ * it is shared verbatim by the user-doc trigger and the backfill. Does the
+ * heavy image work (download + resize + upload) and, when something changed,
+ * best-effort deletes thumbs under this uid that no element references anymore.
+ */
+async function reconcileBookThumbs(bucket, uid, booksList) {
+  if (!Array.isArray(booksList) || booksList.length === 0) return { list: booksList, changed: false };
+
+  let changed = false;
+  const next = [];
+  for (const b of booksList) {
+    const book = { ...b };
+    for (const [srcKey, thumbKey] of [['coverUrl', 'coverThumb'], ['backCoverUrl', 'backCoverThumb']]) {
+      const src = book[srcKey];
+      const markKey = `${thumbKey}Src`;
+      if (!src) {
+        // Source removed: clear any stale thumb bookkeeping so it isn't rendered.
+        if (book[thumbKey] || book[markKey]) { delete book[thumbKey]; delete book[markKey]; changed = true; }
+        continue;
+      }
+      if (book[markKey] === src) continue; // thumb already built from this exact source
+      try {
+        const url = await buildBookCoverThumb(bucket, uid, src);
+        book[markKey] = src;               // mark processed (covers the permanent outcomes)
+        if (url) book[thumbKey] = url; else delete book[thumbKey];
+        changed = true;
+      } catch (err) {
+        // Transient (download/IO): leave unmarked so the next write retries it.
+        console.error(`[bookThumb] transient for ${uid} ${srcKey}: ${err.message}`);
+      }
+    }
+    next.push(book);
+  }
+
+  if (!changed) return { list: booksList, changed: false };
+
+  try {
+    const keep = new Set();
+    for (const b of next) {
+      for (const u of [b.coverThumb, b.backCoverThumb]) {
+        const p = storagePathFromDownloadUrl(u);
+        if (p) keep.add(p);
+      }
+    }
+    const [olds] = await bucket.getFiles({ prefix: `${BOOK_THUMB_DIR}/${uid}/` });
+    await Promise.all(
+      olds.filter((f) => !keep.has(f.name))
+        .map((f) => f.delete().catch((e) => console.warn(`[bookThumb] stale delete ${f.name}: ${e.message}`))),
+    );
+  } catch (err) {
+    console.warn(`[bookThumb] cleanup skipped for ${uid}: ${err.message}`);
+  }
+
+  return { list: next, changed: true };
+}
+
+/**
+ * Fires on every users/{uid} write and keeps book-cover thumbs in step. Most
+ * invocations are no-ops — the avatar function's `imageThumb` write, rating
+ * recomputes and ordinary profile edits all land here, but with no stale cover
+ * they decide entirely from the event snapshot, change nothing and return. When
+ * it does rebuild a thumb it writes `booksList` back, which re-fires it once;
+ * the second pass finds every `*ThumbSrc` current and stops. Only the `booksList`
+ * field is written, so it never clobbers a concurrent edit to another field.
+ */
+exports.generateBookCoverThumbnails = onDocumentWritten(
+  { document: 'users/{uid}', memory: '1GiB', timeoutSeconds: 300 },
+  async (event) => {
+    const after = event.data?.after?.data();
+    if (!after || !Array.isArray(after.booksList) || after.booksList.length === 0) return;
+    const uid = event.params.uid;
+    const bucket = getStorage().bucket(BOOK_BUCKET);
+    try {
+      const { list, changed } = await reconcileBookThumbs(bucket, uid, after.booksList);
+      if (changed) {
+        await db.collection('users').doc(uid).update({ booksList: list });
+        console.log(`[bookThumb] updated covers for ${uid}`);
+      }
+    } catch (err) {
+      console.error(`[bookThumb] failed for ${uid}:`, err);
+    }
+  },
+);
+
+/**
+ * One-time (and re-runnable) backfill of book-cover thumbnails for the existing
+ * roster. Admin-only, POST, no body. Idempotent: reconcileBookThumbs skips
+ * covers whose `*ThumbSrc` is already current, so a mid-run timeout just means
+ * POST it again. 1 GiB / 9 min, since each cover is downloaded and decoded.
+ */
+exports.adminBackfillBookThumbnails = onRequest(
+  { secrets: ['CLIENT_URL'], memory: '1GiB', timeoutSeconds: 540 },
+  async (req, res) => {
+    setCors(res, req);
+    if (req.method === 'OPTIONS') return res.status(204).send('');
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    const caller = await requireAdmin(req, res);
+    if (!caller) return;
+
+    const bucket = getStorage().bucket(BOOK_BUCKET);
+    try {
+      const snap = await db.collection('users').get();
+      let scanned = 0, updated = 0, skipped = 0, failed = 0;
+
+      for (const d of snap.docs) {
+        scanned += 1;
+        const booksList = d.data().booksList;
+        if (!Array.isArray(booksList) || booksList.length === 0) { skipped += 1; continue; }
+        try {
+          const { list, changed } = await reconcileBookThumbs(bucket, d.id, booksList);
+          if (changed) { await d.ref.update({ booksList: list }); updated += 1; }
+          else skipped += 1;
+        } catch (err) {
+          console.error(`[adminBackfillBookThumbnails] ${d.id}: ${err.message}`);
+          failed += 1;
+        }
+      }
+
+      return res.status(200).json({ success: true, scanned, updated, skipped, failed });
+    } catch (err) {
+      console.error('[adminBackfillBookThumbnails] Error:', err);
+      return res.status(500).json({ error: 'Backfill failed.' });
     }
   },
 );
