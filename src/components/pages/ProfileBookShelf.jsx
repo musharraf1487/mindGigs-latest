@@ -27,7 +27,7 @@ export function ProfileBookShelf({ expert, books, onOpen, onSeeAll }) {
       <div className="pp2-shelf-head">
         <div>
           <div className="pp2-eyebrow">Books</div>
-          <div className="pp2-shelf-h">{books.length} {books.length === 1 ? 'book' : 'books'} by {firstName}</div>
+          <div className="pp2-shelf-h">Books by {firstName}</div>
         </div>
         {rest.length > 0 && (
           <button type="button" className="pp2-shelf-all" onClick={onSeeAll}>

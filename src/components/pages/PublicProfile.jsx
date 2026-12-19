@@ -824,6 +824,54 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     return true;
   };
 
+  // Owner-only "Share this offer": copies the per-offer deep link
+  // mindgigs.com/{handle}/{offerSlug(title)} so the expert can hand a client a
+  // link that opens this profile scrolled to + highlighting this exact offer
+  // (no checkout). Shown only on the owner's own profile, and only once a
+  // handle exists — without one there is no clean public URL to build.
+  const offerShareLink = (title) =>
+    expert?.handle ? `${window.location.origin}/${expert.handle}/${offerSlug(title)}` : null;
+
+  const handleShareOffer = async (title) => {
+    const link = offerShareLink(title);
+    if (!link) { notify('Set your profile handle first to get a shareable offer link.', 'warn'); return; }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      notify('Offer link copied — share it to send someone straight to this offer.', 'success');
+    } catch {
+      notify('Could not copy the link. Long-press it to copy manually.', 'error');
+    }
+  };
+
+  // Rendered at the foot of an offer card, owner-only. flexBasis:100% drops it
+  // onto its own row below the price/CTA, matching "a small button under each
+  // offer".
+  const renderOfferShare = (title) => (
+    isOwnProfile && expert?.handle ? (
+      <div style={{ flexBasis: '100%', display: 'flex', justifyContent: 'flex-end', marginTop: 2 }}>
+        <button
+          type="button"
+          className="pp2-offer-share"
+          onClick={() => handleShareOffer(title)}
+          title="Copy a link that opens your profile scrolled to this offer"
+        >
+          <Share2 size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} /> Share this offer
+        </button>
+      </div>
+    ) : null
+  );
+
   const handleSubscribe = async (sub) => {
     // An externally-sold plan is just an outbound link — no account needed, no
     // self-purchase to block, and nothing for Stripe to do. Checked before the
@@ -1588,6 +1636,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     Start earning referral commissions
                   </a>
                 </div>
+                {renderOfferShare(s.title)}
               </div>
             ))}
           </div>
@@ -1669,6 +1718,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                       </button>
                     )}
                   </div>
+                  {renderOfferShare(c.title)}
                 </div>
               ))}
             </div>

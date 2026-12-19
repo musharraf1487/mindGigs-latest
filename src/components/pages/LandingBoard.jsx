@@ -10,7 +10,6 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import { formatOfferPrice } from '../../utils/price';
 import { Price } from '../common/Price';
-import { CurrencySwitcher } from '../common/CurrencySwitcher';
 import { useAuth } from '../../context/AuthContext';
 import { savePendingIntent } from '../../services/pendingIntentService';
 import { ProfileMenu } from '../common/ProfileMenu';
@@ -657,6 +656,7 @@ export function LandingBoard({ nav, onLogin, experts }) {
     // opens on comes from the account's activeMode, not from a role lookup.
     const dashboardRoute = userData?.role === 'admin' ? 'admin-dashboard' : 'dashboard';
     const [isMenuOpen, setIsMenuOpen] = React.useState(false);
+    const [ucOpen, setUcOpen] = React.useState(false);
     const [navHidden, setNavHidden] = React.useState(false);
     const [hoveredExpertId, setHoveredExpertId] = React.useState(null);
 
@@ -827,16 +827,13 @@ export function LandingBoard({ nav, onLogin, experts }) {
                     </button>
 
                     <div className="lb-nav-links">
-                        <a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')} className="lb-nav-link">Who</a>
-                        <a href="#lb-how" onClick={(e) => scrollToSection(e, 'lb-how')} className="lb-nav-link">How</a>
-                        <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-nav-link">Affiliates</a>
-                        {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-nav-link">Pricing</a>}
-                        {/* Experts · Make Money · Help · FAQs, in that order, and
-                            in that order everywhere. Make Money and Help are real
+                        {/* Order everywhere: Experts · Affiliates · Use Cases ·
+                            Make Money · FAQs · Help. Make Money and Help are real
                             pages, not sections of this one — plain hrefs so they
                             still work middle-clicked or copied, with nav() for the
                             in-app route. */}
                         <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-nav-link">Experts</a>
+                        <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-nav-link">Affiliates</a>
                         {/* Use Cases — a hover dropdown of the audiences mindGigs
                             serves. Each item links to /use-cases/<slug>; the
                             bespoke page per use case is built later, so for now
@@ -862,12 +859,11 @@ export function LandingBoard({ nav, onLogin, experts }) {
                             </div>
                         </div>
                         <a href="/makemoney" onClick={(e) => { e.preventDefault(); nav('makemoney'); }} className="lb-nav-link">Make Money</a>
-                        <a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }} className="lb-nav-link">Help</a>
                         <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-nav-link">FAQs</a>
+                        <a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }} className="lb-nav-link">Help</a>
                     </div>
 
                     <div className="lb-nav-actions">
-                        <CurrencySwitcher variant="dark" className="lb-hidden-sm" />
                         {isLoggedIn ? (
                             <ProfileMenu nav={nav} dark />
                         ) : (
@@ -907,16 +903,21 @@ export function LandingBoard({ nav, onLogin, experts }) {
                             className="lb-mobile-menu"
                         >
                             <div className="lb-mobile-menu-inner">
-                                <a href="#lb-services" onClick={(e) => scrollToSection(e, 'lb-services')} className="lb-mobile-link">Who</a>
-                                <a href="#lb-how" onClick={(e) => scrollToSection(e, 'lb-how')} className="lb-mobile-link">How</a>
-                                <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-mobile-link">Affiliates</a>
-                                {SHOW_SUBSCRIPTIONS && <a href="#lb-subscriptions" onClick={(e) => scrollToSection(e, 'lb-subscriptions')} className="lb-mobile-link">Pricing</a>}
                                 <a href="#lb-experts" onClick={(e) => scrollToSection(e, 'lb-experts')} className="lb-mobile-link">Experts</a>
-                                {/* Use Cases — no hover on touch, so the items
-                                    are shown inline under a label instead of a
-                                    dropdown. */}
-                                <div className="lb-mobile-usecases-label">Use Cases</div>
-                                {USE_CASES.map((uc) => (
+                                <a href="#lb-affiliate" onClick={(e) => scrollToSection(e, 'lb-affiliate')} className="lb-mobile-link">Affiliates</a>
+                                {/* Use Cases — no hover on touch, so it's a
+                                    tap-to-expand submenu rather than the whole
+                                    list dumped inline. */}
+                                <button
+                                    type="button"
+                                    className="lb-mobile-link lb-mobile-usecases-toggle"
+                                    aria-expanded={ucOpen}
+                                    onClick={() => setUcOpen((v) => !v)}
+                                >
+                                    Use Cases
+                                    <ChevronDown className={`lb-mobile-usecases-caret${ucOpen ? ' is-open' : ''}`} style={{ width: 18, height: 18 }} />
+                                </button>
+                                {ucOpen && USE_CASES.map((uc) => (
                                     <a
                                         key={uc.slug}
                                         href={`/use-cases/${uc.slug}`}
@@ -927,8 +928,8 @@ export function LandingBoard({ nav, onLogin, experts }) {
                                     </a>
                                 ))}
                                 <a href="/makemoney" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('makemoney'); }} className="lb-mobile-link">Make Money</a>
-                                <a href="/info" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('info'); }} className="lb-mobile-link">Help</a>
                                 <a href="#lb-faqs" onClick={(e) => scrollToSection(e, 'lb-faqs')} className="lb-mobile-link">FAQs</a>
+                                <a href="/info" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('info'); }} className="lb-mobile-link">Help</a>
                                 <hr className="lb-divider" />
                                 {isLoggedIn ? (
                                     <button className="lb-btn-join-full" onClick={() => { setIsMenuOpen(false); nav(dashboardRoute); }}>
@@ -1428,7 +1429,6 @@ export function LandingBoard({ nav, onLogin, experts }) {
                     <div className="lb-footer-bottom">
                         <div className="lb-footer-copy">© 2026 mindGigs.  All rights reserved.</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                            <CurrencySwitcher variant="footer" />
                             <div className="lb-footer-socials">
                                 <div className="lb-social-dot" />
                                 <div className="lb-social-dot" />

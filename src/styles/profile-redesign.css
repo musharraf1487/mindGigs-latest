@@ -215,6 +215,25 @@
 .pp2 .pp2-offer-side .btn { padding: 11px 24px; font-size: 0.9rem; }
 .pp2 .pp2-offer-side .btn.btn-gr { min-width: 140px; }
 
+/* Owner-only "Share this offer" — a quiet text button on the owner's own
+   profile that copies this offer's direct link. Deliberately understated so it
+   never competes with the real CTA a visitor sees (visitors never see it). */
+.pp2 .pp2-offer-share {
+  display: inline-flex;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 4px 2px;
+  cursor: pointer;
+  font-family: var(--fb);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--teal);
+  opacity: 0.85;
+  transition: opacity 0.15s ease;
+}
+.pp2 .pp2-offer-share:hover { opacity: 1; text-decoration: underline; text-underline-offset: 2px; }
+
 /* ── Tablet and phone ───────────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .pp2 .profile-hero-grid {

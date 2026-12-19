@@ -1,5 +1,4 @@
 import React from 'react';
-import { CurrencySwitcher } from './CurrencySwitcher';
 
 /**
  * SiteFooter — the public footer for standalone pages (the Use Cases pages).
@@ -51,7 +50,6 @@ export function SiteFooter({ nav }) {
         <div className="lb-footer-bottom">
           <div className="lb-footer-copy">© 2026 mindGigs.  All rights reserved.</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <CurrencySwitcher variant="footer" />
             <div className="lb-footer-socials">
               <div className="lb-social-dot" />
               <div className="lb-social-dot" />

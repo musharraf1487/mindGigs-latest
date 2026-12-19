@@ -2,7 +2,6 @@ import React from 'react';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ProfileMenu } from './ProfileMenu';
-import { CurrencySwitcher } from './CurrencySwitcher';
 import { USE_CASES } from '../../data/useCases';
 
 /**
@@ -24,6 +23,7 @@ export function SiteNavbar({ nav, onLogin }) {
   const isLoggedIn = !!currentUser && !!userData?.role;
   const dashboardRoute = userData?.role === 'admin' ? 'admin-dashboard' : 'dashboard';
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
+  const [ucOpen, setUcOpen] = React.useState(false);
   const [navHidden, setNavHidden] = React.useState(false);
 
   React.useEffect(() => {
@@ -59,10 +59,8 @@ export function SiteNavbar({ nav, onLogin }) {
           {/* Section anchors → full navigation home; the homepage scrolls on
               arrival (its hash handler). Real hrefs so they also work
               middle-clicked or copied. */}
-          <a href="/#lb-services" className="lb-nav-link">Who</a>
-          <a href="/#lb-how" className="lb-nav-link">How</a>
-          <a href="/#lb-affiliate" className="lb-nav-link">Affiliates</a>
           <a href="/#lb-experts" className="lb-nav-link">Experts</a>
+          <a href="/#lb-affiliate" className="lb-nav-link">Affiliates</a>
           <div className="lb-nav-dropdown">
             <button type="button" className="lb-nav-link lb-nav-dropdown-trigger">
               Use Cases
@@ -82,12 +80,11 @@ export function SiteNavbar({ nav, onLogin }) {
             </div>
           </div>
           <a href="/makemoney" onClick={(e) => { e.preventDefault(); nav('makemoney'); }} className="lb-nav-link">Make Money</a>
-          <a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }} className="lb-nav-link">Help</a>
           <a href="/#lb-faqs" className="lb-nav-link">FAQs</a>
+          <a href="/info" onClick={(e) => { e.preventDefault(); nav('info'); }} className="lb-nav-link">Help</a>
         </div>
 
         <div className="lb-nav-actions">
-          <CurrencySwitcher variant="dark" className="lb-hidden-sm" />
           {isLoggedIn ? (
             <ProfileMenu nav={nav} dark />
           ) : (
@@ -109,12 +106,18 @@ export function SiteNavbar({ nav, onLogin }) {
       {isMenuOpen && (
         <div className="lb-mobile-menu">
           <div className="lb-mobile-menu-inner">
-            <a href="/#lb-services" className="lb-mobile-link">Who</a>
-            <a href="/#lb-how" className="lb-mobile-link">How</a>
-            <a href="/#lb-affiliate" className="lb-mobile-link">Affiliates</a>
             <a href="/#lb-experts" className="lb-mobile-link">Experts</a>
-            <div className="lb-mobile-usecases-label">Use Cases</div>
-            {USE_CASES.map((uc) => (
+            <a href="/#lb-affiliate" className="lb-mobile-link">Affiliates</a>
+            <button
+              type="button"
+              className="lb-mobile-link lb-mobile-usecases-toggle"
+              aria-expanded={ucOpen}
+              onClick={() => setUcOpen((v) => !v)}
+            >
+              Use Cases
+              <ChevronDown className={`lb-mobile-usecases-caret${ucOpen ? ' is-open' : ''}`} style={{ width: 18, height: 18 }} />
+            </button>
+            {ucOpen && USE_CASES.map((uc) => (
               <a
                 key={uc.slug}
                 href={`/use-cases/${uc.slug}`}
@@ -125,8 +128,8 @@ export function SiteNavbar({ nav, onLogin }) {
               </a>
             ))}
             <a href="/makemoney" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('makemoney'); }} className="lb-mobile-link">Make Money</a>
-            <a href="/info" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('info'); }} className="lb-mobile-link">Help</a>
             <a href="/#lb-faqs" className="lb-mobile-link">FAQs</a>
+            <a href="/info" onClick={(e) => { e.preventDefault(); setIsMenuOpen(false); nav('info'); }} className="lb-mobile-link">Help</a>
             <hr className="lb-divider" />
             {isLoggedIn ? (
               <button className="lb-btn-join-full" onClick={() => { setIsMenuOpen(false); nav(dashboardRoute); }}>

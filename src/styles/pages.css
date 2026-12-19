@@ -864,6 +864,31 @@
   color: rgba(245, 245, 244, 0.75);
 }
 
+/* Use Cases submenu on mobile: a tap-to-expand toggle, styled like the other
+   links (it shares .lb-mobile-link) with a chevron that flips when open. */
+.lb-mobile-usecases-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.lb-mobile-usecases-caret {
+  flex-shrink: 0;
+  color: rgba(245, 245, 244, 0.55);
+  transition: transform 0.2s ease;
+}
+
+.lb-mobile-usecases-caret.is-open {
+  transform: rotate(180deg);
+}
+
 .lb-btn-login {
   color: white;
   background: transparent;
