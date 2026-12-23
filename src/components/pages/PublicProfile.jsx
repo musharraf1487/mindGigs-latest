@@ -54,6 +54,25 @@ import '../../styles/profile-redesign.css';
 import { ProfileBookShelf } from './ProfileBookShelf';
 import { isVideoLink } from '../../utils/videoLink';
 
+// The subscription plans an offering presents on its public card. A dual-plan
+// subscription (billingPeriod === 'both') returns the monthly and the yearly
+// plan — each shown with its own price and Subscribe button; every other
+// subscription returns the single plan it has always had. Blank-priced plans
+// are dropped so a half-filled "both" never renders an empty button.
+function subscriptionPlans(o) {
+  if (!o?.isSubscription) return [];
+  if (o.billingPeriod === 'both') {
+    const out = [];
+    const m = String(o.monthlyPrice ?? '').trim();
+    const y = String(o.yearlyPrice ?? '').trim();
+    if (m) out.push({ period: 'month', price: m });
+    if (y) out.push({ period: 'year', price: y });
+    if (out.length) return out;
+  }
+  const p = String(o.price ?? '').trim();
+  return p ? [{ period: o.billingPeriod === 'year' ? 'year' : 'month', price: p }] : [];
+}
+
 const BADGE_BG = 'rgba(25, 181, 166, 0.08)';
 // One round icon-button shell for the profile's social links (hero left card).
 const SOCIAL_ICON_BTN = {
@@ -1648,7 +1667,13 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         {activeTabObj?.kind === 'category' && (
           <div id="profile-offerings" style={{ marginTop: 28 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {visibleOfferings.map((c) => (
+              {visibleOfferings.map((c) => {
+                // A dual-plan subscription shows a monthly AND a yearly option,
+                // each with its own price and Subscribe button; everything else
+                // keeps the single price + single CTA below.
+                const subPlans = subscriptionPlans(c);
+                const dualSub = c.isSubscription && subPlans.length > 1;
+                return (
                 <div key={c.title} id={`offer-${offerSlug(c.title)}`} className="card pp2-offer" style={{ padding: '20px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 240 }}>
                     <div style={{ fontFamily: 'var(--fu)', fontWeight: 600, color: 'var(--gd)', fontSize: '1.05rem', marginBottom: 4 }}>{c.title}</div>
@@ -1660,40 +1685,81 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     {c.desc && <ExpandableOfferingDesc desc={c.desc} />}
                   </div>
                   <div className="pp2-offer-side" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12, minWidth: 120 }}>
-                    {c.price && (
+                    {/* Single price, hidden for a dual-plan subscription whose two
+                        prices are shown on their own rows below instead. */}
+                    {c.price && !dualSub && (
                       <div style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--gd)', fontVariantNumeric: 'tabular-nums' }}>
                         <Price amount={c.price} suffix={c.isSubscription ? (c.billingPeriod === 'year' ? '/yr' : '/mo') : undefined} />
                       </div>
                     )}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      {/* Opt-in free scheduling button — only when the expert turned
-                          it on (showBookCall). Most offerings now show just one CTA. */}
-                      {c.showBookCall && (
-                        <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>
-                          Book a Call
-                        </button>
-                      )}
-                      {c.isSubscription ? (
-                        <button
-                          className="btn btn-gr btn-sm"
-                          disabled={checkoutLoading === `sub-${c.title}`}
-                          onClick={() => handleSubscribe(c)}
-                          style={safeExternalUrl(c.link) ? { display: 'flex', alignItems: 'center', gap: 6 } : undefined}
-                        >
-                          {safeExternalUrl(c.link)
-                            ? (<>Subscribe <ExternalLink size={14} /></>)
-                            : checkoutLoading === `sub-${c.title}` ? '...' : 'Subscribe'}
-                        </button>
-                      ) : (
-                        <button
-                          className="btn btn-gr btn-sm"
-                          disabled={checkoutLoading === `prod-${c.title}`}
-                          onClick={() => handleBuyNow(c)}
-                        >
-                          {checkoutLoading === `prod-${c.title}` ? '...' : 'Buy Now'}
-                        </button>
-                      )}
-                    </div>
+                    {/* Opt-in free scheduling button — only when the expert turned
+                        it on (showBookCall). Kept above the plan(s) for a dual
+                        subscription so the two Subscribe rows stay together. */}
+                    {c.showBookCall && (
+                      <button className="btn btn-gh btn-sm" onClick={() => handleBookCall(c)}>
+                        Book a Call
+                      </button>
+                    )}
+                    {dualSub ? (
+                      // Both plans, stacked: the monthly plan reads as the primary
+                      // (larger, bolder price) and the yearly sits just under it in
+                      // a smaller type so the card stays compact and uninterrupted.
+                      // Each row carries its own Subscribe button and passes the
+                      // chosen plan's price + period straight through handleSubscribe.
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-end' }}>
+                        {subPlans.map((pl, idx) => {
+                          const external = safeExternalUrl(c.link);
+                          const primary = idx === 0;
+                          return (
+                            <div key={pl.period} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <div style={{
+                                fontFamily: 'var(--fu)',
+                                fontSize: primary ? '1.3rem' : '0.95rem',
+                                fontWeight: primary ? 800 : 700,
+                                color: primary ? 'var(--gd)' : 'var(--sl)',
+                                fontVariantNumeric: 'tabular-nums',
+                                whiteSpace: 'nowrap',
+                              }}>
+                                <Price amount={pl.price} suffix={pl.period === 'year' ? '/yr' : '/mo'} />
+                              </div>
+                              <button
+                                className={`btn ${primary ? 'btn-gr' : 'btn-gh'} btn-sm`}
+                                disabled={checkoutLoading === `sub-${c.title}`}
+                                onClick={() => handleSubscribe({ ...c, price: pl.price, billingPeriod: pl.period })}
+                                style={external ? { display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' } : { whiteSpace: 'nowrap' }}
+                              >
+                                {external
+                                  ? (<>{pl.period === 'year' ? 'Yearly' : 'Monthly'} <ExternalLink size={14} /></>)
+                                  : (pl.period === 'year' ? 'Subscribe yearly' : 'Subscribe monthly')}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        {c.isSubscription ? (
+                          <button
+                            className="btn btn-gr btn-sm"
+                            disabled={checkoutLoading === `sub-${c.title}`}
+                            onClick={() => handleSubscribe(c)}
+                            style={safeExternalUrl(c.link) ? { display: 'flex', alignItems: 'center', gap: 6 } : undefined}
+                          >
+                            {safeExternalUrl(c.link)
+                              ? (<>Subscribe <ExternalLink size={14} /></>)
+                              : checkoutLoading === `sub-${c.title}` ? '...' : 'Subscribe'}
+                          </button>
+                        ) : (
+                          <button
+                            className="btn btn-gr btn-sm"
+                            disabled={checkoutLoading === `prod-${c.title}`}
+                            onClick={() => handleBuyNow(c)}
+                          >
+                            {checkoutLoading === `prod-${c.title}` ? '...' : 'Buy Now'}
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {/* Deliberately quiet, and under the two real buttons: paying
                         in full is still the default and should stay the loudest
                         thing here. This is the line that stops a high price from
@@ -1720,7 +1786,8 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   </div>
                   {renderOfferShare(c.title)}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

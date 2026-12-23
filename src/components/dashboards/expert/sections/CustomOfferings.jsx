@@ -56,7 +56,13 @@ const EMPTY_OFFERING = {
   // recurring amount for the chosen period. See the public profile's Subscribe
   // flow and the `subscription` saleType in functions/index.js.
   isSubscription: false,
-  billingPeriod: 'month', // 'month' | 'year'
+  billingPeriod: 'month', // 'month' | 'year' | 'both'
+  // When billingPeriod is 'both', the offering presents BOTH plans side by side
+  // on the public card (monthly and yearly, each with its own Subscribe button),
+  // and these hold the two recurring amounts. For a single-plan subscription
+  // they stay blank and `price` carries the one amount as before.
+  monthlyPrice: '',
+  yearlyPrice: '',
   // Optional external subscription URL (Substack/Patreon/etc). When set on a
   // subscription offering, the public Subscribe button opens it instead of
   // starting a Stripe checkout — carried over from the old Subscriptions tab.
@@ -236,7 +242,13 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
     // Coerced so an offering written before these fields existed opens with
     // every input controlled and no undefined in the Firestore payload.
     isSubscription: Boolean(offering?.isSubscription),
-    billingPeriod: offering?.billingPeriod === 'year' ? 'year' : 'month',
+    billingPeriod: offering?.billingPeriod === 'year'
+      ? 'year'
+      : (offering?.billingPeriod === 'both' ? 'both' : 'month'),
+    // Coerced so an offering saved before dual plans existed opens with both
+    // inputs controlled and empty.
+    monthlyPrice: String(offering?.monthlyPrice ?? ''),
+    yearlyPrice: String(offering?.yearlyPrice ?? ''),
     // Coerced so an offering written before these toggles existed opens with
     // both controlled and off.
     showBookCall: Boolean(offering?.showBookCall),
@@ -278,18 +290,36 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
     if (!installmentCheck.valid) return;
     if (linkInvalid) return;
     const isSub = Boolean(form.isSubscription);
+    // 'both' = present a monthly AND a yearly plan on the public card.
+    const bothPlans = isSub && form.billingPeriod === 'both';
+    const monthlyPrice = bothPlans ? String(form.monthlyPrice ?? '').trim() : '';
+    const yearlyPrice = bothPlans ? String(form.yearlyPrice ?? '').trim() : '';
     onSave({
       ...form,
       title,
-      price: String(form.price ?? '').trim(),
+      // For a dual-plan subscription `price` keeps a single legacy value (the
+      // monthly amount, or the yearly if no monthly was set) so anything that
+      // reads `price` by title — currency resolution, the dashboard list — still
+      // works; the public card reads monthlyPrice/yearlyPrice instead.
+      price: bothPlans
+        ? (monthlyPrice || yearlyPrice)
+        : String(form.price ?? '').trim(),
       isSubscription: isSub,
       // The free call button is independent of the payment type.
       showBookCall: Boolean(form.showBookCall),
       // A subscription is never a one-off consultation — force it off so a stale
       // flag can't route a subscriber into the booking calendar.
       isConsultation: isSub ? false : Boolean(form.isConsultation),
-      // Only meaningful for a subscription; normalized to one of the two values.
-      billingPeriod: isSub ? (form.billingPeriod === 'year' ? 'year' : 'month') : 'month',
+      // Only meaningful for a subscription; normalized to one of the three values.
+      billingPeriod: isSub
+        ? (form.billingPeriod === 'both'
+            ? 'both'
+            : (form.billingPeriod === 'year' ? 'year' : 'month'))
+        : 'month',
+      // Only kept for a dual-plan subscription; cleared otherwise so a single
+      // plan (or a one-off) never carries stray amounts.
+      monthlyPrice,
+      yearlyPrice,
       // Stored normalized ("substack.com/x" -> "https://substack.com/x"); only
       // kept for a subscription, cleared otherwise so a one-time offering never
       // carries a stray link.
@@ -345,7 +375,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                   <div className="mg-field is-short">
                     <label className="mg-field-label">Billing period <span className="req">*</span></label>
                     <div style={{ display: 'flex', gap: 8 }}>
-                      {[['month', 'Monthly'], ['year', 'Yearly']].map(([val, label]) => {
+                      {[['month', 'Monthly'], ['year', 'Yearly'], ['both', 'Both']].map(([val, label]) => {
                         const on = form.billingPeriod === val;
                         return (
                           <button
@@ -397,15 +427,31 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                   )}
                   <div className="mg-field-hint">Groups this offering on your public profile.</div>
                 </div>
-                <div className="mg-field is-short">
-                  <label className="mg-field-label">
-                    {form.isSubscription
-                      ? (form.billingPeriod === 'year' ? 'Yearly price ' : 'Monthly price ')
-                      : 'Price '}
-                    <span className={form.isSubscription ? 'req' : 'opt'}>{form.isSubscription ? '*' : '(optional)'}</span>
-                  </label>
-                  <PriceInput currency="USD" value={form.price} onChange={(v) => set('price', v)} placeholder={form.isSubscription ? 'e.g. 199' : 'e.g. 500 or leave blank'} />
-                </div>
+                {form.isSubscription && form.billingPeriod === 'both' ? (
+                  // Both plans: one amount for each period. The buyer picks on the
+                  // public card, which shows both with their own Subscribe button.
+                  <div className="mg-field is-short">
+                    <label className="mg-field-label">
+                      Monthly price <span className="req">*</span>
+                    </label>
+                    <PriceInput currency="USD" value={form.monthlyPrice} onChange={(v) => set('monthlyPrice', v)} placeholder="e.g. 19" />
+                    <label className="mg-field-label" style={{ marginTop: 12 }}>
+                      Yearly price <span className="req">*</span>
+                    </label>
+                    <PriceInput currency="USD" value={form.yearlyPrice} onChange={(v) => set('yearlyPrice', v)} placeholder="e.g. 199" />
+                    <div className="mg-field-hint">Both appear on your profile — the buyer chooses which to subscribe to.</div>
+                  </div>
+                ) : (
+                  <div className="mg-field is-short">
+                    <label className="mg-field-label">
+                      {form.isSubscription
+                        ? (form.billingPeriod === 'year' ? 'Yearly price ' : 'Monthly price ')
+                        : 'Price '}
+                      <span className={form.isSubscription ? 'req' : 'opt'}>{form.isSubscription ? '*' : '(optional)'}</span>
+                    </label>
+                    <PriceInput currency="USD" value={form.price} onChange={(v) => set('price', v)} placeholder={form.isSubscription ? 'e.g. 199' : 'e.g. 500 or leave blank'} />
+                  </div>
+                )}
 
                 {form.isSubscription && (
                   <div className="mg-field">
@@ -737,14 +783,25 @@ export function CustomOfferings({ user, expertData, notify }) {
                 <div className="offer-card-head">
                   <h3 className="offer-card-title">{o.title}</h3>
                   <div className="offer-card-price">
-                    {o.price ? formatOfferPrice(o.price, o.currency || user) : 'Custom'}
-                    {o.isSubscription && o.price && <span>{o.billingPeriod === 'year' ? '/year' : '/month'}</span>}
+                    {o.isSubscription && o.billingPeriod === 'both' ? (
+                      <>
+                        {o.monthlyPrice ? <>{formatOfferPrice(o.monthlyPrice, o.currency || user)}<span>/month</span></> : null}
+                        {o.monthlyPrice && o.yearlyPrice ? ' · ' : ''}
+                        {o.yearlyPrice ? <>{formatOfferPrice(o.yearlyPrice, o.currency || user)}<span>/year</span></> : null}
+                        {!o.monthlyPrice && !o.yearlyPrice ? 'Custom' : null}
+                      </>
+                    ) : (
+                      <>
+                        {o.price ? formatOfferPrice(o.price, o.currency || user) : 'Custom'}
+                        {o.isSubscription && o.price && <span>{o.billingPeriod === 'year' ? '/year' : '/month'}</span>}
+                      </>
+                    )}
                   </div>
                 </div>
 
                 <div className="offer-card-meta">
                   {o.isSubscription && (
-                    <span className="offer-card-type">Subscription · {o.billingPeriod === 'year' ? 'Yearly' : 'Monthly'}</span>
+                    <span className="offer-card-type">Subscription · {o.billingPeriod === 'both' ? 'Monthly & Yearly' : (o.billingPeriod === 'year' ? 'Yearly' : 'Monthly')}</span>
                   )}
                   {o.type && <span className="offer-card-type">{o.type}</span>}
                   {!o.active && <span className="offer-card-status">Inactive</span>}
