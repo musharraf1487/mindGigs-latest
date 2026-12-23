@@ -1,0 +1,275 @@
+/* ============================================================
+   About — the /about company-story page (ab- namespace).
+   Lives inside .hn so it inherits the HomeNew design tokens
+   (--hn-navy / --hn-ink / --hn-muted / --hn-line) and the shared
+   nav + footer; adds only the editorial layout the story needs.
+   Theme: navy + teal + Inter, generous whitespace, hairline
+   borders, soft shadows. Minimalist, matches HomeNew exactly.
+   ============================================================ */
+
+/* ── Hero ──────────────────────────────────────────────────── */
+.ab-hero {
+  padding: 150px 0 60px;
+  background:
+    radial-gradient(900px 420px at 80% -10%, rgba(25,181,166,0.08), transparent 70%),
+    #FFFFFF;
+}
+.ab-hero-inner { max-width: 760px; }
+.ab-hero h1 {
+  font-size: clamp(2.3rem, 5vw, 3.6rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  color: var(--hn-ink);
+  margin: 6px 0 0;
+  max-width: 15ch;          /* keeps the two lines close in length… */
+  text-wrap: balance;       /* …and balances them so "for." never orphans */
+}
+.ab-hero h1 em { font-style: normal; color: var(--teal); }
+.ab-lede {
+  margin-top: 24px;
+  font-size: clamp(1.15rem, 2vw, 1.35rem);
+  line-height: 1.55;
+  font-weight: 600;
+  color: var(--hn-ink);
+}
+.ab-hero-prose {
+  margin-top: 18px;
+  font-size: 1.1rem;
+  line-height: 1.72;
+  color: var(--hn-muted);
+}
+
+/* ── The stat contrast ─────────────────────────────────────── */
+.ab-tight { padding-top: 48px; padding-bottom: 56px; }
+
+.ab-stats {
+  margin-top: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.ab-stat {
+  flex: 1 1 240px;
+  border: 1px solid var(--hn-line);
+  border-radius: 20px;
+  padding: 30px 28px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(14,26,43,0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.ab-stat.is-big {
+  border-color: rgba(25,181,166,0.35);
+  background: linear-gradient(180deg, rgba(25,181,166,0.06), #fff 60%);
+}
+.ab-stat-num {
+  font-size: clamp(2rem, 4.5vw, 2.9rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--hn-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ab-stat.is-big .ab-stat-num { color: var(--teal); }
+.ab-stat p { margin-top: 12px; font-size: 0.95rem; line-height: 1.5; color: var(--hn-muted); }
+.ab-stat-arrow {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.8rem; color: #b9c6d0; flex: 0 0 auto;
+}
+
+/* ── Timeline ──────────────────────────────────────────────── */
+.ab-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ab-timeline::before {
+  content: '';
+  position: absolute;
+  left: 86px; top: 14px; bottom: 14px;
+  width: 2px;
+  background: linear-gradient(180deg, rgba(25,181,166,0.5), var(--hn-line));
+}
+.ab-tl-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 40px;
+  padding: 18px 0;
+}
+.ab-tl-year {
+  text-align: right;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+.ab-tl-body { position: relative; }
+.ab-tl-body::before {
+  content: '';
+  position: absolute;
+  left: -34px; top: 7px;
+  width: 11px; height: 11px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 0 4px rgba(25,181,166,0.15);
+}
+.ab-tl-body h3 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 8px; color: var(--hn-ink); }
+.ab-tl-body p { font-size: 0.98rem; line-height: 1.65; color: var(--hn-muted); max-width: 640px; }
+
+/* ── Pull quote ────────────────────────────────────────────── */
+.ab-quote {
+  margin: 44px auto 0;
+  max-width: 820px;
+  text-align: center;
+  font-size: clamp(1.5rem, 3.4vw, 2.1rem);
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--hn-ink);
+  padding: 8px 0;
+  position: relative;
+}
+.ab-quote::before {
+  content: '“';
+  display: block;
+  font-size: 3.4rem;
+  line-height: 0.6;
+  color: var(--teal);
+  margin-bottom: 14px;
+}
+
+/* ── How you can earn (two cards) ──────────────────────────── */
+.ab-earn { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.ab-earn-card {
+  border: 1px solid var(--hn-line);
+  border-radius: 20px;
+  padding: 36px 32px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(14,26,43,0.05);
+}
+.ab-earn-ico {
+  width: 48px; height: 48px; border-radius: 13px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(25,181,166,0.1); color: var(--teal); margin-bottom: 20px;
+}
+.ab-earn-card h3 { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 10px; color: var(--hn-ink); }
+.ab-earn-card p { font-size: 0.98rem; line-height: 1.65; color: var(--hn-muted); }
+.ab-earn-note {
+  margin: 30px auto 0;
+  max-width: 760px;
+  text-align: center;
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--hn-muted);
+}
+
+/* ── Our goal (navy band) ──────────────────────────────────── */
+.ab-goal-band {
+  background: linear-gradient(135deg, var(--hn-navy), var(--hn-navy-2));
+  color: #fff;
+}
+.ab-goal-band .hn-head h2 { color: #fff; }
+.ab-goal-band .hn-eyebrow { color: #39d9c9; }
+.ab-goals { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 760px; margin: 0 auto; }
+.ab-goal {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 20px;
+  padding: 36px 30px;
+  text-align: center;
+}
+.ab-goal-num {
+  font-size: clamp(2.4rem, 5.5vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: #39d9c9;
+  font-variant-numeric: tabular-nums;
+}
+.ab-goal p { margin-top: 14px; font-size: 1rem; line-height: 1.5; color: rgba(255,255,255,0.78); }
+.ab-goal p strong { color: #fff; font-weight: 700; }
+.ab-goal-foot {
+  text-align: center;
+  margin-top: 30px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+/* ── Thank you ─────────────────────────────────────────────── */
+.ab-thanks-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 48px;
+  align-items: start;
+}
+.ab-thanks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ab-thanks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--hn-line);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--hn-ink);
+}
+.ab-thanks li:last-child { border-bottom: none; }
+.ab-thanks-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--teal); flex: 0 0 auto; margin-top: 7px;
+}
+
+/* ── Closing / feedback ────────────────────────────────────── */
+.ab-close { text-align: center; }
+.ab-close-inner { max-width: 720px; margin: 0 auto; }
+.ab-close h2 {
+  font-size: clamp(1.9rem, 4vw, 2.7rem);
+  line-height: 1.15; letter-spacing: -0.025em; font-weight: 800; color: var(--hn-ink);
+}
+.ab-close p { margin-top: 18px; font-size: 1.05rem; line-height: 1.7; color: var(--hn-muted); }
+.ab-mail {
+  display: inline-flex; align-items: center; gap: 10px;
+  margin-top: 26px;
+  padding: 13px 22px;
+  border-radius: 999px;
+  border: 1px solid var(--hn-line);
+  background: #fff;
+  font-size: 1rem; font-weight: 700; color: var(--hn-ink);
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(14,26,43,0.06);
+  transition: border-color .2s ease, transform .2s ease;
+}
+.ab-mail svg { color: var(--teal); }
+.ab-mail:hover { border-color: rgba(25,181,166,0.5); transform: translateY(-2px); }
+.ab-close-cta { margin-top: 30px; display: flex; justify-content: center; }
+.ab-sign {
+  margin-top: 34px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--hn-ink);
+  letter-spacing: 0.01em;
+}
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 960px) {
+  .ab-hero { padding: 128px 0 48px; }
+  .ab-earn, .ab-goals { grid-template-columns: 1fr; }
+  .ab-thanks-grid { grid-template-columns: 1fr; gap: 28px; }
+  .ab-stat-arrow { transform: rotate(90deg); width: 100%; }
+  .ab-stats { flex-direction: column; }
+}
+@media (max-width: 620px) {
+  .ab-hero { padding: 110px 0 40px; }
+  .ab-timeline::before { left: 62px; }
+  .ab-tl-item { grid-template-columns: 54px 1fr; gap: 28px; }
+  .ab-tl-year { font-size: 0.95rem; }
+  .ab-tl-body::before { left: -22px; }
+}

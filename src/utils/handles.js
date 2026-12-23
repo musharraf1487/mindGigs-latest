@@ -14,7 +14,7 @@ export const RESERVED_HANDLES = new Set([
   'public-profile', 'booking', 'expert-dashboard', 'admin-dashboard',
   'affiliate-dashboard', 'client-dashboard',
   // Static routes (STATIC_ROUTES in App.jsx) — a handle here would shadow a page
-  'privacy', 'makemoney', 'info',
+  'privacy', 'makemoney', 'info', 'homenew', 'about',
   // Use-case landing pages live under /use-cases/<slug>; reserve the prefix so
   // no expert can claim the word and shadow the route.
   'use-cases',

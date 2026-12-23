@@ -126,7 +126,7 @@ function useCasePath(slug) {
 // sign-in link is a thing you send someone. Both need an address. The rest of
 // the app screens — signup, booking, the dashboards — still have none, and
 // still render at whatever URL the visitor happened to arrive on.
-const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney', info: 'info', login: 'login' };
+const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney', info: 'info', login: 'login', homenew: 'homenew', about: 'about' };
 
 function getStaticRouteFromLocation() {
   const parts = pathSegments();
@@ -196,6 +196,8 @@ function directoryPath(category) {
 // both factories resolve to the same chunk.
 const load = {
   LandingBoard:    () => import('./components/pages/LandingBoard').then(m => ({ default: m.LandingBoard })),
+  HomeNew:         () => import('./components/pages/HomeNew').then(m => ({ default: m.HomeNew })),
+  About:           () => import('./components/pages/About').then(m => ({ default: m.About })),
   PublicProfile:   () => import('./components/pages/PublicProfile').then(m => ({ default: m.PublicProfile })),
   BookDetailPage:  () => import('./components/pages/BookDetailPage').then(m => ({ default: m.BookDetailPage })),
   BlogPage:        () => import('./components/pages/BlogPage').then(m => ({ default: m.BlogPage })),
@@ -213,6 +215,12 @@ const load = {
 };
 
 const LandingBoard = lazy(load.LandingBoard);
+// New experts landing page, previewable at /homenew while the current homepage
+// stays live at /. Additive and self-contained — see components/pages/HomeNew.jsx.
+const HomeNew = lazy(load.HomeNew);
+// Standalone /about company-story page. Additive and self-contained — see
+// components/pages/About.jsx; shares HomeNew's navbar + footer.
+const About = lazy(load.About);
 const PublicProfile = lazy(load.PublicProfile);
 const BookDetailPage = lazy(load.BookDetailPage);
 const BlogPage = lazy(load.BlogPage);
@@ -237,6 +245,8 @@ const UseCasePage = lazy(load.UseCasePage);
 function warmRouteChunk() {
   try {
     if (getStaticRouteFromLocation() === 'login') return void load.LoginPage();
+    if (getStaticRouteFromLocation() === 'homenew') return void load.HomeNew();
+    if (getStaticRouteFromLocation() === 'about') return void load.About();
     if (getDirectoryRouteFromLocation()) return void load.ExpertsDirectory();
     if (getUseCaseRouteFromLocation()) return void load.UseCasePage();
     const parsed = getPendingPathFromLocation();
@@ -299,6 +309,11 @@ const SEO_PAGE_LABELS = {
   privacy: 'Privacy Policy',
   makemoney: 'Make Money',
   info: 'Help & Guides',
+  // Noindex while it is a preview at /homenew (avoids a duplicate-homepage
+  // signal); becomes the indexable homepage only when it is promoted to /.
+  homenew: 'For Experts',
+  // Noindex while the new marketing pages are previews; promote with homenew.
+  about: 'About mindGigs',
 };
 
 export default function App() {
@@ -1204,6 +1219,8 @@ export default function App() {
           straight through. */}
       <Suspense fallback={<RouteFallback />}>
         {page === 'landingboard' && <LandingBoard nav={nav} onLogin={goToLogin} experts={experts} />}
+        {page === 'homenew' && <HomeNew nav={nav} onLogin={goToLogin} />}
+        {page === 'about' && <About nav={nav} onLogin={goToLogin} />}
         {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
         {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
         {page === 'experts' && <ExpertsDirectory nav={nav} notify={notify} onLogin={goToLogin} experts={experts} selectedCategory={activeCategory} onCategoryChange={onCategoryChange} />}
