@@ -126,7 +126,10 @@ function useCasePath(slug) {
 // sign-in link is a thing you send someone. Both need an address. The rest of
 // the app screens — signup, booking, the dashboards — still have none, and
 // still render at whatever URL the visitor happened to arrive on.
-const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney', info: 'info', login: 'login', homenew: 'homenew', about: 'about' };
+// 'home-classic' is the retired original homepage (LandingBoard). HomeNew was
+// promoted to '/', so LandingBoard is kept but inactive: reachable only at this
+// address, noindex, and linked from nowhere. Nothing is deleted.
+const STATIC_ROUTES = { privacy: 'privacy', makemoney: 'makemoney', info: 'info', login: 'login', homenew: 'homenew', about: 'about', 'home-classic': 'classic-home' };
 
 function getStaticRouteFromLocation() {
   const parts = pathSegments();
@@ -214,9 +217,11 @@ const load = {
   UseCasePage:     () => import('./components/pages/UseCasePage').then(m => ({ default: m.UseCasePage })),
 };
 
+// The original homepage, now retired. HomeNew is the homepage ('/'); LandingBoard
+// is kept but inactive, reachable only at /home-classic (noindex), never deleted.
 const LandingBoard = lazy(load.LandingBoard);
-// New experts landing page, previewable at /homenew while the current homepage
-// stays live at /. Additive and self-contained — see components/pages/HomeNew.jsx.
+// The experts landing page — promoted to the homepage, rendered at '/' (and still
+// reachable at /homenew). Self-contained — see components/pages/HomeNew.jsx.
 const HomeNew = lazy(load.HomeNew);
 // Standalone /about company-story page. Additive and self-contained — see
 // components/pages/About.jsx; shares HomeNew's navbar + footer.
@@ -246,6 +251,7 @@ function warmRouteChunk() {
   try {
     if (getStaticRouteFromLocation() === 'login') return void load.LoginPage();
     if (getStaticRouteFromLocation() === 'homenew') return void load.HomeNew();
+    if (getStaticRouteFromLocation() === 'classic-home') return void load.LandingBoard();
     if (getStaticRouteFromLocation() === 'about') return void load.About();
     if (getDirectoryRouteFromLocation()) return void load.ExpertsDirectory();
     if (getUseCaseRouteFromLocation()) return void load.UseCasePage();
@@ -253,7 +259,7 @@ function warmRouteChunk() {
     if (parsed?.blog) return void (parsed.postSlug ? load.BlogPostPage() : load.BlogPage());
     if (parsed?.bookSlug) return void load.BookDetailPage();
     if (parsed) return void load.PublicProfile();
-    if (window.location.pathname.replace(/\/+$/, '') === '') return void load.LandingBoard();
+    if (window.location.pathname.replace(/\/+$/, '') === '') return void load.HomeNew();
   } catch { /* defensive: a parser throwing must never block the app booting */ }
 }
 warmRouteChunk();
@@ -309,11 +315,13 @@ const SEO_PAGE_LABELS = {
   privacy: 'Privacy Policy',
   makemoney: 'Make Money',
   info: 'Help & Guides',
-  // Noindex while it is a preview at /homenew (avoids a duplicate-homepage
-  // signal); becomes the indexable homepage only when it is promoted to /.
+  // HomeNew is the homepage now (rendered at '/', indexed via defaultMeta). The
+  // /homenew address still resolves to it but stays noindex to avoid a duplicate.
   homenew: 'For Experts',
   // Noindex while the new marketing pages are previews; promote with homenew.
   about: 'About mindGigs',
+  // The retired original homepage, kept but inactive at /home-classic (noindex).
+  'classic-home': 'mindGigs (classic homepage)',
 };
 
 export default function App() {
@@ -1218,8 +1226,12 @@ export default function App() {
           for two to render at once. The eager routes never suspend and pass
           straight through. */}
       <Suspense fallback={<RouteFallback />}>
-        {page === 'landingboard' && <LandingBoard nav={nav} onLogin={goToLogin} experts={experts} />}
+        {/* The homepage slot ('/', defaultMeta, the 'go home' target everywhere)
+            now renders HomeNew. LandingBoard, the original homepage, is kept but
+            inactive at /home-classic below — nothing is deleted. */}
+        {page === 'landingboard' && <HomeNew nav={nav} onLogin={goToLogin} />}
         {page === 'homenew' && <HomeNew nav={nav} onLogin={goToLogin} />}
+        {page === 'classic-home' && <LandingBoard nav={nav} onLogin={goToLogin} experts={experts} />}
         {page === 'about' && <About nav={nav} onLogin={goToLogin} />}
         {page === 'login' && <LoginPage nav={nav} notify={notify} emailHint={loginEmailHint} />}
         {page === 'signup' && <SignupPage nav={nav} notify={notify} role={signupRole} expertId={signupExpertId} emailHint={signupEmailHint} />}
