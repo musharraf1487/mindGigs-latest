@@ -68,7 +68,7 @@ function StatusBadge({ status }) {
  */
 function bookingWhen(b, viewerZone) {
     const d = describeBookingTime(b, viewerZone);
-    if (!d.converted) return b.date && b.time ? `${b.date}, ${b.time}` : (b.date || '—');
+    if (!d.converted) return b.date && b.time ? `${b.date}, ${b.time}` : (b.date || '-');
     return `${d.date}, ${d.time} ${d.label}`;
 }
 
@@ -135,7 +135,7 @@ export function ClientOverview({ nav, realBookings, totalSpent }) {
                                 : `${awaitingPayment.length} sessions are waiting for payment`}
                         </div>
                         <div style={{ fontSize: '.78rem', color: 'var(--mu)', marginTop: 2 }}>
-                            These aren’t booked until payment is complete — your slot isn’t held.
+                            These aren’t booked until payment is complete - your slot isn’t held.
                         </div>
                     </div>
                     <button
@@ -441,7 +441,7 @@ export function ClientBookings({ nav, notify, realBookings, onCancelBooking, cur
                                           </button>
                                           )
                                       ) : (
-                                          <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>—</span>
+                                          <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>-</span>
                                       )}
                                   </td>
                               </tr>
@@ -464,8 +464,8 @@ function mapSubscription(sub) {
         ...sub,
         plan: sub.itemTitle || 'Subscription',
         expert: sub.expertName || 'Expert',
-        since: created ? created.toLocaleDateString() : '—',
-        renewal: renewal ? renewal.toLocaleDateString() : '—',
+        since: created ? created.toLocaleDateString() : '-',
+        renewal: renewal ? renewal.toLocaleDateString() : '-',
         price: `${monthly % 1 === 0 ? monthly : monthly.toFixed(2)}/mo`,
         status: sub.status || 'active',
     };
@@ -614,7 +614,7 @@ export function ClientPurchases({ notify, nav }) {
                                         {due && (
                                             <div style={{ fontSize: '.78rem', color: behind ? 'var(--rd)' : 'var(--mu)', marginTop: 6 }}>
                                                 Next: {formatCents(due.amountCents, plan.currency)} on {formatDueDate(due.dueAt)}
-                                                {behind && ' — this payment did not go through'}
+                                                {behind && ' - this payment did not go through'}
                                             </div>
                                         )}
                                     </div>
@@ -637,7 +637,7 @@ export function ClientPurchases({ notify, nav }) {
                                 </div>
                                 {behind && (
                                     <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 10, lineHeight: 1.5 }}>
-                                        We'll retry automatically over the next few days. Updating your card with your bank usually fixes it — or contact support@mindgigs.com.
+                                        We'll retry automatically over the next few days. Updating your card with your bank usually fixes it - or contact support@mindgigs.com.
                                     </div>
                                 )}
                             </div>

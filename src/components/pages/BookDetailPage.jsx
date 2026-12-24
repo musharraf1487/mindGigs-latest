@@ -76,7 +76,7 @@ export function BookDetailPage({ nav, notify, expert, book }) {
         // nobody wants to go to their inbox for something they just clicked —
         // the PDF is put in front of them right here.
         if (bookRef) setDownloadRef(bookRef);
-        else notify('You now have access — check your email for the details.', 'success');
+        else notify('You now have access - check your email for the details.', 'success');
       } catch (err) {
         notify(err.message || 'Failed to complete your free purchase. Please try again.', 'error');
       } finally {
@@ -265,20 +265,15 @@ export function BookDetailPage({ nav, notify, expert, book }) {
                 ? <span>{book.author}</span>
                 : <a href={profilePath(expert)} onClick={spaClick(() => nav('public-profile'))}>{expert?.name}</a>}
             </div>
-            <a className="bk2-rating" href="#reviews" onClick={(e) => { e.preventDefault(); document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' }); }}>
-              {summary.count > 0 ? (
-                <>
-                  <Stars value={summary.average} size={17} />
-                  <strong>{summary.average.toFixed(1)}</strong>
-                  <span>{summary.count} {summary.count === 1 ? 'review' : 'reviews'} from readers</span>
-                </>
-              ) : (
-                <>
-                  <Stars value={0} size={17} />
-                  <span>{reviews === null ? 'Loading reviews…' : 'No reviews yet. Be the first reader to review it.'}</span>
-                </>
-              )}
-            </a>
+            {/* Only shown once the book actually has reviews — a book with none
+                should not advertise that it has none. */}
+            {summary.count > 0 && (
+              <a className="bk2-rating" href="#reviews" onClick={(e) => { e.preventDefault(); document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                <Stars value={summary.average} size={17} />
+                <strong>{summary.average.toFixed(1)}</strong>
+                <span>{summary.count} {summary.count === 1 ? 'review' : 'reviews'} from readers</span>
+              </a>
+            )}
 
             {(book.overview || book.tagline) && (
               <div className="bk2-overview">

@@ -62,7 +62,7 @@ export function InboxRow({ newsletter, expert }) {
       <div className="nlp-inbox-from">{expert?.name || 'You'} via mindGigs</div>
       <div className="nlp-inbox-subject">
         <strong>{subjectLine}</strong>
-        {previewLine ? <span className="nlp-inbox-preview"> — {previewLine}</span> : null}
+        {previewLine ? <span className="nlp-inbox-preview"> - {previewLine}</span> : null}
       </div>
     </div>
   );

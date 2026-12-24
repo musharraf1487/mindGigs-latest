@@ -119,7 +119,7 @@ export function Earnings({ user, notify }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: '600', marginBottom: '4px' }}>Selling Earnings</h2>
-          <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Money you earned as the seller — affiliate/referral bonuses live in the Affiliate tab.</p>
+          <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Money you earned as the seller - affiliate/referral bonuses live in the Affiliate tab.</p>
         </div>
       </div>
 
@@ -138,7 +138,7 @@ export function Earnings({ user, notify }) {
       {sellsInMultipleCurrencies && (
         <div style={{ marginTop: '-18px', marginBottom: '28px', fontSize: '0.78rem', color: 'var(--mu)' }}>
           You sell in more than one currency. These totals are shown in {currencyOf(user).code} and are
-          indicative — the per-transaction amounts below each carry their own currency.
+          indicative - the per-transaction amounts below each carry their own currency.
         </div>
       )}
 
@@ -174,7 +174,7 @@ export function Earnings({ user, notify }) {
                         <span style={{ color: 'var(--mu)' }}> · {plan.paidCount || 0}/{plan.count}</span>
                       </td>
                       <td style={{ padding: '16px 24px', fontSize: '0.85rem', color: behind ? '#e84444' : 'var(--sl)' }}>
-                        {due ? `${formatCents(due.amountCents, plan.currency)} · ${formatDueDate(due.dueAt)}` : '—'}
+                        {due ? `${formatCents(due.amountCents, plan.currency)} · ${formatDueDate(due.dueAt)}` : '-'}
                       </td>
                       <td style={{ padding: '16px 24px' }}>
                         <span className={`tag tag-${plan.status === 'completed' ? 'gr' : behind ? 'rd' : 'yl'}`} style={{ fontSize: '0.7rem' }}>
@@ -224,7 +224,7 @@ export function Earnings({ user, notify }) {
                   return (
                   <tr key={c.id} style={{ borderBottom: i === commissions.length - 1 ? 'none' : '1px solid rgba(0,0,0,0.02)' }}>
                     <td style={{ padding: '16px 24px', fontSize: '0.85rem', color: 'var(--sl)' }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString() : ''}</td>
-                    <td style={{ padding: '16px 24px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem', textTransform: 'capitalize' }}>{c.saleType || '—'}</td>
+                    <td style={{ padding: '16px 24px', fontWeight: 600, color: 'var(--gd)', fontSize: '0.9rem', textTransform: 'capitalize' }}>{c.saleType || '-'}</td>
                     <td style={{ padding: '16px 24px', fontSize: '0.82rem', color: 'var(--sl)' }}>
                       {formatCents(listCents, c.currency)}
                       <span style={{ marginLeft: 8, fontSize: '0.78rem', color: discounted ? 'var(--teal)' : 'var(--mu)' }}>
@@ -256,9 +256,9 @@ export function Earnings({ user, notify }) {
           {openRequest ? `Payout ${PAYOUT_STATUS_LABEL[openRequest.status] || 'Processing'}…` : 'Request Payout'}
         </button>
         {openRequest ? (
-          <div style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--mu)' }}>Your payout request is being processed — we&rsquo;ve emailed you, and the status updates here.</div>
+          <div style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--mu)' }}>Your payout request is being processed - we&rsquo;ve emailed you, and the status updates here.</div>
         ) : (
-          <div style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--mu)' }}>Minimum payout is ${MIN_PAYOUT} — this requests your full pending balance (selling + affiliate combined).</div>
+          <div style={{ marginTop: '12px', fontSize: '0.85rem', color: 'var(--mu)' }}>Minimum payout is ${MIN_PAYOUT} - this requests your full pending balance (selling + affiliate combined).</div>
         )}
       </div>
 

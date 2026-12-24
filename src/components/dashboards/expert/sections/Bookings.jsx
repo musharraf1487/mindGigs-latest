@@ -132,7 +132,7 @@ export function Bookings({ user, expertData, notify }) {
     if (!d.converted) {
       // Legacy row: freeform date, no stored zone. Nothing to convert from, so
       // show what was written rather than inventing an instant.
-      return { text: b.date && b.time ? `${b.date}, ${b.time}` : (b.date || '—'), note: null };
+      return { text: b.date && b.time ? `${b.date}, ${b.time}` : (b.date || '-'), note: null };
     }
     return {
       text: `${d.date}, ${d.time} ${d.label}`,
@@ -269,7 +269,7 @@ export function Bookings({ user, expertData, notify }) {
                     <td style={{ padding: '16px 20px', fontSize: '0.82rem', color: 'var(--sl)' }}>
                       {booking.clientEmail && <div>{booking.clientEmail}</div>}
                       {booking.clientPhone && <div>{booking.clientPhone}</div>}
-                      {!booking.clientEmail && !booking.clientPhone && '—'}
+                      {!booking.clientEmail && !booking.clientPhone && '-'}
                     </td>
                     <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
                       {getWhen(booking).text}
@@ -339,7 +339,7 @@ export function Bookings({ user, expertData, notify }) {
                           </>
                         )}
                         {(booking.status === 'completed' || booking.status === 'cancelled') && (
-                          <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>—</span>
+                          <span style={{ fontSize: '.72rem', color: 'var(--mu)' }}>-</span>
                         )}
                       </div>
                     </td>
@@ -412,7 +412,7 @@ export function Bookings({ user, expertData, notify }) {
                           )}
                         </td>
                         <td style={{ padding: '16px 20px', fontSize: '0.85rem', color: 'var(--sl)' }}>
-                          {p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                          {p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-'}
                         </td>
                       </tr>
                     );

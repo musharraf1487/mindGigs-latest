@@ -29,7 +29,7 @@ export function AffiliateProgramDisabled() {
       </h2>
       <p style={{ fontSize: '0.875rem', color: 'var(--mu)', maxWidth: 420, margin: '0 auto' }}>
         The referral program has been temporarily disabled by the platform administrator.
-        Your existing balance is safe — bookings and purchases are unaffected.
+        Your existing balance is safe - bookings and purchases are unaffected.
       </p>
     </div>
   );

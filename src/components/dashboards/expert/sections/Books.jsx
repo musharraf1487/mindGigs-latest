@@ -193,7 +193,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
       return;
     }
     if (file.size > MAX_PDF_BYTES) {
-      notify && notify(`That PDF is ${formatFileSize(file.size)} — the limit is 50 MB.`, 'warn');
+      notify && notify(`That PDF is ${formatFileSize(file.size)} - the limit is 50 MB.`, 'warn');
       return;
     }
     setPdfFile(file);
@@ -222,11 +222,11 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
     const price = String(form.price ?? '').trim();
     if (!title || !price) return;
     if (!form.buyNowEnabled && !form.amazonEnabled && !form.customEnabled) {
-      notify && notify('Enable at least one purchase option — Buy Now, Buy on Amazon or your own button.', 'warn');
+      notify && notify('Enable at least one purchase option - Buy Now, Buy on Amazon or your own button.', 'warn');
       return;
     }
     if (form.buyNowEnabled && !pdfFile && !form.filePath) {
-      notify && notify('Please upload the book\'s PDF — it\'s what buyers download after purchase.', 'warn');
+      notify && notify('Please upload the book\'s PDF - it\'s what buyers download after purchase.', 'warn');
       return;
     }
     if (form.amazonEnabled && !String(form.link ?? '').trim()) {
@@ -418,7 +418,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <ToggleRow
                       title="Buy Now"
-                      sub="Checkout on mindGigs — the PDF downloads here"
+                      sub="Checkout on mindGigs - the PDF downloads here"
                       checked={form.buyNowEnabled}
                       onChange={() => set('buyNowEnabled', !form.buyNowEnabled)}
                     />
@@ -459,7 +459,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
                           )}
                         </div>
                         <div className="mg-field-hint">
-                          Buyers download this from mindGigs after paying. The file stays private —
+                          Buyers download this from mindGigs after paying. The file stays private -
                           each download link is issued only to someone who bought the book.
                         </div>
                       </div>
@@ -480,7 +480,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
 
                     <ToggleRow
                       title="Custom Button"
-                      sub="Your own button — any store or link you choose"
+                      sub="Your own button - any store or link you choose"
                       checked={form.customEnabled}
                       onChange={() => set('customEnabled', !form.customEnabled)}
                     />
@@ -490,7 +490,7 @@ function BookModal({ book, onSave, onClose, onDelete, notify, handle }) {
                         <input className="input" type="text" value={form.customLabel} onChange={(e) => set('customLabel', e.target.value)} placeholder="e.g. Buy on Barnes & Noble" maxLength={40} required style={{ width: '100%' }} />
                         <label className="mg-field-label" style={{ fontSize: '0.8rem', marginTop: 12 }}>Button Link <span className="req">*</span></label>
                         <input className="input" type="url" value={form.customLink} onChange={(e) => set('customLink', e.target.value)} placeholder="https://..." required style={{ width: '100%' }} />
-                        <div className="mg-field-hint">Opens in a new tab — your own store, a publisher page, or any retailer.</div>
+                        <div className="mg-field-hint">Opens in a new tab - your own store, a publisher page, or any retailer.</div>
                       </div>
                     )}
                   </div>
@@ -560,12 +560,12 @@ function BookQRModal({ book, url, notify, onClose }) {
     if (!qrDataUrl) return;
     const w = window.open('', '_blank');
     if (!w) {
-      notify && notify('Your browser blocked the print window — allow popups for mindgigs.com and try again.', 'warn');
+      notify && notify('Your browser blocked the print window - allow popups for mindgigs.com and try again.', 'warn');
       return;
     }
     w.document.write(`
       <html>
-      <head><title>mindGigs QR — ${book.title}</title></head>
+      <head><title>mindGigs QR - ${book.title}</title></head>
       <body style="display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#fff;">
         <div style="text-align:center;">
           <img src="${qrDataUrl}" style="width:300px;height:300px;" />
@@ -650,7 +650,7 @@ function BookQRModal({ book, url, notify, onClose }) {
           </div>
 
           <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 16, lineHeight: 1.5 }}>
-            Print it on the back cover, a bookmark or a flyer — readers scan straight through to this book's page.
+            Print it on the back cover, a bookmark or a flyer - readers scan straight through to this book's page.
           </div>
         </div>
       </div>
@@ -700,7 +700,7 @@ export function Books({ user, expertData, notify }) {
 
   const openQR = (book) => {
     if (!bookUrl(book)) {
-      notify && notify('Claim your username in Settings first — the QR code points at your public book page.', 'warn');
+      notify && notify('Claim your username in Settings first - the QR code points at your public book page.', 'warn');
       return;
     }
     setQrBook(book);
@@ -817,7 +817,7 @@ export function Books({ user, expertData, notify }) {
                     color: book.filePath ? '#fff' : '#C81E1E' }}
                   >
                     <FileText size={11} />
-                    {book.filePath ? 'PDF attached' : 'No PDF — add one'}
+                    {book.filePath ? 'PDF attached' : 'No PDF - add one'}
                   </div>
                 )}
                 <p className="offer-card-desc">

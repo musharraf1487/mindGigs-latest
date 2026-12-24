@@ -177,7 +177,7 @@ function InstallmentFields({ config, priceCents, currency, onChange }) {
                 </div>
                 <span style={{ fontSize: '0.75rem', color: 'var(--mu)', flex: 1, minWidth: 180 }}>
                   {c.depositPercent > 0
-                    ? `A bigger first payment${floor ? ` — at least ${floor}% for the shortest plan you offer` : ''}.`
+                    ? `A bigger first payment${floor ? ` - at least ${floor}% for the shortest plan you offer` : ''}.`
                     : 'Leave blank to split the price evenly across every payment.'}
                 </span>
               </div>
@@ -195,7 +195,7 @@ function InstallmentFields({ config, priceCents, currency, onChange }) {
                     return (
                       <div key={n} style={{ fontSize: '0.8rem', color: 'var(--sl)', background: '#fff', border: '1px solid rgba(0,0,0,0.06)', borderRadius: 8, padding: '8px 12px' }}>
                         <strong style={{ color: 'var(--gd)' }}>{planLabel(n)}</strong>
-                        {' — '}
+                        {' - '}
                         {formatCents(s.depositCents, currency)} today, then {n - 1} × {formatCents(s.perPaymentCents, currency)} monthly
                       </div>
                     );
@@ -212,7 +212,7 @@ function InstallmentFields({ config, priceCents, currency, onChange }) {
               <div style={{ marginTop: 14, fontSize: '0.72rem', color: 'var(--mu)', lineHeight: 1.55 }}>
                 The buyer accepts a written agreement before their first payment, and the
                 rest are charged to the same card automatically. You get your 70% of each
-                payment as it clears — not all at the start.
+                payment as it clears - not all at the start.
               </div>
             </>
           )}
@@ -439,7 +439,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                       Yearly price <span className="req">*</span>
                     </label>
                     <PriceInput currency="USD" value={form.yearlyPrice} onChange={(v) => set('yearlyPrice', v)} placeholder="e.g. 199" />
-                    <div className="mg-field-hint">Both appear on your profile — the buyer chooses which to subscribe to.</div>
+                    <div className="mg-field-hint">Both appear on your profile - the buyer chooses which to subscribe to.</div>
                   </div>
                 ) : (
                   <div className="mg-field is-short">
@@ -467,7 +467,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                     <div className="mg-field-hint" style={{ color: linkInvalid ? '#e84444' : 'var(--mu)' }}>
                       {linkInvalid
                         ? 'That doesn’t look like a valid web address. Use a full https:// link.'
-                        : 'Leave blank to sell through mindGigs. With a link, Subscribe sends visitors straight there — no checkout, and no commission.'}
+                        : 'Leave blank to sell through mindGigs. With a link, Subscribe sends visitors straight there - no checkout, and no commission.'}
                     </div>
                   </div>
                 )}
@@ -526,7 +526,7 @@ function OfferingModal({ offering, onSave, onClose, onDelete }) {
                 <div className="mg-switch-row">
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--gd)' }}>Show a free “Book a Call” button</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Lets visitors schedule a free call with you — no payment. Most experts leave this off.</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--mu)', marginTop: 2 }}>Lets visitors schedule a free call with you - no payment. Most experts leave this off.</div>
                   </div>
                   <div onClick={() => set('showBookCall', !form.showBookCall)} role="switch" aria-checked={form.showBookCall} style={{ width: 44, height: 24, borderRadius: 12, cursor: 'pointer', transition: 'background 0.2s', position: 'relative', flexShrink: 0, background: form.showBookCall ? 'var(--teal)' : 'rgba(0,0,0,0.15)' }}>
                     <div style={{ position: 'absolute', top: 3, left: form.showBookCall ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.2)' }} />
@@ -712,7 +712,7 @@ export function CustomOfferings({ user, expertData, notify }) {
       }
       notify && notify('Offer link copied to clipboard!', 'success');
     } catch {
-      notify && notify(`Couldn't copy automatically — your link is ${link}`, 'error');
+      notify && notify(`Couldn't copy automatically - your link is ${link}`, 'error');
     }
   };
 
@@ -734,7 +734,7 @@ export function CustomOfferings({ user, expertData, notify }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 30 }}>
         <div>
           <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Custom Offerings</h2>
-          <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>List any idea that doesn't fit sessions, subscriptions, or products — with your own price and call to action.</p>
+          <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>List any idea that doesn't fit sessions, subscriptions, or products - with your own price and call to action.</p>
         </div>
         <button className="btn btn-gr" onClick={() => setShowCreate(true)}>+ List an Idea</button>
       </div>

@@ -240,7 +240,7 @@ export function Blog({ user, notify }) {
                   Changing it on an existing post keeps the old address working
                   (see updatePost / slugAliases). */}
               <label style={{ fontSize: '0.72rem', color: 'var(--mu)', display: 'block', marginBottom: 4 }}>
-                Custom URL <span style={{ opacity: 0.7 }}>(optional — leave blank to use the title)</span>
+                Custom URL <span style={{ opacity: 0.7 }}>(optional - leave blank to use the title)</span>
               </label>
               <input
                 className="input"
@@ -361,7 +361,7 @@ export function Blog({ user, notify }) {
                     </td>
                     <td><StatusPill status={p.status} /></td>
                     <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>
-                      {p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                      {p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-'}
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

@@ -120,7 +120,7 @@ export const ROMAN_URDU = {
   'Display Language': 'Display Zabaan',
   'Account': 'Account',
   'Your account, profile, notifications and payouts — one place.':
-    'Aap ka account, profile, ittila’at aur payouts — aik hi jagah.',
+    'Aap ka account, profile, ittila’at aur payouts - aik hi jagah.',
   'Change Password': 'Password Tabdeel Karein',
   'Current Password': 'Mojooda Password',
   'New Password': 'Naya Password',
@@ -235,9 +235,9 @@ export const ROMAN_URDU = {
   'Confirm & Pay': 'Tasdeeq aur Adaigi',
   'Secured by Stripe · 256-bit encryption': 'Stripe se mehfooz · 256-bit encryption',
   'Converted prices are indicative — your card is charged in US dollars, and your bank or Stripe may convert at its own rate at checkout.':
-    'Tabdeel shuda qeematain sirf andazan hain — aap ke card se US dollars mein charge liya jata hai, aur aap ka bank ya Stripe checkout par apni rate se tabdeel kar sakta hai.',
+    'Tabdeel shuda qeematain sirf andazan hain - aap ke card se US dollars mein charge liya jata hai, aur aap ka bank ya Stripe checkout par apni rate se tabdeel kar sakta hai.',
   'You\'ve already paid — this just locks in your time. No further charge.':
-    'Aap pehle hi adaigi kar chuke hain — yeh sirf aap ka waqt pakka karta hai. Koi mazeed charge nahi.',
+    'Aap pehle hi adaigi kar chuke hain - yeh sirf aap ka waqt pakka karta hai. Koi mazeed charge nahi.',
   // Success screen
   'Booking Confirmed!': 'Booking ki tasdeeq ho gayi!',
   '✓ Confirmed': '✓ Tasdeeq shuda',
@@ -261,7 +261,7 @@ export const ROMAN_URDU = {
   'Booking is not configured. Please contact support.':
     'Booking configure nahi hai. Baraaye meharbani support se raabta karein.',
   'That time was taken while you were signing up — please pick another.':
-    'Woh waqt aap ke sign up ke doran le liya gaya — baraaye meharbani doosra chunein.',
+    'Woh waqt aap ke sign up ke doran le liya gaya - baraaye meharbani doosra chunein.',
 
   // ── Signup page ─────────────────────────────────────────────────────────────
   'Create Your Account': 'Apna Account Banaein',
@@ -283,16 +283,16 @@ export const ROMAN_URDU = {
   'Enter your full name': 'Apna poora naam likhein',
   'Min 8 characters': 'Kam az kam 8 characters',
   'Invalid code — fix it or clear the field to continue.':
-    'Ghalat code — isay theek karein ya field saaf karein jari rakhne ke liye.',
+    'Ghalat code - isay theek karein ya field saaf karein jari rakhne ke liye.',
   '✓ Code applied': '✓ Code lag gaya',
   'You\'re signing up via a referral link — you\'ll be linked to this expert automatically.':
-    'Aap referral link ke zariye sign up kar rahe hain — aap khud-ba-khud is mahir se jur jayenge.',
+    'Aap referral link ke zariye sign up kar rahe hain - aap khud-ba-khud is mahir se jur jayenge.',
   'Failed to create account.': 'Account banane mein nakami.',
   'Failed to sign up with Google.': 'Google se sign up nakaam raha.',
   'That referral code is invalid — fix it or clear it before continuing.':
-    'Woh referral code ghalat hai — jari rakhne se pehle isay theek ya saaf karein.',
+    'Woh referral code ghalat hai - jari rakhne se pehle isay theek ya saaf karein.',
   'Still checking your referral code — one moment.':
-    'Aap ka referral code abhi check ho raha hai — aik lamha.',
+    'Aap ka referral code abhi check ho raha hai - aik lamha.',
 
   // ── Login page ──────────────────────────────────────────────────────────────
   'Add Account': 'Account Shamil Karein',
@@ -308,7 +308,7 @@ export const ROMAN_URDU = {
   '← Back to sign in': '← Wapas sign in par',
   'Reset password': 'Password reset karein',
   'If you meant to sign in, go back and try again — or reset your password.':
-    'Agar aap sign in karna chahte the, wapas ja kar dobara koshish karein — ya apna password reset karein.',
+    'Agar aap sign in karna chahte the, wapas ja kar dobara koshish karein - ya apna password reset karein.',
   'Password Reset': 'Password Bahali',
   'Forgot Password': 'Password Bhool Gaye',
   'We\'ll send a reset link to your email.': 'Hum aap ki email par reset link bhejenge.',
@@ -323,7 +323,7 @@ export const ROMAN_URDU = {
   // ── Onboarding (expert setup wizard) ────────────────────────────────────────
   // Header / progress
   'You\'ll keep your account, bookings and referral code — this adds selling to it. Your selling tools appear in the sidebar the moment you finish.':
-    'Aap ka account, bookings aur referral code barqarar rahenge — yeh us mein bechna shamil karta hai. Mukammal karte hi aap ke selling tools sidebar mein aa jate hain.',
+    'Aap ka account, bookings aur referral code barqarar rahenge - yeh us mein bechna shamil karta hai. Mukammal karte hi aap ke selling tools sidebar mein aa jate hain.',
   'Profile Setup': 'Profile Tayyari',
   'Add First Offer': 'Pehla Offer Shamil Karein',
   // Step 1 — profile
@@ -348,30 +348,30 @@ export const ROMAN_URDU = {
   // Step 1 — booking availability
   'Booking availability': 'Booking Dastyabi',
   'When can clients book sessions with you? Slot length and buffers live in Settings — the defaults work for most experts.':
-    'Clients aap ke saath sessions kab book kar sakte hain? Slot ki tawalat aur buffers Settings mein hain — defaults aksar experts ke liye kaafi hain.',
+    'Clients aap ke saath sessions kab book kar sakte hain? Slot ki tawalat aur buffers Settings mein hain - defaults aksar experts ke liye kaafi hain.',
   'Google Calendar connected': 'Google Calendar connect ho gaya',
   'Connect Google Calendar': 'Google Calendar Connect Karein',
   'Optional — hides your busy times from your booking page.':
-    'Ikhtiyari — aap ki masroof auqaat ko booking page se chhupa deta hai.',
+    'Ikhtiyari - aap ki masroof auqaat ko booking page se chhupa deta hai.',
   'What does connecting my calendar do?': 'Calendar connect karne se kya hota hai?',
   'Busy times on your own calendar are hidden from your booking page, so nobody books over something you already have. mindGigs only reads free/busy — never event details. The consent screen opens in a new tab, so you won\'t lose anything you\'ve entered here, and bookings work fine without it.':
-    'Aap ke apne calendar ki masroof auqaat booking page se chhupi rehti hain, taake koi aisi cheez par booking na kare jo aap ke paas pehle se hai. mindGigs sirf free/busy parhta hai — kabhi event ki tafseelat nahi. Consent screen naye tab mein khulti hai, is liye jo aap ne yahan likha hai woh zaya nahi hoga, aur bookings is ke baghair bhi theek chalti hain.',
+    'Aap ke apne calendar ki masroof auqaat booking page se chhupi rehti hain, taake koi aisi cheez par booking na kare jo aap ke paas pehle se hai. mindGigs sirf free/busy parhta hai - kabhi event ki tafseelat nahi. Consent screen naye tab mein khulti hai, is liye jo aap ne yahan likha hai woh zaya nahi hoga, aur bookings is ke baghair bhi theek chalti hain.',
   // Step 2 — offers
   'Step 02': 'Marhala 02',
   'Add Your First Offer': 'Apna Pehla Offer Shamil Karein',
   'You can fill in multiple offer types — all non-empty ones will be saved.':
-    'Aap kai offer types bhar sakte hain — jo khaali nahi hongi woh sab mehfooz hongi.',
+    'Aap kai offer types bhar sakte hain - jo khaali nahi hongi woh sab mehfooz hongi.',
   'Every price you set below is in this currency. Buyers can still pay in their own — Stripe converts at checkout.':
-    'Neeche aap jo bhi qeemat set karte hain woh isi currency mein hai. Khareedaar phir bhi apni currency mein ada kar sakte hain — Stripe checkout par tabdeel kar deta hai.',
+    'Neeche aap jo bhi qeemat set karte hain woh isi currency mein hai. Khareedaar phir bhi apni currency mein ada kar sakte hain - Stripe checkout par tabdeel kar deta hai.',
   'Digital Product': 'Digital Mahsool',
   'Subscription Name': 'Subscription Ka Naam',
   'What\'s Included': 'Kya Shamil Hai',
   'Product Title': 'Mahsool Ka Title',
   'Description': 'Tafseel',
   'What\'s inside and who is it for?': 'Andar kya hai aur kis ke liye hai?',
-  'Upload file (PDF, ZIP, DOC) — optional': 'File upload karein (PDF, ZIP, DOC) — ikhtiyari',
+  'Upload file (PDF, ZIP, DOC) — optional': 'File upload karein (PDF, ZIP, DOC) - ikhtiyari',
   'Use this for anything you sell — 1:1 sessions, workshops, courses, consulting packages, group programs, and more. Add as many as you like.':
-    'Ise har us cheez ke liye istemal karein jo aap bechte hain — 1:1 sessions, workshops, courses, consulting packages, group programs, waghera. Jitni chahein shamil karein.',
+    'Ise har us cheez ke liye istemal karein jo aap bechte hain - 1:1 sessions, workshops, courses, consulting packages, group programs, waghera. Jitni chahein shamil karein.',
   'Offer Title': 'Offer Ka Title',
   'Offer Type / Format': 'Offer Ki Qisam / Format',
   'What\'s included, how it works, who it\'s for...': 'Kya shamil hai, kaise kaam karta hai, kis ke liye hai...',
@@ -381,7 +381,7 @@ export const ROMAN_URDU = {
   'Title': 'Unwan',
   'Link (optional)': 'Link (ikhtiyari)',
   'Image (optional)': 'Tasveer (ikhtiyari)',
-  'Upload image (PNG, JPG) — optional': 'Tasveer upload karein (PNG, JPG) — ikhtiyari',
+  'Upload image (PNG, JPG) — optional': 'Tasveer upload karein (PNG, JPG) - ikhtiyari',
   // Nav / submit
   '← Back': '← Wapas',
   'Continue →': 'Jari Rakhein →',
@@ -395,7 +395,7 @@ export const ROMAN_URDU = {
   'Please choose a public username before publishing your profile.':
     'Apna profile publish karne se pehle aik public username chunein.',
   'You\'re an expert now — your profile is live and your selling tools are in the sidebar.':
-    'Ab aap expert hain — aap ka profile live hai aur aap ke selling tools sidebar mein hain.',
+    'Ab aap expert hain - aap ka profile live hai aur aap ke selling tools sidebar mein hain.',
   'Profile live! Your page is ready.': 'Profile live ho gaya! Aap ka page tayyar hai.',
 };
 

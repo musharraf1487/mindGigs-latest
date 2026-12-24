@@ -263,8 +263,8 @@ export function matchesDiscountCode(expert, typed) {
 export function couponRejectionMessage(status) {
   switch (status) {
     case 'invalid':     return 'We don’t recognise that code.';
-    case 'self':        return 'That’s your own code — you can’t use it on your own purchases.';
-    case 'not-seller':  return 'That code belongs to a different expert — it only works on their own offers.';
+    case 'self':        return 'That’s your own code - you can’t use it on your own purchases.';
+    case 'not-seller':  return 'That code belongs to a different expert - it only works on their own offers.';
     case 'no-discount': return 'That code isn’t offering a discount right now.';
     // 'stale' is retired with the old 15-day rotation, but a checkout in flight
     // against the previous build can still come back with it.
@@ -360,14 +360,14 @@ export const COMMISSION_CHANNELS = {
     key: 'sellerReferrer',
     idField: 'sellerReferrerId',
     amountField: 'sellerReferrerAmount',
-    label: 'Lifetime — seller',
+    label: 'Lifetime - seller',
     blurb: 'You referred the seller, so you earn on every sale they make.',
   },
   buyerReferrer: {
     key: 'buyerReferrer',
     idField: 'buyerReferrerId',
     amountField: 'buyerReferrerAmount',
-    label: 'Lifetime — buyer',
+    label: 'Lifetime - buyer',
     blurb: 'You referred the buyer, so you earn on everything they purchase.',
   },
   couponOwner: {

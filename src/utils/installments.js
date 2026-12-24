@@ -190,7 +190,7 @@ export function validateInstallments(config, totalCents) {
   if (total < MIN_INSTALLMENT_TOTAL) {
     return {
       valid: false,
-      reason: `Installments need a price of at least ${MIN_INSTALLMENT_TOTAL / 100} — this offering is too small to split.`,
+      reason: `Installments need a price of at least ${MIN_INSTALLMENT_TOTAL / 100} - this offering is too small to split.`,
     };
   }
   if (!c.plans.length) {
@@ -204,7 +204,7 @@ export function validateInstallments(config, totalCents) {
     if (c.depositPercent < worst) {
       return {
         valid: false,
-        reason: `With a ${Math.min(...c.plans)}-payment plan the deposit has to be at least ${worst}% — the first payment can never be smaller than the ones after it.`,
+        reason: `With a ${Math.min(...c.plans)}-payment plan the deposit has to be at least ${worst}% - the first payment can never be smaller than the ones after it.`,
       };
     }
   }

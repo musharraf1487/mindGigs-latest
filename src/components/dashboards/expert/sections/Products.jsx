@@ -121,7 +121,7 @@ function ProductModal({ product, onSave, onClose, onDelete, notify }) {
     const price = String(form.price ?? '').trim();
     if (!title || !price) return;
     if (!String(form.deliveryLink ?? '').trim() && !productFile && !form.fileUrl) {
-      notify && notify('Please add a delivery link or upload a file — buyers need one to receive this by email.', 'warn');
+      notify && notify('Please add a delivery link or upload a file - buyers need one to receive this by email.', 'warn');
       return;
     }
     setUploading(true);

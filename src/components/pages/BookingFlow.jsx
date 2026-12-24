@@ -288,7 +288,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
     // the same check here. (The expert signing in on their own booking link is
     // odd but reachable, and it would charge their card to pay themselves.)
     if (isOwnProfile) {
-      notify("This is your own profile — you can't book a session with yourself.", 'warn');
+      notify("This is your own profile - you can't book a session with yourself.", 'warn');
       return;
     }
 
@@ -304,14 +304,14 @@ export function BookingFlow({ nav, notify, expert, session }) {
     const stillFree = (slots[resumeIntent.date] || []).includes(resumeIntent.time);
     if (!stillFree) {
       setSelectedLocalDate(localDate);
-      notify('That time was taken while you were signing up — please pick another.', 'warn');
+      notify('That time was taken while you were signing up - please pick another.', 'warn');
       return;
     }
     setSelectedLocalDate(localDate);
     setSelectedDate(resumeIntent.date);
     setSelectedTime(resumeIntent.time);
     setStep(1);
-    notify(`Welcome back — ${formatDateLong(localDate)} at ${formatTime12hr(localTime)} ${getTimezoneLabel(clientTimezone)} is still yours.`);
+    notify(`Welcome back - ${formatDateLong(localDate)} at ${formatTime12hr(localTime)} ${getTimezoneLabel(clientTimezone)} is still yours.`);
   }, [resumeIntent, resumeHandled, loadingSlots, slots, currentUser, expertTimezone, clientTimezone]);
 
   // ── Calendar geometry ──
@@ -488,7 +488,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
       return;
     }
     if (isOwnProfile) {
-      notify("This is your own profile — you can't book a session with yourself.", 'warn');
+      notify("This is your own profile - you can't book a session with yourself.", 'warn');
       return;
     }
     setStep(1);
@@ -815,7 +815,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 own door — both routes come back to this same slot. */}
             {!currentUser && (
               <p style={{ marginTop: 12, textAlign: 'center', fontSize: '.78rem', color: 'var(--mu)', lineHeight: 1.6 }}>
-                You'll create your account next — we'll bring you straight back to this time.
+                You'll create your account next - we'll bring you straight back to this time.
                 <br />
                 Already have one?{' '}
                 <span
@@ -903,7 +903,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
                 )}
                 {couponStatus === 'valid' && (
                   <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>
-                    ✓ Code applied — {discountLabel}{couponOwnerName ? ` (${couponOwnerName})` : ''}
+                    ✓ Code applied - {discountLabel}{couponOwnerName ? ` (${couponOwnerName})` : ''}
                   </div>
                 )}
                 {couponRejectionMessage(couponStatus) && (
@@ -994,7 +994,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
               {/* Honesty line — only when a card charge happens on this flow. */}
               {!noChargeNow && (
                 <div className="mg-price-note" style={{ marginTop: 10 }}>
-                  Converted prices are indicative — your card is charged in US dollars,
+                  Converted prices are indicative - your card is charged in US dollars,
                   and your bank or Stripe may convert at its own rate at checkout.
                 </div>
               )}
@@ -1033,7 +1033,7 @@ export function BookingFlow({ nav, notify, expert, session }) {
 
             <p style={{ textAlign: 'center', fontSize: '.78rem', color: 'var(--mu)', marginTop: 12, lineHeight: 1.5 }}>
               {isPrepaid
-                ? "You've already paid — this just locks in your time. No further charge."
+                ? "You've already paid - this just locks in your time. No further charge."
                 : <>Your time slot is held for {HOLD_MINUTES} minutes while you complete{isFreeCall ? ' booking.' : ' payment.'}</>}
             </p>
             {!noChargeNow && (

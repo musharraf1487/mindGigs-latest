@@ -671,3 +671,57 @@
   .pp2 .pp2-video-grid[data-count="5"] .is-lead { grid-column: span 2; grid-row: span 2; align-self: stretch; display: flex; flex-direction: column; }
   .pp2 .pp2-video-grid[data-count="5"] .is-lead .pp2-video-thumb { flex: 1; aspect-ratio: auto; min-height: 300px; }
 }
+
+/* ══ Mobile tidy-up (2026-12-25) ═══════════════════════════════════════════
+   The hero summary card is a centred flex COLUMN with its own `gap`, but older
+   rules also stamp per-element top/bottom/right margins on the photo, WhatsApp,
+   rating, social row and CTA. On a phone those margins stacked on top of the
+   gap, leaving the buttons with big uneven gaps and the social row shoved off to
+   one side ("floating / not organised"). Here we zero those margins inside the
+   card so the flex `gap` alone spaces them, evenly and centred. */
+@media (max-width: 760px) {
+  .pp2 .profile-hero-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .pp2 .profile-hero-card > .pp2-photo,
+  .pp2 .profile-hero-card > .pp2-wa,
+  .pp2 .profile-hero-card > .pp2-rating,
+  .pp2 .profile-hero-card > .pp2-social,
+  .pp2 .profile-hero-card > .pp2-cta,
+  .pp2 .profile-hero-card > .pp2-news {
+    margin: 0 !important;
+    align-self: center;
+  }
+  .pp2 .profile-hero-card > .pp2-social {
+    justify-content: center !important;
+    max-width: 100%;
+  }
+  .pp2 .profile-hero-card > .pp2-cta,
+  .pp2 .profile-hero-card > .pp2-news { width: 100%; }
+}
+
+/* Offer cards: on a phone, stack the price + action buttons in a single tidy
+   full-width column under the title instead of a loose bottom-right cluster
+   that wrapped and floated. Works for every variant (one-off, product,
+   subscription, dual-plan) because it only lays out the side block — it never
+   forces the inner price/button rows. */
+@media (max-width: 760px) {
+  .pp2 .pp2-offer {
+    align-items: stretch !important;
+    gap: 14px !important;
+  }
+  .pp2 .pp2-offer > div:first-child { min-width: 0 !important; width: 100%; }
+  .pp2 .pp2-offer-side {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    width: 100%;
+    min-width: 0 !important;
+    gap: 10px !important;
+    padding-top: 14px;
+    border-top: 1px solid var(--card-border);
+  }
+}

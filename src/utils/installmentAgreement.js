@@ -82,7 +82,7 @@ export function buildInstallmentAgreement(ctx) {
 
   const scheduleLines = schedule.payments.map((p) => {
     const when = p.number === 1 ? 'Today, on acceptance' : formatDueDate(p.dueAt);
-    return `Payment ${p.number} of ${schedule.count} — ${money(p.amountCents)} — ${when}`;
+    return `Payment ${p.number} of ${schedule.count} - ${money(p.amountCents)} - ${when}`;
   });
 
   const sections = [
@@ -145,7 +145,7 @@ export function buildInstallmentAgreement(ctx) {
     {
       heading: '9. mindGigs’ role',
       body: [
-        'mindGigs operates the platform and collects payment. It is not a lender, and this is not a credit agreement — no interest is charged and no credit is extended beyond the deferral of the price already agreed.',
+        'mindGigs operates the platform and collects payment. It is not a lender, and this is not a credit agreement - no interest is charged and no credit is extended beyond the deferral of the price already agreed.',
         'Questions about a payment or this agreement: support@mindgigs.com.',
       ],
     },
@@ -164,7 +164,7 @@ export function buildInstallmentAgreement(ctx) {
     },
   ];
 
-  const title = `Installment agreement — ${offeringTitle}`;
+  const title = `Installment agreement - ${offeringTitle}`;
 
   const plainText = [title, '']
     .concat(sections.flatMap((s) => [s.heading, ...s.body, '']))

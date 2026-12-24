@@ -31,7 +31,7 @@ export function TimezoneSelect({ value, onChange, id = 'timezone-select' }) {
     if (found.some((z) => z.id === value)) return found;
     const label = formatTimezoneLabel(value);
     if (query && !label.toLowerCase().includes(query.trim().toLowerCase())) return found;
-    return [{ id: value, label: `${label} — current`, region: 'Current', cities: value }, ...found];
+    return [{ id: value, label: `${label} - current`, region: 'Current', cities: value }, ...found];
   }, [open, query, value]);
 
   // Label for the closed state. Looked up from the full list when it's already

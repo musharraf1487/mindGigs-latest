@@ -282,7 +282,7 @@ export function formatTimezoneLabel(zone, cities = ZONE_CITIES[zone], at = new D
   // localized name for (Casablanca, Amman) — treat that as "no name" rather
   // than printing "(GMT+01:00) GMT+01:00" or leaving a dangling dash.
   const named = name && name !== offset;
-  const body = !named ? place : (place === name ? name : `${name} — ${place}`);
+  const body = !named ? place : (place === name ? name : `${name} - ${place}`);
   return offset ? `(${offset}) ${body}` : body;
 }
 

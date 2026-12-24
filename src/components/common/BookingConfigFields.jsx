@@ -94,7 +94,7 @@ export function BookingConfigFields({ config, onChange, showSessionRules = true 
                   type="button"
                   onClick={() => toggleDay(day)}
                   aria-pressed={on}
-                  aria-label={`${DAY_FULL_LABELS[day]} — ${on ? 'available' : 'unavailable'}`}
+                  aria-label={`${DAY_FULL_LABELS[day]} - ${on ? 'available' : 'unavailable'}`}
                   style={{
                     width: 62,
                     flexShrink: 0,

@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { ArrowRight, Zap, Star, BarChart2 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-import { ProfileMenu } from '../common/ProfileMenu';
+import { HomeNewNav } from './HomeNew';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { EXPERT_CATEGORIES, normalizeCategory, categorySlug, categoryBlurb } from '../../data/categories';
 import { spaClick, profilePath } from '../../utils/spaLink';
@@ -241,8 +240,6 @@ function ExpertGridCard({ expert, nav }) {
 
 /* ─── Main Export ─── */
 export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCategoryChange }) {
-    const { currentUser, userData } = useAuth();
-    const isLoggedIn = !!currentUser && !!userData?.role;
     const [search, setSearch] = useState('');
     const [activeCategory, setActiveCategory] = useState('All');
     const gridRef = useRef(null);
@@ -336,45 +333,16 @@ export function ExpertsDirectory({ nav, onLogin, experts, selectedCategory, onCa
     return (
         <div style={{ background: '#ffffff', minHeight: '100vh', paddingTop: 96 }}>
 
-            {/* ── NAVBAR — floating pill style matching reference image ── */}
-            <nav className="lb-nav">
-                <div className="lb-nav-inner" style={{ maxWidth: 1280, padding: '0 32px' }}>
-                    <button
-                        className="lb-brand"
-                        style={{ color: '#fff', fontWeight: 800 }}
-                        onClick={() => nav('landingboard')}
-                    >
-                        mind<span style={{ color: '#19b5a6' }}>G</span>igs
-                    </button>
-
-                    <div className="lb-nav-links">
-                        <button onClick={() => nav('landingboard')} className="lb-nav-link" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 500 }}>Home</button>
-                        <span className="lb-nav-link" style={{ opacity: 1, color: '#19b5a6', fontWeight: 700 }}>Experts</span>
-                        <button onClick={() => nav('makemoney')} className="lb-nav-link" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 500 }}>Make Money</button>
-                        <button onClick={() => nav('info')} className="lb-nav-link" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 500 }}>Help</button>
-                        <a href="/#lb-faqs" className="lb-nav-link">FAQs</a>
-                        {!isLoggedIn && (
-                            <button onClick={() => nav('home')} className="lb-nav-link" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 500 }}>Join as Expert</button>
-                        )}
-                    </div>
-
-                    <div className="lb-nav-actions">
-                        {isLoggedIn ? (
-                            <ProfileMenu nav={nav} />
-                        ) : (
-                            <>
-                                <button className="lb-btn-login" onClick={onLogin}>Log In</button>
-                                <button
-                                    className="lb-btn-join lb-hidden-sm"
-                                    onClick={() => nav('home')}
-                                >
-                                    Join as Expert
-                                </button>
-                            </>
-                        )}
-                    </div>
-                </div>
-            </nav>
+            {/* The shared public navbar — identical to the homepage (HomeNew) so
+                the chrome is the same across every public page. Section links
+                (Pricing, Affiliates) hand off to /homenew#section; the logo goes
+                to the homepage. */}
+            <HomeNewNav
+                nav={nav}
+                onLogin={onLogin}
+                onSection={(id) => nav('homenew', { hash: id })}
+                onBrand={() => nav('homenew')}
+            />
 
             {/* ── HERO ── */}
             <section style={{

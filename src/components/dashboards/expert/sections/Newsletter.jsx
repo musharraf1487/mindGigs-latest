@@ -248,10 +248,10 @@ export function Newsletter({ user, notify }) {
       if (result.done) {
         const missed = (result.bounced || 0) + (result.failed || 0);
         notify(missed > 0
-          ? `Sent to ${result.delivered} subscribers — ${missed} didn't go through.`
+          ? `Sent to ${result.delivered} subscribers - ${missed} didn't go through.`
           : `Sent to ${result.delivered} subscribers.`, missed > 0 ? 'warn' : 'success');
       } else {
-        notify(`Sending started — ${result.processed} of ${result.total} so far. It carries on in the background.`, 'success');
+        notify(`Sending started - ${result.processed} of ${result.total} so far. It carries on in the background.`, 'success');
       }
       backToList();
     } catch (err) {
@@ -359,7 +359,7 @@ export function Newsletter({ user, notify }) {
     dirty: 'Unsaved changes',
     saving: 'Saving…',
     saved: lastSavedAt ? `Saved ${lastSavedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Saved',
-    error: 'Couldn\'t save — check your connection',
+    error: 'Couldn\'t save - check your connection',
   }[saveState];
 
   if (loading) {
@@ -424,7 +424,7 @@ export function Newsletter({ user, notify }) {
           <div className="nlx-banner is-locked">
             <Send size={15} />
             <span>
-              This broadcast {openDoc.status === 'sent' ? 'has been sent' : 'is being sent'} — edits here won't be saved.
+              This broadcast {openDoc.status === 'sent' ? 'has been sent' : 'is being sent'} - edits here won't be saved.
             </span>
             <button type="button" className="nlc-linkbtn" onClick={() => handleDuplicate(openDoc)} disabled={busyId === openDoc.id}>
               Duplicate into a new draft
@@ -475,7 +475,7 @@ export function Newsletter({ user, notify }) {
         <div>
           <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Newsletter</h2>
           <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>
-            Plain, personal emails to the people who asked to hear from you — sent as "{user?.name} via mindGigs", replies back to you.
+            Plain, personal emails to the people who asked to hear from you - sent as "{user?.name} via mindGigs", replies back to you.
           </p>
         </div>
         <button type="button" className="btn btn-gr" onClick={openNew} style={{ display: 'inline-flex', gap: 8 }}>

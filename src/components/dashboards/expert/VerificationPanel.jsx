@@ -121,7 +121,7 @@ export function VerificationPanel({ user, notify, variant = 'card' }) {
             Your profile is verified
           </div>
           <div style={{ fontSize: '0.8rem', color: 'var(--sl)' }}>
-            The blue tick appears next to your name across mindGigs{since ? ` — verified ${since}` : ''}.
+            The blue tick appears next to your name across mindGigs{since ? ` - verified ${since}` : ''}.
           </div>
         </div>
       </>,
@@ -159,8 +159,8 @@ export function VerificationPanel({ user, notify, variant = 'card' }) {
         <div style={{ fontSize: '0.8rem', color: 'var(--sl)' }}>
           A verified badge next to your name on your profile, in search and on every expert card.
           {isFree
-            ? ` Free for the first ${FREE_VERIFICATION_LIMIT} experts${spotsLeft !== null ? ` — ${spotsLeft} spot${spotsLeft === 1 ? '' : 's'} left` : ''}.`
-            : ` The free spots are gone — verification is now ${VERIFICATION_FEE_LABEL}, and we'll be in touch about payment.`}
+            ? ` Free for the first ${FREE_VERIFICATION_LIMIT} experts${spotsLeft !== null ? ` - ${spotsLeft} spot${spotsLeft === 1 ? '' : 's'} left` : ''}.`
+            : ` The free spots are gone - verification is now ${VERIFICATION_FEE_LABEL}, and we'll be in touch about payment.`}
         </div>
         {state === 'rejected' && (
           <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 6 }}>

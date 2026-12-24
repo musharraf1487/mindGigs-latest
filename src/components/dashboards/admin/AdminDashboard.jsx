@@ -74,7 +74,7 @@ function Sidebar({ user, nav, logout, active, setActive }) {
           justifyContent: collapsed ? 'center' : 'flex-start',
         }}>
           <div
-            title={collapsed ? `${user.name} — Platform Admin` : undefined}
+            title={collapsed ? `${user.name} - Platform Admin` : undefined}
             style={{
               width: 36, height: 36, borderRadius: '50%',
               background: 'rgba(26, 184, 160, 0.15)',

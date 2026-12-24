@@ -99,7 +99,7 @@ export function Users({ user, notify }) {
           name: data.name || 'Unknown',
           email: data.email || '',
           status: data.status || 'active',
-          joined: data.createdAt ? new Date(data.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—',
+          joined: data.createdAt ? new Date(data.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-',
           ...data,
           role: displayRole,
         };
@@ -437,7 +437,7 @@ export function Users({ user, notify }) {
                         const phone = String(u.phone || '').trim();
                         const wa = String(u.whatsapp || '').trim();
                         const waDigits = wa.replace(/\D/g, '');
-                        if (!phone && !waDigits) return '—';
+                        if (!phone && !waDigits) return '-';
                         return (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, whiteSpace: 'nowrap' }}>
                             {phone && (
@@ -512,7 +512,7 @@ export function Users({ user, notify }) {
                           )}
                         </div>
                       ) : (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>—</span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>-</span>
                       )}
                     </td>
                     <td>
@@ -539,7 +539,7 @@ export function Users({ user, notify }) {
                           </span>
                         </div>
                       ) : (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>—</span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--mu)' }}>-</span>
                       )}
                     </td>
                     <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{u.joined}</td>

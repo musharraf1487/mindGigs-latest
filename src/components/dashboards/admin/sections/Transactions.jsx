@@ -130,7 +130,7 @@ export function Transactions({ user, notify }) {
   const handleAdvancePayoutStatus = async (payout) => {
     const next = NEXT_STATUS[payout.status];
     if (!next) return;
-    if (!payout.affiliateId) { notify?.('This request has no user id attached — cannot update.', 'error'); return; }
+    if (!payout.affiliateId) { notify?.('This request has no user id attached - cannot update.', 'error'); return; }
     setUpdatingPayoutId(payout.id);
     try {
       await updateDoc(doc(db, 'payoutRequests', payout.id), { status: next, [`${next}At`]: new Date().toISOString() });
@@ -151,11 +151,11 @@ export function Transactions({ user, notify }) {
   // that their money is on the way — the deduction is what lowers their Pending
   // Payout and raises Total Withdrawn in their dashboard.
   const handleMarkPaid = async (payout) => {
-    if (!payout.affiliateId) { notify?.('This request has no user id attached — cannot update.', 'error'); return; }
+    if (!payout.affiliateId) { notify?.('This request has no user id attached - cannot update.', 'error'); return; }
     setUpdatingPayoutId(payout.id);
     try {
       await adminResolvePayout(payout.id, 'paid');
-      notify?.('Payout marked paid — the expert has been notified.', 'success');
+      notify?.('Payout marked paid - the expert has been notified.', 'success');
     } catch (err) {
       console.error('Failed to mark payout paid:', err);
       notify?.(err.message || 'Failed to mark payout paid.', 'error');
@@ -168,11 +168,11 @@ export function Transactions({ user, notify }) {
   // can request a payout again. Routed through the function so the expert is
   // emailed that it couldn't be completed.
   const handleCancelPayout = async (payout) => {
-    if (!payout.affiliateId) { notify?.('This request has no user id attached — cannot update.', 'error'); return; }
+    if (!payout.affiliateId) { notify?.('This request has no user id attached - cannot update.', 'error'); return; }
     setUpdatingPayoutId(payout.id);
     try {
       await adminResolvePayout(payout.id, 'cancel');
-      notify?.('Payout cancelled — the expert can request again and has been notified.', 'success');
+      notify?.('Payout cancelled - the expert can request again and has been notified.', 'success');
     } catch (err) {
       console.error('Failed to cancel payout:', err);
       notify?.(err.message || 'Failed to cancel payout.', 'error');
@@ -193,7 +193,7 @@ export function Transactions({ user, notify }) {
         balanceSettled: true, // block any future deduction for this doc
         confirmedAt: new Date().toISOString(),
       });
-      notify?.('Request dismissed — no balance change.', 'success');
+      notify?.('Request dismissed - no balance change.', 'success');
     } catch (err) {
       console.error('Failed to dismiss payout:', err);
       notify?.('Failed to dismiss request.', 'error');
@@ -208,7 +208,7 @@ export function Transactions({ user, notify }) {
       <div style={{ marginBottom: '28px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div>
           <h2 style={{ fontFamily: 'var(--fu)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--gd)', marginBottom: '4px' }}>Transactions</h2>
-          <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>Full commission audit trail — every sale, every split, live</p>
+          <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>Full commission audit trail - every sale, every split, live</p>
         </div>
         <button onClick={handleExportCSV}
           style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', background: '#fff', border: '1.5px solid rgba(0,0,0,0.08)', borderRadius: '8px', fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.82rem', cursor: 'pointer', color: 'var(--gd)' }}>
@@ -219,7 +219,7 @@ export function Transactions({ user, notify }) {
       {/* Stats Row — this month's platform earnings is the summary row the spec asks for */}
       <div className="grid-3" style={{ gap: '16px', marginBottom: '24px' }}>
         {[
-          { label: 'This Month — mindGigs Earnings', val: formatGrouped(thisMonthPlatformEarnings), sub: 'Platform cut, this calendar month', color: 'var(--teal)', icon: <DollarSign size={18} color="var(--teal)" /> },
+          { label: 'This Month - mindGigs Earnings', val: formatGrouped(thisMonthPlatformEarnings), sub: 'Platform cut, this calendar month', color: 'var(--teal)', icon: <DollarSign size={18} color="var(--teal)" /> },
           { label: 'Total Volume', val: formatGrouped(totalVolume), sub: 'All-time amount collected', color: 'var(--gd)', icon: <CreditCard size={18} color="var(--gd)" /> },
           { label: 'Total mindGigs Earnings', val: formatGrouped(totalPlatform), sub: 'All-time platform cut', color: 'var(--gb)', icon: <CheckCircle size={18} color="var(--gb)" /> },
         ].map((s, i) => (
@@ -275,23 +275,23 @@ export function Transactions({ user, notify }) {
               <tbody>
                 {filtered.map((c) => (
                   <tr key={c.id}>
-                    <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</td>
+                    <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-'}</td>
                     <td>
                       <span style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'var(--mu)', background: 'rgba(0,0,0,0.04)', padding: '2px 8px', borderRadius: '4px' }}>
-                        {c.bookingId ? c.bookingId.slice(0, 8).toUpperCase() : '—'}
+                        {c.bookingId ? c.bookingId.slice(0, 8).toUpperCase() : '-'}
                       </span>
                     </td>
                     <td style={{ textTransform: 'capitalize' }}>
                       <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 600, background: 'rgba(26,184,160,0.06)', color: 'var(--teal)' }}>
-                        {c.saleType || '—'}
+                        {c.saleType || '-'}
                       </span>
                     </td>
                     <td style={{ fontWeight: 600 }}>{formatCents((c.listAmount ?? c.saleAmount) || 0, c.currency)}</td>
-                    <td style={{ color: c.discountAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.discountAmount ? 700 : 400 }}>{c.discountAmount ? `−${formatCents(c.discountAmount, c.currency)}` : '—'}</td>
+                    <td style={{ color: c.discountAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.discountAmount ? 700 : 400 }}>{c.discountAmount ? `−${formatCents(c.discountAmount, c.currency)}` : '-'}</td>
                     <td style={{ fontWeight: 700, color: 'var(--gb)' }}>{formatCents(c.sellerAmount || 0, c.currency)}</td>
-                    <td style={{ color: c.sellerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.sellerReferrerAmount ? 700 : 400 }}>{c.sellerReferrerAmount ? formatCents(c.sellerReferrerAmount, c.currency) : '—'}</td>
-                    <td style={{ color: c.buyerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.buyerReferrerAmount ? 700 : 400 }}>{c.buyerReferrerAmount ? formatCents(c.buyerReferrerAmount, c.currency) : '—'}</td>
-                    <td style={{ color: c.couponOwnerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.couponOwnerAmount ? 700 : 400 }}>{c.couponOwnerAmount ? formatCents(c.couponOwnerAmount, c.currency) : '—'}</td>
+                    <td style={{ color: c.sellerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.sellerReferrerAmount ? 700 : 400 }}>{c.sellerReferrerAmount ? formatCents(c.sellerReferrerAmount, c.currency) : '-'}</td>
+                    <td style={{ color: c.buyerReferrerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.buyerReferrerAmount ? 700 : 400 }}>{c.buyerReferrerAmount ? formatCents(c.buyerReferrerAmount, c.currency) : '-'}</td>
+                    <td style={{ color: c.couponOwnerAmount ? 'var(--gl)' : 'var(--mu)', fontWeight: c.couponOwnerAmount ? 700 : 400 }}>{c.couponOwnerAmount ? formatCents(c.couponOwnerAmount, c.currency) : '-'}</td>
                     {/* Red when the stack cost more than was collected — see the
                         margin warning in functions/index.js. */}
                     <td style={{ fontWeight: 800, color: (c.platformAmount || 0) < 0 ? '#e84444' : 'var(--teal)' }}>{formatCents(c.platformAmount || 0, c.currency)}</td>
@@ -319,7 +319,7 @@ export function Transactions({ user, notify }) {
       {/* Payout Requests — Pending → Processing → Sent → Confirmed */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '1rem', color: 'var(--gd)', marginBottom: '4px' }}>Payout Requests</div>
-        <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Open <strong>Details</strong> for the bank details to pay to, then <strong>Mark Paid</strong> once you&rsquo;ve sent it — that deducts the amount from the user&rsquo;s pending balance (once, floored at zero) and emails them. <strong>Cancel</strong> rejects a request without touching the balance, so the expert can request again; they&rsquo;re emailed too.</div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Open <strong>Details</strong> for the bank details to pay to, then <strong>Mark Paid</strong> once you&rsquo;ve sent it - that deducts the amount from the user&rsquo;s pending balance (once, floored at zero) and emails them. <strong>Cancel</strong> rejects a request without touching the balance, so the expert can request again; they&rsquo;re emailed too.</div>
       </div>
       <div className="table-wrap">
         {payouts.length > 0 ? (
@@ -345,9 +345,9 @@ export function Transactions({ user, notify }) {
                   return (
                     <React.Fragment key={p.id}>
                       <tr>
-                        <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{p.requestedAt ? new Date(p.requestedAt).toLocaleDateString() : '—'}</td>
-                        <td style={{ fontWeight: 600 }}>{p.affiliateName || '—'}</td>
-                        <td style={{ color: 'var(--sl)', fontSize: '0.85rem' }}>{p.affiliateEmail || '—'}</td>
+                        <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{p.requestedAt ? new Date(p.requestedAt).toLocaleDateString() : '-'}</td>
+                        <td style={{ fontWeight: 600 }}>{p.affiliateName || '-'}</td>
+                        <td style={{ color: 'var(--sl)', fontSize: '0.85rem' }}>{p.affiliateEmail || '-'}</td>
                         <td style={{ fontWeight: 700, color: 'var(--teal)' }}>{formatMoney(p.amount || 0, p.currency)}</td>
                         <td>
                           <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '0.72rem', fontWeight: 700, textTransform: 'capitalize', background: 'rgba(0,0,0,0.04)', color: STATUS_COLOR[p.status] || 'var(--mu)' }}>
@@ -376,14 +376,14 @@ export function Transactions({ user, notify }) {
                                 <button
                                   onClick={() => handleMarkPaid(p)}
                                   disabled={busy}
-                                  title="Mark this payout as paid — settles the balance and emails the expert"
+                                  title="Mark this payout as paid - settles the balance and emails the expert"
                                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', background: 'var(--teal)', color: '#fff', border: 'none' }}>
                                   <Send size={12} /> {busy ? 'Saving…' : 'Mark Paid'}
                                 </button>
                                 <button
                                   onClick={() => handleCancelPayout(p)}
                                   disabled={busy}
-                                  title="Cancel this request without changing the balance — the expert can request again and is emailed"
+                                  title="Cancel this request without changing the balance - the expert can request again and is emailed"
                                   style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', background: 'rgba(232,68,68,0.08)', color: '#e84444', border: '1px solid rgba(232,68,68,0.2)' }}>
                                   <XCircle size={12} /> {busy ? '…' : 'Cancel'}
                                 </button>
@@ -417,7 +417,7 @@ export function Transactions({ user, notify }) {
                               ].map(([label, val]) => (
                                 <div key={label}>
                                   <div style={{ fontSize: '0.66rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--mu)', fontWeight: 700 }}>{label}</div>
-                                  <div style={{ fontSize: '0.85rem', color: 'var(--gd)', marginTop: 2, wordBreak: 'break-word' }}>{String(val || '').trim() || '—'}</div>
+                                  <div style={{ fontSize: '0.85rem', color: 'var(--gd)', marginTop: 2, wordBreak: 'break-word' }}>{String(val || '').trim() || '-'}</div>
                                 </div>
                               ))}
                             </div>

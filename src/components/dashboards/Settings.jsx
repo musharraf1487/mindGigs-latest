@@ -174,7 +174,7 @@ function DeleteAccountCard({ notify, logout, nav }) {
         <div style={{ padding: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontWeight: 600, color: 'var(--gd)', marginBottom: 4 }}>Delete Account</div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Permanently erase your account, purchases, and — if you sell — your offers and bookings.</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--mu)' }}>Permanently erase your account, purchases, and - if you sell - your offers and bookings.</div>
           </div>
           <button className="btn btn-sm" style={{ padding: '8px 16px', background: 'rgba(232,68,68,0.08)', color: '#e84444', border: '1px solid rgba(232,68,68,0.2)', borderRadius: 8, cursor: 'pointer', fontWeight: 600 }} onClick={() => setOpen(true)}>
             Delete Account
@@ -296,7 +296,7 @@ function NotificationSettings({ user, notify }) {
         </PrefRow>
         <PrefRow
           title="New messages"
-          sub="An email when someone messages you and you haven't read it yet. One per conversation until you open it — not one per message."
+          sub="An email when someone messages you and you haven't read it yet. One per conversation until you open it - not one per message."
         >
           <Toggle
             on={prefs.messages !== false}
@@ -394,7 +394,7 @@ function BillingSettings({ user, notify }) {
             </button>
           </div>
           <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginTop: 14 }}>
-            Your pending balance combines selling earnings and referral commissions. Payouts are sent to the details you've agreed with mindGigs — reach out to support to change them.
+            Your pending balance combines selling earnings and referral commissions. Payouts are sent to the details you've agreed with mindGigs - reach out to support to change them.
           </p>
         </div>
       </div>
@@ -417,14 +417,14 @@ function BillingSettings({ user, notify }) {
                   const updated = r.confirmedAt || r.sentAt || r.processingAt || null;
                   return (
                     <tr key={r.id}>
-                      <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{r.requestedAt ? new Date(r.requestedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</td>
+                      <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{r.requestedAt ? new Date(r.requestedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-'}</td>
                       <td style={{ fontWeight: 700 }}>{formatMoney(r.amount || 0, { currency: r.currency || currencyOf(user).code })}</td>
                       <td>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 100, fontSize: '0.72rem', fontWeight: 600, background: 'rgba(0,0,0,0.04)', color: st.color }}>
                           <Icon size={10} /> {st.label}
                         </span>
                       </td>
-                      <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{updated ? new Date(updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</td>
+                      <td style={{ color: 'var(--mu)', fontSize: '0.82rem' }}>{updated ? new Date(updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-'}</td>
                     </tr>
                   );
                 })}
@@ -468,7 +468,7 @@ export function Settings({ user, notify, logout, nav, onStartSelling, tab: tabPr
     <>
       <div style={{ marginBottom: 22 }}>
         <h2 style={{ fontSize: 24, fontWeight: 600, marginBottom: 4 }}>Settings</h2>
-        <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Your account, profile, notifications and payouts — one place.</p>
+        <p style={{ color: 'var(--sl)', fontSize: '0.9rem' }}>Your account, profile, notifications and payouts - one place.</p>
       </div>
 
       <TabStrip tabs={tabs} active={tab} onChange={setTab} />

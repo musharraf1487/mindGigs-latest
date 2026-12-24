@@ -47,7 +47,7 @@ function CreateBlogBanner({ user, notify, setActive }) {
   const create = async () => {
     if (!currentUser?.uid) return;
     if (!user?.handle) {
-      notify?.('Set your public profile URL in Settings first — your blog lives at that address.', 'warn');
+      notify?.('Set your public profile URL in Settings first - your blog lives at that address.', 'warn');
       return;
     }
     setCreating(true);
@@ -84,7 +84,7 @@ function CreateBlogBanner({ user, notify, setActive }) {
           Do you want to have your own blog?
         </div>
         <div style={{ fontSize: '0.82rem', color: 'var(--mu)', marginTop: 3 }}>
-          Publish articles at <strong>mindgigs.com/{user?.handle || 'your-handle'}/blog</strong> — found on Google, and linked from your profile.
+          Publish articles at <strong>mindgigs.com/{user?.handle || 'your-handle'}/blog</strong> - found on Google, and linked from your profile.
         </div>
       </div>
       <button className="btn btn-gr" onClick={create} disabled={creating} style={{ flexShrink: 0 }}>
@@ -320,7 +320,7 @@ export function Overview({ user, notify, nav, setActive }) {
                 </div>
               )) : (
                 <div style={{ textAlign: 'center', padding: '26px 0', color: 'var(--mu)', fontSize: '0.82rem' }}>
-                  No bookings or sales yet — your first ones will show up here.
+                  No bookings or sales yet - your first ones will show up here.
                 </div>
               )}
             </div>

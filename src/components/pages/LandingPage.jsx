@@ -526,12 +526,12 @@ export function LandingPage({ nav, onLogin }) {
                 Earn Even When<br />Others Earn
               </h2>
               <p className="lp-aff-sub">
-                Every free buyer account comes with its own coupon code — earn a lifetime commission on every sale it brings in. No caps, no expiry, no second login.
+                Every free buyer account comes with its own coupon code - earn a lifetime commission on every sale it brings in. No caps, no expiry, no second login.
               </p>
               <ul className="lp-aff-list">
                 {[
                   '10% lifetime commission on every sale your coupon brings in',
-                  'Works across every expert on mindGigs — not tied to just one',
+                  'Works across every expert on mindGigs - not tied to just one',
                   'Your own coupon code, entered at signup or checkout',
                   'Affiliate wallet with payout requests',
                 ].map((b) => (

@@ -220,7 +220,7 @@ export function computeAdminMetrics({ users = [], commissions = [], bookings = [
           name: u?.name || 'Unknown',
           role: u?.role === 'admin' ? 'admin' : (u && isExpert(u) ? 'expert' : 'client'),
           status: u?.status || 'active',
-          joined: toDate(u?.createdAt)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) || '—',
+          joined: toDate(u?.createdAt)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) || '-',
           total: row.bought + row.sold,
         };
       })
@@ -234,7 +234,7 @@ export function computeAdminMetrics({ users = [], commissions = [], bookings = [
       .sort((a, b) => b.date - a.date)
       .slice(0, 5)
       .map((c) => ({
-        id: (c.bookingId || c.id || '').slice(0, 8).toUpperCase() || '—',
+        id: (c.bookingId || c.id || '').slice(0, 8).toUpperCase() || '-',
         user: c.buyerName || 'Client',
         type: c.saleType === 'subscription' ? 'Subscription'
           : c.saleType === 'product' ? 'Product'

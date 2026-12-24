@@ -54,7 +54,7 @@ const TITLE_MAX = 60;
 /** Meta descriptions are cut around 155-160 characters in the SERP. */
 const DESC_MAX = 160;
 
-const BRAND_SUFFIX = ' — mindGigs';
+const BRAND_SUFFIX = ' - mindGigs';
 
 /**
  * A handle as normalizeHandle() produces it, and a book slug as slugify()
@@ -193,7 +193,7 @@ const DEFAULT_IMAGE = `${SITE_ORIGIN}/images/og-default.png`;
 const ORG_LOGO = `${SITE_ORIGIN}/web-app-manifest-512x512.png`;
 
 const DEFAULT_META = {
-  title: 'mindGigs — Book a Brilliant Mind',
+  title: 'mindGigs - Book a Brilliant Mind',
   description:
     'Skip the guesswork. Book 1-on-1 video sessions with verified experts across business, tech, finance, law, health, creative, and coaching.',
   image: DEFAULT_IMAGE,
@@ -219,7 +219,7 @@ export function expertMeta(expert) {
     title: composeTitle(name),
     description: truncate(
       headline
-        ? `${headline} — Book a 1-on-1 session on mindGigs`
+        ? `${headline} - Book a 1-on-1 session on mindGigs`
         : plainText(expert.bio) || `Book a 1-on-1 session with ${name} on mindGigs`,
       DESC_MAX,
     ),
@@ -275,7 +275,7 @@ export function blogMeta(expert) {
     title: composeTitle(`${name}'s Blog`),
     description: truncate(
       normalizeText(expert.headline)
-        ? `Articles by ${name} — ${normalizeText(expert.headline)}. Read and book a 1-on-1 session on mindGigs.`
+        ? `Articles by ${name} - ${normalizeText(expert.headline)}. Read and book a 1-on-1 session on mindGigs.`
         : `Articles and insights from ${name} on mindGigs.`,
       DESC_MAX,
     ),
@@ -414,7 +414,7 @@ export function privacyMeta() {
     // truncate() — a snippet cut mid-clause with an ellipsis is what Google
     // shows searchers, and this one is short enough not to need cutting.
     description:
-      'How mindGigs collects, uses, shares, and protects your personal information — '
+      'How mindGigs collects, uses, shares, and protects your personal information - '
       + 'payments, bookings, calendars, newsletters, cookies, retention, and your rights.',
     canonical: siteUrl('privacy'),
     noindex: false,
@@ -445,7 +445,7 @@ export function loginMeta() {
     title: composeTitle('Log In'),
     description:
       'Log in to your mindGigs account to manage your bookings, purchases and '
-      + 'referrals — and, if you sell, your expert profile, offers and earnings.',
+      + 'referrals - and, if you sell, your expert profile, offers and earnings.',
     canonical: siteUrl('login'),
     noindex: false,
   };
@@ -474,7 +474,7 @@ export function makeMoneyMeta() {
     title: composeTitle('Make Money & Affiliate Program'),
     description:
       'Two ways to earn on mindGigs: sell your own expertise and keep 70%, or refer '
-      + 'others and earn 7.5% of everything they buy and sell — for as long as they stay.',
+      + 'others and earn 7.5% of everything they buy and sell - for as long as they stay.',
     canonical: siteUrl('makemoney'),
     noindex: false,
   };
@@ -493,7 +493,7 @@ export function infoMeta() {
     ...DEFAULT_META,
     title: composeTitle('Help & Guides'),
     description:
-      'Step-by-step guides to mindGigs — creating an expert profile and selling your '
+      'Step-by-step guides to mindGigs - creating an expert profile and selling your '
       + 'knowledge, booking a verified expert, and earning as an affiliate.',
     canonical: siteUrl('info'),
     noindex: false,
@@ -753,7 +753,7 @@ function expertLd(expert, canonical) {
     if (!t) return null;
     return /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`;
   };
-  const sameAs = [expert.linkedin, expert.twitter, expert.youtube, expert.website]
+  const sameAs = [expert.linkedin, expert.twitter, expert.youtube, expert.instagram, expert.facebook, expert.tiktok, expert.website]
     .map(asUrl)
     .filter(Boolean);
 
@@ -786,7 +786,7 @@ function expertLd(expert, canonical) {
       '@type': 'ProfilePage',
       '@id': canonical,
       url: canonical,
-      name: `${name} — mindGigs`,
+      name: `${name} - mindGigs`,
       ...(modified ? { dateModified: modified } : {}),
       mainEntity: person,
       isPartOf: { '@id': `${SITE_ORIGIN}/#website` },

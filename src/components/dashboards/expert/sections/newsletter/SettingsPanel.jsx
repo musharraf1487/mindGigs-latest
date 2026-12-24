@@ -263,7 +263,7 @@ function ButtonSettings({ block, set }) {
       <Field label="Label">
         <input className="nlc-input" value={block.label || ''} onChange={(e) => set({ label: e.target.value })} maxLength={80} />
       </Field>
-      <Field label="Links to" hint="http:// or https:// — anything else won't be clickable in the email.">
+      <Field label="Links to" hint="http:// or https:// - anything else won't be clickable in the email.">
         <input className="nlc-input" value={block.href || ''} onChange={(e) => set({ href: e.target.value })} placeholder="https://…" />
       </Field>
       <Field label="Background">
@@ -311,7 +311,7 @@ function VideoSettings({ block, set, onPickFile, uploading }) {
         label="Thumbnail"
         hint={derived && !block.thumbnailUrl
           ? 'Using the video\'s own thumbnail. Upload one to override it.'
-          : (!derived && !block.thumbnailUrl ? 'This provider has no public thumbnail — upload a still or the email shows a watch link only.' : null)}
+          : (!derived && !block.thumbnailUrl ? 'This provider has no public thumbnail - upload a still or the email shows a watch link only.' : null)}
       >
         <button type="button" className="btn btn-gh btn-sm" style={{ width: '100%' }} onClick={onPickFile} disabled={uploading}>
           {uploading ? 'Uploading…' : block.thumbnailUrl ? 'Replace thumbnail' : 'Upload thumbnail'}

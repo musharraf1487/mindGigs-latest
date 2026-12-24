@@ -129,7 +129,7 @@ export function AccountSwitcher({ user, role, logout, nav }) {
                   {user?.name || 'Current User'}
                 </div>
                 <div style={{ fontSize: '0.72rem', color: 'var(--mu)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {user?.email || '—'}
+                  {user?.email || '-'}
                 </div>
               </div>
               <span style={{ padding: '3px 8px', borderRadius: 20, fontSize: '0.65rem', fontWeight: 700, background: c.bg, color: c.text, border: `1px solid ${c.border}`, flexShrink: 0 }}>

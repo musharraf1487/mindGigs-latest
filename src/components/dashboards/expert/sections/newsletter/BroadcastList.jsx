@@ -37,9 +37,9 @@ const bucket = (status) => {
 };
 
 export function formatWhen(iso, { withTime = false, timeZone } = {}) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return '—';
+  if (!Number.isFinite(d.getTime())) return '-';
   const opts = { month: 'short', day: 'numeric' };
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
   if (withTime) { opts.hour = 'numeric'; opts.minute = '2-digit'; }

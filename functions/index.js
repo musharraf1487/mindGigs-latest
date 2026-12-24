@@ -7074,7 +7074,11 @@ async function buildAvatarThumb(bucket, uid) {
   try {
     out = await sharp(buf, { failOn: 'none' })
       .rotate()                        // bake in EXIF orientation before cropping
-      .resize(AVATAR_THUMB_SIZE, AVATAR_THUMB_SIZE, { fit: 'cover', position: 'centre' })
+      // Face-aware crop: a plain 'centre' crop sliced the top of the head off
+      // portrait avatars (the common "my photo is cut off at the top" report).
+      // `attention` keeps the region with skin tones / highest detail — i.e. the
+      // face — whether the subject sits high or centred in the frame.
+      .resize(AVATAR_THUMB_SIZE, AVATAR_THUMB_SIZE, { fit: 'cover', position: sharp.strategy.attention })
       .webp({ quality: AVATAR_THUMB_QUALITY })
       .toBuffer();
   } catch (err) {

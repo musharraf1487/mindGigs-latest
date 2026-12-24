@@ -112,7 +112,7 @@ export function SignupPage({ nav, notify, role: _ignoredRole = null, expertId = 
   // the Affiliate tab.
   const announceReferralCode = (userDoc) => {
     if (!userDoc?.couponCode) return;
-    notify(`Your referral code: ${userDoc.couponCode} — share it to earn 7.5% of everything the people you refer buy or sell.`, 'success');
+    notify(`Your referral code: ${userDoc.couponCode} - share it to earn 7.5% of everything the people you refer buy or sell.`, 'success');
   };
 
   // EVERY signup now consumes a referral code, not just experts. The code
@@ -140,8 +140,8 @@ export function SignupPage({ nav, notify, role: _ignoredRole = null, expertId = 
 
   const handleSignup = async () => {
     if (!name || !email || !pass) return notify('Please fill all fields', 'warn');
-    if (couponStatus === 'invalid') return notify('That referral code is invalid — fix it or clear it before continuing.', 'warn');
-    if (couponStatus === 'checking') return notify('Still checking your referral code — one moment.', 'warn');
+    if (couponStatus === 'invalid') return notify('That referral code is invalid - fix it or clear it before continuing.', 'warn');
+    if (couponStatus === 'checking') return notify('Still checking your referral code - one moment.', 'warn');
 
     setLoading(true);
     try {
@@ -173,7 +173,7 @@ export function SignupPage({ nav, notify, role: _ignoredRole = null, expertId = 
 
       {expertId && (
         <div style={{ fontSize: '.8rem', color: 'var(--teal)', background: 'rgba(25,181,166,0.08)', borderRadius: 8, padding: '10px 14px', marginBottom: 20 }}>
-          You're signing up via a referral link — you'll be linked to this expert automatically.
+          You're signing up via a referral link - you'll be linked to this expert automatically.
         </div>
       )}
 
@@ -301,7 +301,7 @@ export function SignupPage({ nav, notify, role: _ignoredRole = null, expertId = 
         )}
         {couponStatus === 'checking' && <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>}
         {couponStatus === 'valid' && !fromLink && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied</div>}
-        {couponStatus === 'invalid' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code — fix it or clear the field to continue.</div>}
+        {couponStatus === 'invalid' && <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>Invalid code - fix it or clear the field to continue.</div>}
       </div>
 
       {/* Passive disclaimer — agreeing is implied by creating the account, so

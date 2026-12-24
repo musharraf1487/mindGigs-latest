@@ -50,7 +50,7 @@ const SPLIT_ROWS = [
 const PROMOTIONS = [
   {
     title: 'Warm outreach',
-    body: 'Message people who already know you. University friends, old colleagues, your WhatsApp contacts. Free to do — it costs only your time.',
+    body: 'Message people who already know you. University friends, old colleagues, your WhatsApp contacts. Free to do - it costs only your time.',
   },
   {
     title: 'Cold outreach',
@@ -77,7 +77,7 @@ const FAQS = [
   },
   {
     q: 'How do I get paid?',
-    a: 'Straight to your bank account through IBAN, or to your PayPal. The minimum withdrawal is $100 — so if you are owed $25, it stays in your account until it grows past $100.',
+    a: 'Straight to your bank account through IBAN, or to your PayPal. The minimum withdrawal is $100 - so if you are owed $25, it stays in your account until it grows past $100.',
   },
   {
     q: 'What does it cost to join?',
@@ -223,7 +223,7 @@ export function MakeMoneyPage({ nav }) {
 
           <div className="mm-actions">
             <button className="mm-btn mm-btn-quiet" onClick={startEarning}>
-              Become an Expert — it’s free
+              Become an Expert - it’s free
             </button>
           </div>
         </div>
@@ -290,7 +290,7 @@ export function MakeMoneyPage({ nav }) {
           </p>
           <p className="mm-p">
             Your referral code is just your username. Mine is <strong>ahmedrauf999</strong>. You can
-            also share links that fill this in automatically — just add{' '}
+            also share links that fill this in automatically - just add{' '}
             <span className="mm-code">?a=<em>yourusername</em></span> to any page on mindgigs.com.
             For example:
           </p>
@@ -309,7 +309,7 @@ export function MakeMoneyPage({ nav }) {
           <p className="mm-p">
             Your own profile link automatically credits you as the affiliate. So if you print
             mindgigs.com/yourusername on your business card, anyone who signs up through it counts as
-            your referral. That means you can earn <strong>77.5% on your own sales</strong> —{' '}
+            your referral. That means you can earn <strong>77.5% on your own sales</strong> -{' '}
             {SELLER_SHARE} as the seller, plus {AFFILIATE_RATE} for bringing in the buyer.
           </p>
         </div>

@@ -97,6 +97,9 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
   const [linkedin, setLinkedin] = useState(user?.linkedin || '');
   const [twitter, setTwitter] = useState(user?.twitter || '');
   const [youtube, setYoutube] = useState(user?.youtube || '');
+  const [instagram, setInstagram] = useState(user?.instagram || '');
+  const [facebook, setFacebook] = useState(user?.facebook || '');
+  const [tiktok, setTiktok] = useState(user?.tiktok || '');
   const [whatsapp, setWhatsapp] = useState(user?.whatsapp || '');
   const [website, setWebsite] = useState(user?.website || '');
   const [loading, setLoading] = useState(false);
@@ -169,6 +172,9 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
     setLinkedin(user?.linkedin || '');
     setTwitter(user?.twitter || '');
     setYoutube(user?.youtube || '');
+    setInstagram(user?.instagram || '');
+    setFacebook(user?.facebook || '');
+    setTiktok(user?.tiktok || '');
     setWhatsapp(user?.whatsapp || '');
     setWebsite(user?.website || '');
     setHandle(user?.handle || '');
@@ -234,7 +240,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
       return;
     }
     if (bioOverLimit) {
-      notify(`Your bio is ${bioWords} words — the limit is ${BIO_MAX_WORDS}. Trim it and save again.`, 'warn');
+      notify(`Your bio is ${bioWords} words - the limit is ${BIO_MAX_WORDS}. Trim it and save again.`, 'warn');
       return;
     }
     setLoading(true);
@@ -272,6 +278,9 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
         linkedin: linkedin || null,
         twitter: twitter || null,
         youtube: youtube || null,
+        instagram: instagram || null,
+        facebook: facebook || null,
+        tiktok: tiktok || null,
         whatsapp: whatsapp.replace(/\D/g, '') || null,
         website: website || null,
         image: photoUrl,
@@ -480,7 +489,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
               minHeight={140}
             />
             <span style={{ fontSize: '.72rem', color: bioOverLimit ? '#e84444' : 'var(--mu)', float: 'right' }}>
-              {bioWords}/{BIO_MAX_WORDS} words{bioOverLimit ? ' — too long to save' : ''}
+              {bioWords}/{BIO_MAX_WORDS} words{bioOverLimit ? ' - too long to save' : ''}
             </span>
           </div>
 
@@ -530,10 +539,10 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
           <div style={{ marginBottom: '24px' }}>
             <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Pricing currency</label>
             <div className="input" style={{ width: '100%', display: 'flex', alignItems: 'center', background: 'rgba(15,23,42,0.04)', color: 'var(--gd)' }}>
-              $ — US Dollar (USD)
+              $ - US Dollar (USD)
             </div>
             <span style={{ display: 'block', marginTop: '6px', fontSize: '0.75rem', color: 'var(--mu)' }}>
-              Every price on mindGigs is set and charged in US dollars — the single base currency.
+              Every price on mindGigs is set and charged in US dollars - the single base currency.
               Visitors browsing your profile see each price converted into their own local currency for
               guidance, with the US-dollar amount beside it; the charge is always taken in USD, and a
               card buyer may be converted by Stripe at their own rate at checkout.
@@ -542,7 +551,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
               <div style={{ marginTop: '10px', padding: '12px 14px', borderRadius: 8, background: 'rgba(255,155,81,0.1)', border: '1px solid rgba(255,155,81,0.25)', fontSize: '0.78rem', color: 'var(--gd)' }}>
                 <div style={{ marginBottom: conversion.ok ? 10 : 0 }}>
                   Saving on its own only changes your account/payout currency and the default for
-                  new offers — your existing offers keep their own currency. Use this to{' '}
+                  new offers - your existing offers keep their own currency. Use this to{' '}
                   <strong>convert them all</strong> to {currencyOf(currency).code} at today's rate
                   ({formatOfferPrice('100', user?.currency)} → {formatOfferPrice('100', currency)} is
                   a different amount of money, so review each below).
@@ -586,7 +595,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
                 ) : (
                   <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 6 }}>
                     {fxRates
-                      ? 'No numeric prices to convert — just save to switch.'
+                      ? 'No numeric prices to convert - just save to switch.'
                       : 'Exchange rates haven’t loaded, so prices can’t be converted automatically right now. Saving will re-label them and you can adjust by hand.'}
                   </div>
                 )}
@@ -646,6 +655,42 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
 
           <div className="grid-2" style={{ gap: '24px', marginBottom: '24px' }}>
             <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Instagram (optional)</label>
+              <input
+                type="text"
+                className="input"
+                value={instagram}
+                onChange={(e) => setInstagram(e.target.value)}
+                style={{ width: '100%' }}
+                placeholder="https://instagram.com/yourhandle"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Facebook (optional)</label>
+              <input
+                type="text"
+                className="input"
+                value={facebook}
+                onChange={(e) => setFacebook(e.target.value)}
+                style={{ width: '100%' }}
+                placeholder="https://facebook.com/yourpage"
+              />
+            </div>
+          </div>
+
+          <div className="grid-2" style={{ gap: '24px', marginBottom: '24px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>TikTok (optional)</label>
+              <input
+                type="text"
+                className="input"
+                value={tiktok}
+                onChange={(e) => setTiktok(e.target.value)}
+                style={{ width: '100%' }}
+                placeholder="https://tiktok.com/@yourhandle"
+              />
+            </div>
+            <div>
               <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Website (optional)</label>
               <input
                 type="text"
@@ -672,7 +717,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
         </div>
         <div style={{ padding: '24px' }}>
           <p style={{ fontSize: '0.82rem', color: 'var(--mu)', marginBottom: 16 }}>
-            Share this link on social media or a business card — it shows your profile and also credits you as the referrer for anyone who signs up through it.
+            Share this link on social media or a business card - it shows your profile and also credits you as the referrer for anyone who signs up through it.
           </p>
           <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: '600', color: 'var(--gd)', marginBottom: '8px' }}>Username</label>
           <div style={{ position: 'relative', maxWidth: 420 }}>
@@ -741,7 +786,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
             <div style={{ minWidth: 200 }}>
               <div style={{ fontWeight: '600', color: 'var(--gd)', marginBottom: '4px' }}>Email Address</div>
               <div style={{ fontSize: '0.82rem', color: 'var(--mu)', overflowWrap: 'anywhere' }}>
-                {currentUser?.email || user?.email || '—'} — used to sign in and to receive booking notifications.
+                {currentUser?.email || user?.email || '-'} - used to sign in and to receive booking notifications.
               </div>
             </div>
             <button className="btn btn-gh btn-sm" onClick={() => setShowEmailModal(true)}>Change Email</button>
@@ -799,7 +844,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
                 )}
                 <div style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 14, lineHeight: 1.5 }}>
                   Busy times on this calendar are hidden from your booking page. mindGigs only
-                  reads your free/busy times — it never sees event details.
+                  reads your free/busy times - it never sees event details.
                 </div>
                 <button
                   className="btn btn-gh btn-sm"
@@ -818,7 +863,7 @@ export function Settings({ user, notify, logout, nav, section = 'all' }) {
                   Connect Google Calendar
                 </button>
                 <div style={{ fontSize: '0.72rem', color: 'var(--mu)', marginTop: 10 }}>
-                  Optional — bookings work without it.
+                  Optional - bookings work without it.
                 </div>
               </>
             )}

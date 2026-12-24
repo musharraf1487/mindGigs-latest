@@ -60,7 +60,7 @@ export function firestoreErrorMessage(err) {
       return 'Your session doesn’t have permission to save this. Please sign out and back in, then try again.';
     case 'unavailable':
     case 'deadline-exceeded':
-      return 'Couldn’t reach the database — check your connection and try again.';
+      return 'Couldn’t reach the database - check your connection and try again.';
     case 'not-found':
       return 'Your profile record couldn’t be found. Please refresh the page and try again.';
     case 'unauthenticated':

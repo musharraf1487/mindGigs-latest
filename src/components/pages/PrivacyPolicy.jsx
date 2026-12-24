@@ -47,7 +47,7 @@ const SECTIONS = [
       },
       {
         label: 'Google Calendar Data',
-        text: "If an Expert chooses to connect their Google Calendar, we request read-only access to their calendar's free/busy data through Google OAuth. We use this solely to check available time slots when Clients book sessions. We do not read event titles, descriptions, attendee lists, or any other calendar content — only whether a given time block is free or busy.",
+        text: "If an Expert chooses to connect their Google Calendar, we request read-only access to their calendar's free/busy data through Google OAuth. We use this solely to check available time slots when Clients book sessions. We do not read event titles, descriptions, attendee lists, or any other calendar content - only whether a given time block is free or busy.",
       },
       {
         label: 'Newsletter Subscriptions',
@@ -151,7 +151,7 @@ const SECTIONS = [
     heading: '9. Newsletter System',
     paragraphs: [
       "Experts can send newsletters to subscribers through mindGigs. Newsletters are composed in the Expert's dashboard and sent via the Gmail API through newsletter@mindgigs.com. Each email includes the Expert's name as the display sender and the Expert's personal email as the Reply-To address so that subscriber replies go directly to the Expert.",
-      "Every newsletter email includes a mandatory unsubscribe link. Clicking it immediately removes you from that Expert's subscriber list. We do not share subscriber email addresses with Experts directly — Experts can see subscriber counts and delivery statistics but individual email addresses are only visible in the Expert's dashboard subscriber list.",
+      "Every newsletter email includes a mandatory unsubscribe link. Clicking it immediately removes you from that Expert's subscriber list. We do not share subscriber email addresses with Experts directly - Experts can see subscriber counts and delivery statistics but individual email addresses are only visible in the Expert's dashboard subscriber list.",
       "Subscriber data including email address, subscription date, status (active, unsubscribed, or bounced), and the Expert they subscribed to is stored in our Firestore database. Bounced email addresses are automatically marked and excluded from future sends. We implement sending rate limits (10 emails per batch with delays between batches) to maintain email deliverability and comply with Gmail sending policies.",
     ],
   },

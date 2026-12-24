@@ -506,7 +506,7 @@ export default function App() {
         getBooking(bookingId)
           .then((booking) => {
             if (booking?.paymentStatus === 'pending_bank_transfer') {
-              notify('Bank transfer initiated — your session will be confirmed once funds arrive (1-2 business days).', 'success');
+              notify('Bank transfer initiated - your session will be confirmed once funds arrive (1-2 business days).', 'success');
             } else {
               notify('Payment confirmed! Your session is booked.', 'success');
             }
@@ -564,7 +564,7 @@ export default function App() {
         notify('Payment confirmed! Open your dashboard to schedule your call.', 'success');
         return;
       }
-      notify('Payment confirmed — now pick a time for your call.', 'success');
+      notify('Payment confirmed - now pick a time for your call.', 'success');
       nav('booking', {
         expertId: expert.id,
         expert,

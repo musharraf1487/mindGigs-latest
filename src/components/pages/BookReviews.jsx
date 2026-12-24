@@ -166,35 +166,47 @@ export function BookReviews({ nav, notify, expert, expertId, book, reviews, setR
     );
   }
 
+  const hasReviews = summary.count > 0;
+
+  // A book with no reviews yet should not advertise that it has none. Keep the
+  // section visible only for someone who can actually post the first review — a
+  // verified reader (or the local-preview tester) — and hide it from everyone
+  // else. Once a single review lands, the full section shows normally.
+  if (!hasReviews && !purchase && !REVIEWS_LOCAL) return null;
+
   return (
     <section className="bk2-reviews" id="reviews">
       <div className="bk2-section-head">
-        <div className="bk2-label">Reader reviews</div>
-        <h2>What readers say</h2>
+        <div className="bk2-label">{hasReviews ? 'Reader reviews' : 'Reviews'}</div>
+        <h2>{hasReviews ? 'What readers say' : 'Review this book'}</h2>
       </div>
 
       <div className="bk2-reviews-grid">
         <div className="bk2-reviews-side">
-          <div className="bk2-score">
-            <div className="bk2-score-num">{summary.count ? summary.average.toFixed(1) : '–'}</div>
-            <div>
-              <Stars value={summary.average} size={20} />
-              <div className="bk2-muted">{summary.count} {summary.count === 1 ? 'verified review' : 'verified reviews'}</div>
+          {hasReviews && (
+            <div className="bk2-score">
+              <div className="bk2-score-num">{summary.average.toFixed(1)}</div>
+              <div>
+                <Stars value={summary.average} size={20} />
+                <div className="bk2-muted">{summary.count} {summary.count === 1 ? 'verified review' : 'verified reviews'}</div>
+              </div>
             </div>
-          </div>
-          <div className="bk2-histo">
-            {[5, 4, 3, 2, 1].map((n) => {
-              const c = summary.histogram[n];
-              const pct = summary.count ? Math.round((c / summary.count) * 100) : 0;
-              return (
-                <button key={n} className={`bk2-histo-row${filter === n ? ' is-on' : ''}`} onClick={() => setFilter(filter === n ? 0 : n)} disabled={!c}>
-                  <span>{n} star</span>
-                  <span className="bk2-bar"><span style={{ width: `${pct}%` }} /></span>
-                  <span className="bk2-histo-pct">{pct}%</span>
-                </button>
-              );
-            })}
-          </div>
+          )}
+          {hasReviews && (
+            <div className="bk2-histo">
+              {[5, 4, 3, 2, 1].map((n) => {
+                const c = summary.histogram[n];
+                const pct = summary.count ? Math.round((c / summary.count) * 100) : 0;
+                return (
+                  <button key={n} className={`bk2-histo-row${filter === n ? ' is-on' : ''}`} onClick={() => setFilter(filter === n ? 0 : n)} disabled={!c}>
+                    <span>{n} star</span>
+                    <span className="bk2-bar"><span style={{ width: `${pct}%` }} /></span>
+                    <span className="bk2-histo-pct">{pct}%</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="bk2-gate">
             <div className="bk2-gate-title">Review this book</div>
             {gate}
@@ -233,25 +245,20 @@ export function BookReviews({ nav, notify, expert, expertId, book, reviews, setR
             </form>
           )}
 
-          <div className="bk2-list-head">
-            <span className="bk2-muted">
-              {filter ? `${shown.length} with ${filter} star${filter > 1 ? 's' : ''}` : `${shown.length} ${shown.length === 1 ? 'review' : 'reviews'}`}
-              {filter ? <button className="bk2-link" onClick={() => setFilter(0)}>Show all</button> : null}
-            </span>
-            <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort reviews">
-              <option value="recent">Most recent</option>
-              <option value="high">Highest rated</option>
-              <option value="low">Lowest rated</option>
-            </select>
-          </div>
-
-          {reviews === null && <div className="bk2-muted">Loading reviews…</div>}
-          {reviews && shown.length === 0 && (
-            <div className="bk2-empty">
-              <Star size={26} />
-              <div>No reviews yet. Readers of {book.title} can be the first.</div>
+          {hasReviews && (
+            <div className="bk2-list-head">
+              <span className="bk2-muted">
+                {filter ? `${shown.length} with ${filter} star${filter > 1 ? 's' : ''}` : `${shown.length} ${shown.length === 1 ? 'review' : 'reviews'}`}
+                {filter ? <button className="bk2-link" onClick={() => setFilter(0)}>Show all</button> : null}
+              </span>
+              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort reviews">
+                <option value="recent">Most recent</option>
+                <option value="high">Highest rated</option>
+                <option value="low">Lowest rated</option>
+              </select>
             </div>
           )}
+
           <ul className="bk2-list">
             {shown.map((r) => (
               <li key={r.id} className={`bk2-review${mine && r.id === mine.id ? ' is-mine' : ''}`}>

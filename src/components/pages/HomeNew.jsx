@@ -603,7 +603,7 @@ export function HomeNew({ nav, onLogin }) {
               <span>of every sale</span>
             </div>
             <div className="hn-price-points">
-              <div className="hn-price-point"><Check size={18} /><span>There is no fee to join and no monthly bill. We take a share only when you make a sale — it pays for card fees, the people who send you buyers, and the platform.</span></div>
+              <div className="hn-price-point"><Check size={18} /><span>There is no fee to join and no monthly bill. We take a share only when you make a sale - it pays for card fees, the people who send you buyers, and the platform.</span></div>
               <div className="hn-price-point"><Check size={18} /><span>Bring your own fans through your link and you keep 77.5%. The 7.5% for referring the buyer goes to you.</span></div>
               <div className="hn-price-point"><Check size={18} /><span>You set your own prices. This is not a place for the cheapest bid. It is a place for people who are good at what they do.</span></div>
               <div className="hn-price-point"><Check size={18} /><span>Payouts go to your bank (IBAN) or PayPal. You can withdraw from $100. Money clears 30 working days after the sale.</span></div>

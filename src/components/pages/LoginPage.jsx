@@ -88,12 +88,12 @@ export function LoginPage({ nav, notify, emailHint }) {
         </h2>
         <p style={{ fontSize: '.875rem', color: 'var(--sl)', marginBottom: 8 }}>
           {noAccount.certain
-            ? <>There's no mindGigs account for <strong>{noAccount.email}</strong> yet. Create one in a few seconds — you can buy right away, and turn on selling whenever you like.</>
+            ? <>There's no mindGigs account for <strong>{noAccount.email}</strong> yet. Create one in a few seconds - you can buy right away, and turn on selling whenever you like.</>
             : <>We couldn't sign you in as <strong>{noAccount.email}</strong>. Either the password is wrong, or there's no account on that email yet.</>}
         </p>
         {!noAccount.certain && (
           <p style={{ fontSize: '.8rem', color: 'var(--mu)', marginBottom: 24 }}>
-            If you meant to sign in, go back and try again — or reset your password.
+            If you meant to sign in, go back and try again - or reset your password.
           </p>
         )}
 

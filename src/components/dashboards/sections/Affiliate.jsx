@@ -123,7 +123,7 @@ function InviteModal({ onClose, notify, couponCode }) {
     const subject = encodeURIComponent("Join mindGigs with my referral link!");
     // Leads with the link (code fills itself in) and keeps the raw code as a
     // fallback for anyone who retypes the address by hand.
-    const body = encodeURIComponent(`Hi there,\n\nSign up as an expert on mindGigs using my referral link — the code fills in automatically:\n\n${buildReferralLink(couponCode)}\n\nOr enter the code ${couponCode} manually at signup. I'll earn a lifetime referral commission, at no cost to you.\n\nBest,`);
+    const body = encodeURIComponent(`Hi there,\n\nSign up as an expert on mindGigs using my referral link - the code fills in automatically:\n\n${buildReferralLink(couponCode)}\n\nOr enter the code ${couponCode} manually at signup. I'll earn a lifetime referral commission, at no cost to you.\n\nBest,`);
     window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
     notify?.(`Invite email draft opened for ${email}`, 'success');
     onClose();
@@ -147,7 +147,7 @@ function InviteModal({ onClose, notify, couponCode }) {
         </div>
 
         <p style={{ fontSize: '0.85rem', color: 'var(--mu)', marginBottom: 20 }}>
-          Share your referral code <strong style={{ fontFamily: 'monospace' }}>{couponCode}</strong> — an expert who enters it while signing up gets tied to you for life. You earn 7.5% of every sale they ever make.
+          Share your referral code <strong style={{ fontFamily: 'monospace' }}>{couponCode}</strong> - an expert who enters it while signing up gets tied to you for life. You earn 7.5% of every sale they ever make.
         </p>
 
         <form onSubmit={handleSendInvite}>
@@ -364,12 +364,12 @@ export function Affiliate({ user, notify, view = 'links' }) {
 
   const addCouponRow = () => {
     const code = normalizeDiscountCode(newCoupon.code);
-    if (!code) return notify?.('Give the coupon a code — e.g. SUMMER20.', 'warn');
+    if (!code) return notify?.('Give the coupon a code - e.g. SUMMER20.', 'warn');
     if (couponDraft.some((row) => normalizeDiscountCode(row.code) === code)) {
       return notify?.(`You already have a coupon called ${code}.`, 'warn');
     }
     if (couponDraft.length >= MAX_COUPONS) {
-      return notify?.(`${MAX_COUPONS} coupons is the limit — delete one to add another.`, 'warn');
+      return notify?.(`${MAX_COUPONS} coupons is the limit - delete one to add another.`, 'warn');
     }
     const discountType = normalizeDiscountType(newCoupon.discountType);
     const percent = Math.round(Number(newCoupon.percent) || 0);
@@ -406,10 +406,10 @@ export function Affiliate({ user, notify, view = 'links' }) {
     }
     const codes = rows.map((r) => r.code);
     if (new Set(codes).size !== codes.length) {
-      return notify?.('Two coupons share the same code — codes must be unique.', 'warn');
+      return notify?.('Two coupons share the same code - codes must be unique.', 'warn');
     }
     if (rows.some((r) => (r.discountType === 'amount' ? r.amountCents <= 0 : r.percent <= 0))) {
-      return notify?.(`Every coupon needs a discount above zero — a percentage (1–${MAX_DISCOUNT_PERCENT}%) or a flat amount. Delete one instead of zeroing it.`, 'warn');
+      return notify?.(`Every coupon needs a discount above zero - a percentage (1–${MAX_DISCOUNT_PERCENT}%) or a flat amount. Delete one instead of zeroing it.`, 'warn');
     }
     setSavingCoupons(true);
     try {
@@ -430,7 +430,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
       await refreshUserData?.();
       notify?.(
         rows.length
-          ? `Saved — ${rows.length} coupon${rows.length === 1 ? '' : 's'} live.`
+          ? `Saved - ${rows.length} coupon${rows.length === 1 ? '' : 's'} live.`
           : 'All coupons removed. Nothing is discounted right now.',
         'success',
       );
@@ -462,12 +462,12 @@ export function Affiliate({ user, notify, view = 'links' }) {
     if (!qrDataUrl) return;
     const w = window.open('', '_blank');
     if (!w) {
-      notify?.('Your browser blocked the print window — allow popups for mindgigs.com and try again.', 'warn');
+      notify?.('Your browser blocked the print window - allow popups for mindgigs.com and try again.', 'warn');
       return;
     }
     w.document.write(`
       <html>
-      <head><title>mindGigs QR — ${handle}</title></head>
+      <head><title>mindGigs QR - ${handle}</title></head>
       <body style="display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#fff;">
         <div style="text-align:center;">
           <img src="${qrDataUrl}" style="width:300px;height:300px;" />
@@ -734,10 +734,10 @@ export function Affiliate({ user, notify, view = 'links' }) {
           </h2>
           <p style={{ fontSize: '0.875rem', color: 'var(--mu)' }}>
             {showEarnings
-              ? 'What your referrals and coupon have earned you and what is ready to withdraw — plus everyone you referred, every coupon redemption, and every commission.'
+              ? 'What your referrals and coupon have earned you and what is ready to withdraw - plus everyone you referred, every coupon redemption, and every commission.'
               : view === 'history'
                 ? 'Everyone you referred, every coupon redemption, every commission.'
-                : 'One referral identity for your whole account — it works the same whether you\'re buying or selling.'}
+                : 'One referral identity for your whole account - it works the same whether you\'re buying or selling.'}
           </p>
         </div>
         {/* Every table, as one .xlsx with a sheet each — lives with the tables. */}
@@ -772,7 +772,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
               <span style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)' }}>Referral Link</span>
             </div>
             <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
-              Share it to bring people in. Anyone who <strong>signs up</strong> through it is yours for life —
+              Share it to bring people in. Anyone who <strong>signs up</strong> through it is yours for life -
               you earn <strong>7.5% of everything they buy or sell</strong>, forever.
             </p>
             {/* ONE link, not two. An expert used to see their generated-code
@@ -794,8 +794,8 @@ export function Affiliate({ user, notify, view = 'links' }) {
               buttonLabel="Copy"
               icon={<LinkIcon size={15} />}
               hint={profileLink
-                ? 'Opens your public profile, and their signup form fills in automatically — nothing to type or remember.'
-                : 'Their signup form fills in automatically — nothing to type or remember.'}
+                ? 'Opens your public profile, and their signup form fills in automatically - nothing to type or remember.'
+                : 'Their signup form fills in automatically - nothing to type or remember.'}
               onCopy={() => copy(primaryLink, 'Referral link')}
             />
           </div>
@@ -817,12 +817,12 @@ export function Affiliate({ user, notify, view = 'links' }) {
               <p style={{ fontSize: '0.78rem', color: 'var(--mu)', marginBottom: 16 }}>
                 Share these for people to use <strong>at checkout</strong> on <strong>your</strong> sessions,
                 products and subscriptions. You choose each discount, and it comes off your own price
-                before your 70% is worked out — so a bigger discount means a smaller cut.
+                before your 70% is worked out - so a bigger discount means a smaller cut.
               </p>
 
               {couponDraft.length === 0 && !addingCoupon && (
                 <div style={{ padding: '18px 16px', borderRadius: 10, background: 'rgba(255,255,255,0.6)', border: '1px dashed rgba(255,155,81,0.35)', fontSize: '0.8rem', color: 'var(--mu)', marginBottom: 14 }}>
-                  No coupons yet. Add one and share the code — nothing is discounted until you do.
+                  No coupons yet. Add one and share the code - nothing is discounted until you do.
                 </div>
               )}
 
@@ -1077,7 +1077,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
                 </button>
                 <span style={{ fontSize: '0.75rem', color: couponsDirty ? '#c26a1f' : 'var(--mu)' }}>
                   {couponsDirty
-                    ? 'Unsaved changes — nothing is live until you save.'
+                    ? 'Unsaved changes - nothing is live until you save.'
                     : 'A code works only on your own offers, and never grants referral attribution.'}
                 </span>
               </div>
@@ -1165,14 +1165,14 @@ export function Affiliate({ user, notify, view = 'links' }) {
           <div style={{ marginTop: 2 }}><Lightbulb size={16} color="var(--teal)" /></div>
           <div>
             <strong style={{ color: 'var(--teal)' }}>Which one to share?</strong> Send the <em>link</em> to
-            someone who hasn't joined yet — it ties them to you permanently, and pays you 7.5% of
+            someone who hasn't joined yet - it ties them to you permanently, and pays you 7.5% of
             everything they buy or sell from then on.
             {isExpert && savedDiscount > 0 && (
-              <> Send the <em>code</em> to someone about to buy from <em>you</em> — it takes {savedDiscount}%
+              <> Send the <em>code</em> to someone about to buy from <em>you</em> - it takes {savedDiscount}%
               off your own price, so it wins the sale rather than paying you extra.</>
             )}
             {isExpert && savedDiscount === 0 && (
-              <> You have no live coupon right now — add one above to start using it.</>
+              <> You have no live coupon right now - add one above to start using it.</>
             )}
           </div>
         </div>
@@ -1201,7 +1201,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
             fontSize: '0.82rem', color: 'var(--sl)',
           }}>
             <strong style={{ color: 'var(--teal)' }}>Note:</strong> these are affiliate commissions only.
-            Your 70% as the seller is tracked separately and never mixed in here — see Earnings under Selling.
+            Your 70% as the seller is tracked separately and never mixed in here - see Earnings under Selling.
           </div>
         )}
 
@@ -1216,7 +1216,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
             <div style={{ fontFamily: 'var(--fu)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--gd)', marginBottom: 4 }}>
               {pending >= MIN_PAYOUT
                 ? `${formatMoney(pending, user)} ready for withdrawal`
-                : `${formatMoney(pending, user)} pending — ${formatMoney(Math.max(0, MIN_PAYOUT - pending), user)} more needed`}
+                : `${formatMoney(pending, user)} pending - ${formatMoney(Math.max(0, MIN_PAYOUT - pending), user)} more needed`}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--mu)' }}>
               {openRequest
@@ -1256,7 +1256,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
           id="referred" defaultOpen
           title="People You Referred"
           count={referredUsers.length}
-          sub="Joined through your link — you earn 7.5% of everything they buy or sell, for life"
+          sub="Joined through your link - you earn 7.5% of everything they buy or sell, for life"
           action={(
             <button onClick={() => setShowInvite(true)}
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--teal)', color: '#fff', borderRadius: 8, fontFamily: 'var(--fu)', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', flexShrink: 0 }}>
@@ -1302,7 +1302,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
               icon={<Users size={22} color="var(--teal)" />}
               tint="rgba(26,184,160,0.08)"
               title="Nobody referred yet"
-              body="Share your referral link — whoever signs up through it earns you 7.5% for life."
+              body="Share your referral link - whoever signs up through it earns you 7.5% for life."
             />
           )}
         </Collapsible>
@@ -1312,7 +1312,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
           id="redemptions" defaultOpen
           title="Coupon Redemptions"
           count={couponBuyers.length}
-          sub="Buyers who entered your code at checkout. Historical only — a coupon no longer pays a separate commission, since the code is yours and the sale is already yours."
+          sub="Buyers who entered your code at checkout. Historical only - a coupon no longer pays a separate commission, since the code is yours and the sale is already yours."
         >
           {couponBuyers.length > 0 ? (
             <div className="table-scroll">
@@ -1332,7 +1332,7 @@ export function Affiliate({ user, notify, view = 'links' }) {
                         </div>
                       </td>
                       <td style={{ color: 'var(--mu)' }}>{b.count}</td>
-                      <td style={{ color: 'var(--mu)' }}>{b.lastAt ? new Date(b.lastAt).toLocaleDateString() : '—'}</td>
+                      <td style={{ color: 'var(--mu)' }}>{b.lastAt ? new Date(b.lastAt).toLocaleDateString() : '-'}</td>
                       <td style={{ fontWeight: 700, color: 'var(--gl)' }}>{formatCents(b.earned, b.currency)}</td>
                     </tr>
                   ))}

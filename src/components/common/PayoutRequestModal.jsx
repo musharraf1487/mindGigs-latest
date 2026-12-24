@@ -26,7 +26,7 @@ export function PayoutRequestModal({ amountLabel, initialDetails, onClose, onSuc
     setSubmitting(true);
     try {
       await requestPayout(details);
-      notify?.('Your payout request is being processed — we’ve emailed you a confirmation.', 'success');
+      notify?.('Your payout request is being processed - we’ve emailed you a confirmation.', 'success');
       onSuccess?.();
       onClose?.();
     } catch (e) {

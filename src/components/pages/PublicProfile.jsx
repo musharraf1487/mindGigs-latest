@@ -16,6 +16,8 @@ import {
   Twitter,
   Linkedin,
   Youtube,
+  Instagram,
+  Facebook,
   Globe,
   ChevronDown,
   ChevronUp,
@@ -248,7 +250,7 @@ export function OrderSummaryModal({
   // here, so we don't guess. Falls back to the expert's account currency.
   const cur = currencyOf(item?.currency || expert);
   const priceLabel = type === 'subscription'
-    ? (item.price ? `${formatOfferPrice(String(item.price).split('/')[0], cur)}${periodShort}` : `${cur.symbol}—`)
+    ? (item.price ? `${formatOfferPrice(String(item.price).split('/')[0], cur)}${periodShort}` : `${cur.symbol}-`)
     : formatOfferPrice(item.price, cur);
 
   // A valid coupon takes 5% off what the buyer pays. Shown as its own line so
@@ -328,7 +330,7 @@ export function OrderSummaryModal({
               <Price
                 amount={item.price}
                 suffix={type === 'subscription' && item.price ? periodShort : undefined}
-                fallback="—"
+                fallback="-"
               />
             </div>
           </div>
@@ -362,7 +364,7 @@ export function OrderSummaryModal({
               onBlur={onCouponBlur}
             />
             {couponStatus === 'checking' && <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6 }}>Checking code…</div>}
-            {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied — {discountLabel}</div>}
+            {couponStatus === 'valid' && <div style={{ fontSize: '.75rem', color: 'var(--teal)', marginTop: 6 }}>✓ Code applied - {discountLabel}</div>}
             {couponRejectionMessage(couponStatus) && (
               <div style={{ fontSize: '.75rem', color: '#e84444', marginTop: 6 }}>
                 {couponRejectionMessage(couponStatus)}
@@ -401,7 +403,7 @@ export function OrderSummaryModal({
               <Price
                 amount={totalCents / 100}
                 suffix={type === 'subscription' && discountCents === 0 ? periodShort : undefined}
-                fallback="—"
+                fallback="-"
               />
               {discountCents > 0 && type === 'subscription' && (
                 <span style={{ fontSize: '.8rem', fontWeight: 600, color: 'var(--mu)' }}>
@@ -412,13 +414,13 @@ export function OrderSummaryModal({
           </div>
           {discountCents > 0 && type === 'subscription' && (
             <div style={{ fontSize: '.75rem', color: 'var(--mu)', marginTop: 6, textAlign: 'right' }}>
-              Then {priceLabel} — the discount applies to your first {period === 'year' ? 'year' : 'month'}.
+              Then {priceLabel} - the discount applies to your first {period === 'year' ? 'year' : 'month'}.
             </div>
           )}
           {/* Honesty line: the converted figures above are a guide; the card is
               charged in the listing currency (USD). One sentence, muted. */}
           <div className="mg-price-note" style={{ marginTop: 10 }}>
-            Converted prices are indicative — your card is charged in US dollars,
+            Converted prices are indicative - your card is charged in US dollars,
             and your bank or Stripe may convert at its own rate at checkout.
           </div>
         </div>
@@ -839,7 +841,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
   const blockSelfPurchase = () => {
     if (!isOwnProfile) return false;
-    notify("This is your own profile — you can't buy from yourself.", 'warn');
+    notify("This is your own profile - you can't buy from yourself.", 'warn');
     return true;
   };
 
@@ -867,7 +869,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         document.execCommand('copy');
         document.body.removeChild(ta);
       }
-      notify('Offer link copied — share it to send someone straight to this offer.', 'success');
+      notify('Offer link copied - share it to send someone straight to this offer.', 'success');
     } catch {
       notify('Could not copy the link. Long-press it to copy manually.', 'error');
     }
@@ -908,7 +910,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     if (blockSelfPurchase()) return;
     if (!String(sub.price ?? '').trim()) { notify('Invalid subscription price.', 'error'); return; }
     if (isExplicitlyFree(sub.price)) {
-      notify("You're subscribed — no payment required!", 'success');
+      notify("You're subscribed - no payment required!", 'success');
       return;
     }
     // Non-free — pause on the Order Summary modal rather than charging immediately.
@@ -953,7 +955,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           product.deliveryLink || product.fileUrl || null,
           currentUser.uid
         );
-        notify('You now have access — check your email for the details.', 'success');
+        notify('You now have access - check your email for the details.', 'success');
       } catch (err) {
         notify(err.message || 'Failed to complete your free purchase. Please try again.', 'error');
       } finally {
@@ -1426,7 +1428,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
             {/* Social links — recognisable round icon buttons, each rendered
                 only when the expert filled that field in. */}
-            {(hasBlog || expert.twitter || expert.linkedin || expert.youtube || expert.website) && (
+            {(hasBlog || expert.twitter || expert.linkedin || expert.youtube || expert.instagram || expert.facebook || expert.tiktok || expert.website) && (
               <div className="pp2-social" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 168 }}>
                 {hasBlog && (
                   <a href={`/${expert.handle}/blog`} onClick={(e) => { e.preventDefault(); nav('blog', { expertId: expert?.id || expert?.uid, expert }); }} title="Blog" aria-label="Blog" style={SOCIAL_ICON_BTN}>
@@ -1441,6 +1443,23 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                 {expert.linkedin && (
                   <a href={expert.linkedin.startsWith('http') ? expert.linkedin : `https://${expert.linkedin}`} target="_blank" rel="noopener noreferrer" title="LinkedIn" aria-label="LinkedIn" style={SOCIAL_ICON_BTN}>
                     <Linkedin size={18} color="#0A66C2" />
+                  </a>
+                )}
+                {expert.instagram && (
+                  <a href={expert.instagram.startsWith('http') ? expert.instagram : `https://${expert.instagram}`} target="_blank" rel="noopener noreferrer" title="Instagram" aria-label="Instagram" style={SOCIAL_ICON_BTN}>
+                    <Instagram size={18} color="#E4405F" />
+                  </a>
+                )}
+                {expert.facebook && (
+                  <a href={expert.facebook.startsWith('http') ? expert.facebook : `https://${expert.facebook}`} target="_blank" rel="noopener noreferrer" title="Facebook" aria-label="Facebook" style={SOCIAL_ICON_BTN}>
+                    <Facebook size={18} color="#1877F2" />
+                  </a>
+                )}
+                {expert.tiktok && (
+                  <a href={expert.tiktok.startsWith('http') ? expert.tiktok : `https://${expert.tiktok}`} target="_blank" rel="noopener noreferrer" title="TikTok" aria-label="TikTok" style={SOCIAL_ICON_BTN}>
+                    <svg viewBox="0 0 24 24" width={18} height={18} fill="var(--gd)" aria-hidden="true">
+                      <path d="M16.6 5.82s.51.5 0 0A4.278 4.278 0 0 1 15.54 3h-3.09v12.4a2.592 2.592 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.34-1.48z" />
+                    </svg>
                   </a>
                 )}
                 {expert.youtube && (
@@ -1477,7 +1496,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                     background: 'rgba(25,181,166,0.06)', border: '1px solid rgba(25,181,166,0.15)',
                   }}>
                     <p style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--teal)', margin: 0, lineHeight: 1.5 }}>
-                      ✓ Subscribed to {firstName}'s newsletter — check your inbox for a confirmation.
+                      ✓ Subscribed to {firstName}'s newsletter - check your inbox for a confirmation.
                     </p>
                   </div>
                 ) : (
@@ -2143,7 +2162,7 @@ function SharePanel({ link, isPromo, expertName, handle, myCode, notify, onClose
   const copy = () => {
     navigator.clipboard.writeText(link);
     notify(isPromo
-      ? 'Promo link copied — anyone who signs up through it is credited to you.'
+      ? 'Promo link copied - anyone who signs up through it is credited to you.'
       : 'Profile link copied!');
   };
 
@@ -2170,7 +2189,7 @@ function SharePanel({ link, isPromo, expertName, handle, myCode, notify, onClose
           </div>
           <div style={{ fontSize: '0.76rem', color: 'var(--mu)', marginTop: 3, lineHeight: 1.45 }}>
             {isPromo
-              ? <>Opens {expertName}'s profile. Anyone who signs up through it is yours for life — you earn 7.5% of everything they buy or sell.</>
+              ? <>Opens {expertName}'s profile. Anyone who signs up through it is yours for life - you earn 7.5% of everything they buy or sell.</>
               : <>Send anyone straight to {expertName}'s profile.</>}
           </div>
         </div>

@@ -96,7 +96,7 @@ export const EMAIL_DEFAULTS = {
 export const EMAIL_TEMPLATES = {
   plain: {
     label: 'Plain',
-    hint: 'Looks like a personal email. No header, no card — just your words, pictures and videos.',
+    hint: 'Looks like a personal email. No header, no card - just your words, pictures and videos.',
     patch: {
       template: 'plain', pageBackground: '#FFFFFF', cardBackground: '#FFFFFF', cornerRadius: 0,
       showBrandBar: false, showAuthor: false, showSubjectHeading: false, showCta: false,

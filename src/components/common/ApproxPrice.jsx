@@ -39,7 +39,7 @@ export function ApproxPrice({ amount, from, style }) {
 
   return (
     <span
-      title={`Approximate, at today's rate. You'll be charged ${currencyOf(from).code} — your bank or Stripe converts at their own rate.`}
+      title={`Approximate, at today's rate. You'll be charged ${currencyOf(from).code} - your bank or Stripe converts at their own rate.`}
       style={{
         display: 'block',
         fontSize: '0.72rem',

@@ -203,7 +203,7 @@ export function categoryBlurb(name) {
     ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
     : list[0];
   return `Book a 1:1 video session with a verified ${cat} expert for help with ${tail}. `
-    + 'Compare real profiles, sessions and pricing, then book in minutes — no agencies, no retainers.';
+    + 'Compare real profiles, sessions and pricing, then book in minutes - no agencies, no retainers.';
 }
 
 /**

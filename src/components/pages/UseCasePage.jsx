@@ -5,7 +5,7 @@ import {
   Megaphone, Users, Link2, DollarSign, Store, GraduationCap, Target,
   Wallet, Percent,
 } from 'lucide-react';
-import { SiteNavbar } from '../common/SiteNavbar';
+import { HomeNewNav } from './HomeNew';
 import { SiteFooter } from '../common/SiteFooter';
 import { useCaseBySlug, SHARED_TESTIMONIAL } from '../../data/useCases';
 
@@ -25,7 +25,7 @@ const ICONS = {
 const SETUP_STEPS = [
   { title: 'Create your page', text: 'Sign up free and claim your personal mindGigs link in a couple of minutes.' },
   { title: 'Add what you offer', text: 'List your sessions, packages, and products, and set your own prices.' },
-  { title: 'Set your availability', text: 'Open only the hours you want to work — bookings can only land in those slots.' },
+  { title: 'Set your availability', text: 'Open only the hours you want to work - bookings can only land in those slots.' },
   { title: 'Share your link', text: 'Drop it in your bio, your emails, and anywhere your audience already is.' },
   { title: 'Get booked and paid', text: 'Clients pay upfront, the video call link is created for you, and you keep 70%.' },
 ];
@@ -88,7 +88,12 @@ export function UseCasePage({ nav, onLogin, slug }) {
 
   return (
     <div className="ucg-root">
-      <SiteNavbar nav={nav} onLogin={onLogin} />
+      <HomeNewNav
+        nav={nav}
+        onLogin={onLogin}
+        onSection={(id) => nav('homenew', { hash: id })}
+        onBrand={() => nav('homenew')}
+      />
 
       {!entry ? (
         <NotFound nav={nav} />
@@ -156,7 +161,7 @@ export function UseCasePage({ nav, onLogin, slug }) {
               <div className="mg-head mg-reveal">
                 <span className="mg-pill">What you can offer</span>
                 <h2>Everything {persona} sell, <em>in one place</em></h2>
-                <p>Offer one, or all of them, from the same link — no website, no extra tools.</p>
+                <p>Offer one, or all of them, from the same link - no website, no extra tools.</p>
               </div>
               <div className="ucg-offer-grid">
                 {entry.offerings.map(({ icon, title, text }) => {
@@ -280,7 +285,7 @@ export function UseCasePage({ nav, onLogin, slug }) {
           {/* ── FINAL CTA ── */}
           <section className="mg-final">
             <h2>Start earning on <span>mindGigs</span> today</h2>
-            <p>Free to set up. You only pay when you get paid — and you keep 70% of everything.</p>
+            <p>Free to set up. You only pay when you get paid - and you keep 70% of everything.</p>
             <div className="mg-final-ctas">
               <a href={CTA_URL} className="mg-btn mg-btn-teal">
                 Get started free <ArrowRight style={{ width: 18, height: 18 }} />

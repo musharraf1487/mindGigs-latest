@@ -107,7 +107,7 @@ function OfferModal({ offer, onSave, onClose }) {
               </div>
               <div className="mg-field-hint" style={{ color: showCategoryError ? '#e84444' : 'var(--mu)' }}>
                 {showCategoryError
-                  ? 'Pick an offer type — it decides where this appears on your public profile.'
+                  ? 'Pick an offer type - it decides where this appears on your public profile.'
                   : 'Sessions, subscriptions and products each get their own section on your profile.'}
               </div>
             </div>
@@ -331,7 +331,7 @@ export function Offers({ user, notify }) {
       }
       notify && notify('Offer link copied to clipboard!', 'success');
     } catch {
-      notify && notify(`Couldn't copy automatically — your link is ${link}`, 'error');
+      notify && notify(`Couldn't copy automatically - your link is ${link}`, 'error');
     }
   };
 

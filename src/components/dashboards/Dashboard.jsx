@@ -182,7 +182,7 @@ function StartSellingCard({ onStart }) {
           Start Selling on mindGigs
         </div>
         <div style={{ fontSize: '0.86rem', color: 'var(--sl)', marginTop: 4 }}>
-          Share your expertise and earn 70% of every sale. Same account — nothing to switch, nothing to re-create.
+          Share your expertise and earn 70% of every sale. Same account - nothing to switch, nothing to re-create.
         </div>
       </div>
       <button className="btn btn-gr" onClick={onStart} style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -323,8 +323,8 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
               type="button"
               onClick={onStartSelling}
               className={`rail-btn sell-cta-rail${active === ACTIVATION_KEY ? ' is-active' : ''}`}
-              title="Start selling — become an Expert"
-              aria-label="Start selling — become an Expert"
+              title="Start selling - become an Expert"
+              aria-label="Start selling - become an Expert"
             >
               <TrendingUp size={17} />
             </button>
@@ -365,7 +365,7 @@ function Sidebar({ navItems, groups, active, setActive, nav, logout, user, isExp
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, justifyContent: collapsed ? 'center' : 'flex-start' }}>
           <div
-            title={collapsed ? `${user?.name} — ${roleLine}` : undefined}
+            title={collapsed ? `${user?.name} - ${roleLine}` : undefined}
             style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(26,184,160,0.1)', border: '1px solid rgba(26,184,160,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
           >
             <Briefcase size={15} color="var(--teal)" />

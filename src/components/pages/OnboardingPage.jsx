@@ -44,6 +44,9 @@ const SOCIAL_OPTIONS = [
   { key: 'linkedin', label: 'LinkedIn', placeholder: 'https://linkedin.com/in/yourname' },
   { key: 'twitter', label: 'X (Twitter)', placeholder: 'https://x.com/yourhandle' },
   { key: 'youtube', label: 'YouTube', placeholder: 'https://youtube.com/@yourchannel' },
+  { key: 'instagram', label: 'Instagram', placeholder: 'https://instagram.com/yourhandle' },
+  { key: 'facebook', label: 'Facebook', placeholder: 'https://facebook.com/yourpage' },
+  { key: 'tiktok', label: 'TikTok', placeholder: 'https://tiktok.com/@yourhandle' },
   { key: 'whatsapp', label: 'WhatsApp', placeholder: 'e.g. 15551234567 (country code, no + or spaces)' },
   { key: 'website', label: 'Website', placeholder: 'https://yoursite.com' },
 ];
@@ -276,7 +279,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
     // enforced at the one point it matters — and sends them back to the step
     // holding the field, the same way the booking-window check does.
     if (bioOverLimit) {
-      notify(`Your bio is ${bioWords} words — the limit is ${BIO_MAX_WORDS}. Trim it to continue.`, 'warn');
+      notify(`Your bio is ${bioWords} words - the limit is ${BIO_MAX_WORDS}. Trim it to continue.`, 'warn');
       setStep(0);
       return;
     }
@@ -377,6 +380,9 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
         linkedin: socialValue('linkedin') || null,
         twitter: socialValue('twitter') || null,
         youtube: socialValue('youtube') || null,
+        instagram: socialValue('instagram') || null,
+        facebook: socialValue('facebook') || null,
+        tiktok: socialValue('tiktok') || null,
         whatsapp: socialValue('whatsapp').replace(/\D/g, '') || null,
         website: socialValue('website') || null,
         rating: userData?.rating ?? 0,
@@ -418,7 +424,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
       if (refreshUserData) await refreshUserData();
 
       notify(becomingExpert
-        ? "You're an expert now — your profile is live and your selling tools are in the sidebar."
+        ? "You're an expert now - your profile is live and your selling tools are in the sidebar."
         : 'Profile live! Your page is ready.');
       if (onDone) onDone(); else nav('dashboard');
     } catch (err) {
@@ -463,7 +469,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
           </p>
           {becomingExpert && (
             <p style={{ fontSize: '.8rem', color: 'var(--mu)', marginTop: 10, maxWidth: 460, marginLeft: 'auto', marginRight: 'auto' }}>
-              You'll keep your account, bookings and referral code — this adds selling to it.
+              You'll keep your account, bookings and referral code - this adds selling to it.
               Your selling tools appear in the sidebar the moment you finish.
             </p>
           )}
@@ -527,7 +533,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                   minHeight={140}
                 />
                 <span style={{ fontSize: '.72rem', color: bioOverLimit ? '#e0554f' : 'var(--mu)', float: 'right' }}>
-                  {bioWords}/{BIO_MAX_WORDS} words{bioOverLimit ? ' — too long to save' : ''}
+                  {bioWords}/{BIO_MAX_WORDS} words{bioOverLimit ? ' - too long to save' : ''}
                 </span>
               </div>
 
@@ -580,7 +586,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                   onChange={(e) => setCategoryChoice(e.target.value || null)}
                 >
                   <option value="">
-                    {suggestedCategory ? `Suggested — ${suggestedCategory}` : 'Suggest one from my bio and tags'}
+                    {suggestedCategory ? `Suggested - ${suggestedCategory}` : 'Suggest one from my bio and tags'}
                   </option>
                   {EXPERT_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
@@ -590,7 +596,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                   {categoryChoice
                     ? `Clients browsing ${categoryChoice} will find you here`
                     : suggestedCategory
-                      ? `We'll list you under ${suggestedCategory} — pick another if that's not right`
+                      ? `We'll list you under ${suggestedCategory} - pick another if that's not right`
                       : 'Add a headline, bio or tags and we\'ll suggest one'}
                 </span>
               </div>
@@ -671,7 +677,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                 </div>
                 <p style={{ fontSize: '.8rem', color: 'var(--mu)', lineHeight: 1.5 }}>
                   When can clients book sessions with you? Slot length and buffers live in
-                  Settings — the defaults work for most experts.
+                  Settings - the defaults work for most experts.
                 </p>
               </div>
 
@@ -699,7 +705,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                       Connect Google Calendar
                     </button>
                     <span style={{ fontSize: '.78rem', color: 'var(--mu)' }}>
-                      Optional — hides your busy times from your booking page.
+                      Optional - hides your busy times from your booking page.
                     </span>
                   </>
                 )}
@@ -725,7 +731,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                     }}
                   >
                     Busy times on your own calendar are hidden from your booking page, so nobody
-                    books over something you already have. mindGigs only reads free/busy — never
+                    books over something you already have. mindGigs only reads free/busy - never
                     event details. The consent screen opens in a new tab, so you won't lose
                     anything you've entered here, and bookings work fine without it.
                   </div>
@@ -760,7 +766,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                 </button>
               </div>
               <p style={{ fontSize: '.82rem', color: 'var(--mu)', marginBottom: 20 }}>
-                You can fill in multiple offer types — all non-empty ones will be saved.
+                You can fill in multiple offer types - all non-empty ones will be saved.
               </p>
 
               {/* Asked before any price is typed, so the numbers below mean what
@@ -770,12 +776,12 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                 <label className="label">Currency</label>
                 <select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
                   {CURRENCY_OPTIONS.map((c) => (
-                    <option key={c.code} value={c.code}>{c.symbol} — {c.label} ({c.code})</option>
+                    <option key={c.code} value={c.code}>{c.symbol} - {c.label} ({c.code})</option>
                   ))}
                 </select>
                 <span style={{ display: 'block', marginTop: 6, fontSize: '.75rem', color: 'var(--mu)' }}>
                   Every price you set below is in this currency. Buyers can still pay in their
-                  own — Stripe converts at checkout.
+                  own - Stripe converts at checkout.
                 </span>
               </div>
 
@@ -828,7 +834,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                   </div>
                   <label style={{ display: 'block', border: '2px dashed rgba(25, 181, 166, .2)', borderRadius: 'var(--rsm)', padding: 24, textAlign: 'center', cursor: 'pointer', background: 'var(--gmt)', marginBottom: 16, color: 'var(--teal)' }}>
                     <div style={{ marginBottom: 8 }}><Paperclip size={24} style={{ margin: '0 auto' }} /></div>
-                    <div style={{ fontSize: '.82rem', color: 'var(--mu)' }}>{productFile ? productFile.name : 'Upload file (PDF, ZIP, DOC) — optional'}</div>
+                    <div style={{ fontSize: '.82rem', color: 'var(--mu)' }}>{productFile ? productFile.name : 'Upload file (PDF, ZIP, DOC) - optional'}</div>
                     <input type="file" style={{ display: 'none' }} accept=".pdf,.zip,.doc,.docx" onChange={handleProductFileChange} ref={productFileInputRef} />
                   </label>
                 </>
@@ -840,7 +846,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
               {offerTab === 0 && (
                 <>
                   <div style={{ background: 'rgba(25,181,166,0.05)', border: '1px solid rgba(25,181,166,0.15)', borderRadius: 10, padding: '12px 16px', marginBottom: 20, fontSize: '.82rem', color: 'var(--sl)' }}>
-                    Use this for anything you sell — 1:1 sessions, workshops, courses, consulting packages, group programs, and more. Add as many as you like.
+                    Use this for anything you sell - 1:1 sessions, workshops, courses, consulting packages, group programs, and more. Add as many as you like.
                   </div>
                   {customOffers.map((offer, i) => (
                     <div
@@ -869,7 +875,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                       </div>
                       <div className="field">
                         <label className="label">Price ({currency})</label>
-                        <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 499 — leave blank if free or contact-based" value={offer.price} onChange={(v) => updateCustomOffer(i, 'price', v)} />
+                        <PriceInput currency={currency} type="number" min="0" placeholder="e.g. 499 - leave blank if free or contact-based" value={offer.price} onChange={(v) => updateCustomOffer(i, 'price', v)} />
                       </div>
                       <div className="field" style={{ marginBottom: 0 }}>
                         <label className="label">Description</label>
@@ -910,7 +916,7 @@ export function OnboardingPage({ nav, notify, addExpert, becomingExpert = false,
                       >
                         {!highlightImagePreview && <Award size={22} color="var(--teal)" />}
                       </div>
-                      <div style={{ fontSize: '.82rem', color: 'var(--mu)' }}>{highlightImageFile ? highlightImageFile.name : 'Upload image (PNG, JPG) — optional'}</div>
+                      <div style={{ fontSize: '.82rem', color: 'var(--mu)' }}>{highlightImageFile ? highlightImageFile.name : 'Upload image (PNG, JPG) - optional'}</div>
                       <input type="file" style={{ display: 'none' }} accept="image/png,image/jpeg" onChange={handleHighlightImageChange} ref={highlightImageInputRef} />
                     </label>
                   </div>

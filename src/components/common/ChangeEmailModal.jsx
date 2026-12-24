@@ -166,7 +166,7 @@ export function ChangeEmailModal({ onClose, notify }) {
               </div>
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--mu)', lineHeight: 1.6, marginBottom: 24 }}>
-              Sign in with the new address from now on — your old one no longer
+              Sign in with the new address from now on - your old one no longer
               works. Your password is unchanged. Closing this refreshes the page
               so everything shows the new address.
             </div>
@@ -176,7 +176,7 @@ export function ChangeEmailModal({ onClose, notify }) {
           <form onSubmit={handleSubmit}>
             <div style={{ fontSize: '0.82rem', color: 'var(--mu)', marginBottom: 18, lineHeight: 1.55 }}>
               This changes the address you sign in with, straight away. Check it
-              carefully — you'll need to be able to receive email there.
+              carefully - you'll need to be able to receive email there.
             </div>
             <div style={{ marginBottom: 16 }}>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: 'var(--gd)', marginBottom: 6 }}>Current Email</label>

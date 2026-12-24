@@ -22,7 +22,7 @@ import '../../styles/about.css';
 const TIMELINE = [
   {
     year: '2009',
-    title: 'A book that barely sold — and changed everything',
+    title: 'A book that barely sold - and changed everything',
     body: 'Our lead investor had spent a decade working out how to make money from the internet. People kept asking him the same questions, so he wrote a book to help them. The book earned less than $1,000 in royalties. The consulting and work that came from it brought in more than $400,000.',
   },
   {
@@ -33,7 +33,7 @@ const TIMELINE = [
   {
     year: '2026',
     title: 'AI changed what was possible',
-    body: 'When AI changed how software and marketing get done, he hired an intern, and one developer built a strong prototype in six weeks. We knew we were on to something, and brought in co-founders: a CEO, a COO, a CMO and a CTO — the core of mindGigs today.',
+    body: 'When AI changed how software and marketing get done, he hired an intern, and one developer built a strong prototype in six weeks. We knew we were on to something, and brought in co-founders: a CEO, a COO, a CMO and a CTO - the core of mindGigs today.',
   },
 ];
 
@@ -152,7 +152,7 @@ export function About({ nav, onLogin }) {
             <h2>The more known you become, the more people ask for <em>free advice</em></h2>
             <p>
               This is even harder in developing markets, where people are not yet used to
-              paying for knowledge. You may think you are not an expert — but everyone knows
+              paying for knowledge. You may think you are not an expert - but everyone knows
               something, or knows someone, that is worth paying for.
             </p>
           </div>
@@ -168,7 +168,7 @@ export function About({ nav, onLogin }) {
           <div className="hn-head mg-reveal">
             <span className="hn-eyebrow">How you can earn</span>
             <h2>Two ways to earn on mindGigs</h2>
-            <p>We have not seen a model quite like this. Even without a job today, you can start — invite authors and influencers who bring their own buyers, or bring buyers to the experts already here.</p>
+            <p>We have not seen a model quite like this. Even without a job today, you can start - invite authors and influencers who bring their own buyers, or bring buyers to the experts already here.</p>
           </div>
           <div className="ab-earn">
             {EARN.map(({ icon: Icon, title, body }) => (
@@ -229,7 +229,7 @@ export function About({ nav, onLogin }) {
           <h2>Help us get better</h2>
           <p>
             mindGigs is not perfect yet, and we know we can improve. This will not be an easy
-            journey — we will keep going, whether it takes another month, another year or another
+            journey - we will keep going, whether it takes another month, another year or another
             decade. But we need your help to spread the word.
           </p>
           <a className="ab-mail" href="mailto:imagine@mindgigs.com">
@@ -238,7 +238,7 @@ export function About({ nav, onLogin }) {
           <div className="ab-close-cta">
             <button className="mg-btn mg-btn-teal" onClick={startSelling}>Start earning on mindGigs</button>
           </div>
-          <p className="ab-sign">— The mindGigs team</p>
+          <p className="ab-sign">- The mindGigs team</p>
         </div>
       </section>
 

@@ -16,7 +16,7 @@ const FUNCTIONS_URL = import.meta.env.VITE_FUNCTIONS_URL || '';
  */
 export async function initiatePayment(bookingId, amount, email) {
   if (!FUNCTIONS_URL) {
-    console.warn('[Stripe] VITE_FUNCTIONS_URL not set — cannot process real payments.');
+    console.warn('[Stripe] VITE_FUNCTIONS_URL not set - cannot process real payments.');
     throw new Error('Payment system is not configured. Please contact support.');
   }
 

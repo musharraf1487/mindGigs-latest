@@ -312,7 +312,7 @@ function VideoSection({ block, email, onChange }) {
             style={{ maxWidth: 420, margin: '0 auto', textAlign: 'center' }}
           />
           <div style={{ fontSize: '0.72rem', color: '#9CA3AF', marginTop: 8 }}>
-            Sent as a clickable thumbnail — inboxes don't play video.
+            Sent as a clickable thumbnail - inboxes don't play video.
           </div>
         </div>
       </div>
@@ -333,7 +333,7 @@ function VideoSection({ block, email, onChange }) {
             width: '100%', aspectRatio: '16 / 9', borderRadius: block.radius ?? 8, background: '#0F172A',
             display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9CA3AF', fontSize: '0.78rem',
           }}>
-            No thumbnail yet — upload one in the panel
+            No thumbnail yet - upload one in the panel
           </div>
         )}
         <span style={{
@@ -589,7 +589,7 @@ export default function BroadcastComposerCore({ value, onChange, onPreview, onUp
           >
             {blocks.length === 0 && (
               <div style={{ padding: '44px 24px', textAlign: 'center', color: '#9CA3AF', fontSize: '0.85rem' }}>
-                {isPost ? 'Empty post — add your first section below.' : 'Empty email — add your first section below.'}
+                {isPost ? 'Empty post - add your first section below.' : 'Empty email - add your first section below.'}
               </div>
             )}
 

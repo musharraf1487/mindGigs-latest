@@ -124,7 +124,7 @@ export function SubscribersPanel({ expertId, subscribers, stats, onChanged, noti
             rows={4}
             value={pasted}
             onChange={(e) => setPasted(e.target.value)}
-            placeholder={'one@example.com\ntwo@example.com — or comma-separated, up to 200 at a time'}
+            placeholder={'one@example.com\ntwo@example.com - or comma-separated, up to 200 at a time'}
           />
           <div className="nlc-hint" style={{ marginBottom: 10 }}>
             Only add people who asked to hear from you. Addresses that bounced before stay off the list.
@@ -141,7 +141,7 @@ export function SubscribersPanel({ expertId, subscribers, stats, onChanged, noti
       {rows.length === 0 ? (
         <div className="nlb-empty">
           {subscribers.length === 0
-            ? 'No subscribers yet. Share your profile — the signup box sits under your bio.'
+            ? 'No subscribers yet. Share your profile - the signup box sits under your bio.'
             : 'Nobody matches that.'}
         </div>
       ) : rows.map((sub) => (

@@ -39,8 +39,8 @@ export function Analytics({ user }) {
     // "which channel costs us most". The AMOUNTS can't be — those bucket.
     return {
       channelCost: [
-        { key: 'sellerReferrer', label: 'Lifetime — referred seller sold', amount: groupByCurrency(commissions, (c) => (c.sellerReferrerAmount || 0) / 100, (c) => c.currency), sortBy: sums.sellerReferrer, pct: paid > 0 ? (sums.sellerReferrer / paid) * 100 : 0 },
-        { key: 'buyerReferrer', label: 'Lifetime — referred buyer bought', amount: groupByCurrency(commissions, (c) => (c.buyerReferrerAmount || 0) / 100, (c) => c.currency), sortBy: sums.buyerReferrer, pct: paid > 0 ? (sums.buyerReferrer / paid) * 100 : 0 },
+        { key: 'sellerReferrer', label: 'Lifetime - referred seller sold', amount: groupByCurrency(commissions, (c) => (c.sellerReferrerAmount || 0) / 100, (c) => c.currency), sortBy: sums.sellerReferrer, pct: paid > 0 ? (sums.sellerReferrer / paid) * 100 : 0 },
+        { key: 'buyerReferrer', label: 'Lifetime - referred buyer bought', amount: groupByCurrency(commissions, (c) => (c.buyerReferrerAmount || 0) / 100, (c) => c.currency), sortBy: sums.buyerReferrer, pct: paid > 0 ? (sums.buyerReferrer / paid) * 100 : 0 },
         { key: 'couponOwner', label: 'Coupon used at checkout', amount: groupByCurrency(commissions, (c) => (c.couponOwnerAmount || 0) / 100, (c) => c.currency), sortBy: sums.couponOwner, pct: paid > 0 ? (sums.couponOwner / paid) * 100 : 0 },
       ].sort((a, b) => b.sortBy - a.sortBy),
       marginStats: {
@@ -220,7 +220,7 @@ export function Analytics({ user }) {
             fontSize: '0.78rem', color: 'var(--sl)',
           }}>
             <strong style={{ color: '#e84444' }}>{marginStats.negative}</strong> sale
-            {marginStats.negative === 1 ? '' : 's'} paid out more than the platform collected —
+            {marginStats.negative === 1 ? '' : 's'} paid out more than the platform collected -
             both lifetime referrers plus a coupon on the same sale. Consider a payout floor if this grows.
           </div>
         )}
@@ -266,7 +266,7 @@ export function Analytics({ user }) {
                 {topAffiliates.map((u, i) => (
                   <tr key={u.id}>
                     <td style={{ color: 'var(--mu)', fontFamily: 'var(--fu)', fontWeight: 700 }}>#{i + 1}</td>
-                    <td style={{ fontWeight: 600 }}>{u.name || '—'}</td>
+                    <td style={{ fontWeight: 600 }}>{u.name || '-'}</td>
                     {/* isExpert, not role — since the single-login merge `role`
                         only records what they picked at signup, so a buyer who
                         later set up a seller profile still reads 'client'. */}

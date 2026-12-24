@@ -256,8 +256,8 @@ function landingBody(experts) {
     + '<p>Helping authors, experts, influencers and publishers monetize their knowledge, expertise, and audience.</p>'
     + (experts.length ? `<h2>Featured Experts</h2>${expertList(experts.slice(0, LANDING_EXPERT_CAP))}` : '')
     + (experts.length > LANDING_EXPERT_CAP ? `<p><a href="/experts">See all ${experts.length} experts</a></p>` : '')
-    + '<h2>How it works</h2><ol><li>Pick your expert — browse verified experts and trusted specialties.</li>'
-    + '<li>Book a session — choose a time that works for you.</li><li>Meet face to face over video and get your answer.</li></ol>';
+    + '<h2>How it works</h2><ol><li>Pick your expert - browse verified experts and trusted specialties.</li>'
+    + '<li>Book a session - choose a time that works for you.</li><li>Meet face to face over video and get your answer.</li></ol>';
 }
 
 function directoryBody(category, experts) {
@@ -429,12 +429,12 @@ function useCaseBody(entry) {
 
   const offerHtml = offerings.length
     ? `<h2>What you can offer</h2><ul>`
-      + offerings.map((o) => `<li><strong>${esc(o.title)}</strong> — ${esc(o.text)}</li>`).join('')
+      + offerings.map((o) => `<li><strong>${esc(o.title)}</strong> - ${esc(o.text)}</li>`).join('')
       + `</ul>`
     : '';
 
   const setupHtml = `<h2>How to get started</h2><ol>`
-    + `<li>Create your page — claim your personal mindGigs link.</li>`
+    + `<li>Create your page - claim your personal mindGigs link.</li>`
     + `<li>Add what you offer and set your own prices.</li>`
     + `<li>Set your availability so bookings land only when you want to work.</li>`
     + `<li>Share your link anywhere your audience already is.</li>`

@@ -1,6 +1,5 @@
 import React from 'react';
-import { useAuth } from '../../context/AuthContext';
-import { ProfileMenu } from '../common/ProfileMenu';
+import { HomeNewNav } from './HomeNew';
 import { Snowfall } from '../common/Snowfall';
 import '../../styles/info.css';
 
@@ -28,7 +27,7 @@ const SECTIONS = [
         num: '01',
         category: 'For experts',
         title: 'How to create your profile & sell your knowledge and services',
-        desc: 'Five steps from signup to your first paid session — profile, verification, pricing, catalog, and going live.',
+        desc: 'Five steps from signup to your first paid session - profile, verification, pricing, catalog, and going live.',
         readTime: '6 min read',
         href: '/guides/how-to-create-your-profile-and-sell-your-knowledge.pdf',
       },
@@ -36,7 +35,7 @@ const SECTIONS = [
         num: '02',
         category: 'For clients',
         title: 'How to buy as a client',
-        desc: 'Find a verified expert, book a slot, and meet face to face — the whole flow in four steps.',
+        desc: 'Find a verified expert, book a slot, and meet face to face - the whole flow in four steps.',
         readTime: '4 min read',
         href: '/guides/how-to-buy-as-a-client.pdf',
       },
@@ -44,7 +43,7 @@ const SECTIONS = [
         num: '03',
         category: 'For affiliates',
         title: 'How to earn as an affiliate',
-        desc: 'Get your personal code, share it anywhere, and earn 7.5% on every sale it drives — plus lifetime earnings on experts you onboard.',
+        desc: 'Get your personal code, share it anywhere, and earn 7.5% on every sale it drives - plus lifetime earnings on experts you onboard.',
         readTime: '5 min read',
         href: '/guides/how-to-earn-as-an-affiliate.pdf',
       },
@@ -58,7 +57,7 @@ const SECTIONS = [
         num: '04',
         category: 'Sessions',
         title: 'One-on-one video calls, explained',
-        desc: 'How private HD sessions work — booking, invites, the room itself, and follow-ups.',
+        desc: 'How private HD sessions work - booking, invites, the room itself, and follow-ups.',
         readTime: '3 min read',
         href: null,
       },
@@ -83,14 +82,6 @@ const SECTIONS = [
 ];
 
 const TOTAL = SECTIONS.reduce((n, s) => n + s.articles.length, 0);
-
-const NAV_LINK_BTN = {
-  background: 'none',
-  border: 'none',
-  cursor: 'pointer',
-  fontSize: '0.875rem',
-  fontWeight: 500,
-};
 
 /**
  * One index entry. An <a> over the whole row when the article exists, so it is
@@ -128,7 +119,7 @@ function IndexRow({ article }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`${title} — ${category}, ${readTime}, PDF, opens in a new tab`}
+      aria-label={`${title} - ${category}, ${readTime}, PDF, opens in a new tab`}
     >
       {inner}
     </a>
@@ -136,8 +127,6 @@ function IndexRow({ article }) {
 }
 
 export function InfoPage({ nav, onLogin }) {
-  const { currentUser, userData } = useAuth();
-  const isLoggedIn = !!currentUser && !!userData?.role;
 
   return (
     <div className="info-root">
@@ -147,52 +136,21 @@ export function InfoPage({ nav, onLogin }) {
           away with the hero. */}
       <div className="info-snow"><Snowfall /></div>
 
-      {/* The shared floating navbar, as on the directory and profile pages —
-          this is a public page and gets the same way back into the site. */}
-      <nav className="lb-nav">
-        <div className="lb-nav-inner" style={{ maxWidth: 1280, padding: '0 32px' }}>
-          <button
-            className="lb-brand"
-            style={{ color: '#fff', fontWeight: 800 }}
-            onClick={() => nav('landingboard')}
-          >
-            mind<span style={{ color: 'var(--teal)' }}>G</span>igs
-          </button>
-
-          <div className="lb-nav-links">
-            <button onClick={() => nav('landingboard')} className="lb-nav-link" style={NAV_LINK_BTN}>Home</button>
-            <button onClick={() => nav('experts')} className="lb-nav-link" style={NAV_LINK_BTN}>Experts</button>
-            <button onClick={() => nav('makemoney')} className="lb-nav-link" style={NAV_LINK_BTN}>Make Money</button>
-            {/* Current page — a label, not a control, so nobody tabs to a link
-                that goes where they already are. */}
-            <span className="lb-nav-link" style={{ opacity: 1, color: 'var(--teal)', fontWeight: 700 }} aria-current="page">Help</span>
-            {/* A section of the home page, not a page — a real href so it works
-                middle-clicked and copied. LandingBoard scrolls to the hash on
-                mount, which is what makes the anchor survive the navigation. */}
-            <a href="/#lb-faqs" className="lb-nav-link">FAQs</a>
-          </div>
-
-          <div className="lb-nav-actions">
-            {isLoggedIn ? (
-              <ProfileMenu nav={nav} dark />
-            ) : (
-              <>
-                <button className="lb-btn-login" onClick={onLogin}>Log In</button>
-                <button className="lb-btn-join lb-hidden-sm" onClick={() => nav('signup')}>
-                  Join as Expert
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </nav>
+      {/* The shared public navbar — identical to the homepage (HomeNew) so the
+          chrome is the same across every public page. */}
+      <HomeNewNav
+        nav={nav}
+        onLogin={onLogin}
+        onSection={(id) => nav('homenew', { hash: id })}
+        onBrand={() => nav('homenew')}
+      />
 
       <header className="info-hero">
         <div className="info-wrap">
           <div className="info-eyebrow">Help &amp; Guides</div>
           <h1 className="info-h1">
-            Learn how to
-            <span className="info-h1-accent">mindGig.</span>
+            Learn how to use
+            <span className="info-h1-accent">mindGigs</span>
           </h1>
           <p className="info-sub">
             Step-by-step articles on selling your knowledge, buying expertise, and

@@ -160,7 +160,7 @@ export function ProfileMenu({ nav, notify, dark = false }) {
                 {userData.name || 'Your account'}
               </div>
               <div style={{ fontSize: '0.72rem', color: 'var(--mu)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {userData.email || currentUser.email || '—'}
+                {userData.email || currentUser.email || '-'}
               </div>
             </div>
             <span style={{ padding: '2px 7px', borderRadius: 20, fontSize: '0.62rem', fontWeight: 600, background: c.bg, color: c.text, border: `1px solid ${c.border}`, flexShrink: 0 }}>

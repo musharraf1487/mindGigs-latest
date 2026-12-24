@@ -70,7 +70,7 @@ const SLIDES = [
     eyebrow: 'For Learners',
     titleLead: 'Learn from people who ',
     titleAccent: 'have done it.',
-    sub: 'Book 1:1 sessions, courses and digital products from vetted experts — and pay in your own currency, wherever you are.',
+    sub: 'Book 1:1 sessions, courses and digital products from vetted experts - and pay in your own currency, wherever you are.',
     cta: { label: 'Browse experts', page: 'experts' },
     stats: [
       { big: '1:1', label: 'Live sessions with real, vetted experts' },
@@ -83,7 +83,7 @@ const SLIDES = [
     eyebrow: 'For Experts',
     titleLead: 'Turn your expertise into ',
     titleAccent: 'income.',
-    sub: 'Create offerings, sell sessions, books and products, and get paid — switch selling on any time from your dashboard.',
+    sub: 'Create offerings, sell sessions, books and products, and get paid - switch selling on any time from your dashboard.',
     cta: { label: 'Start selling', page: 'signup' },
     stats: [
       { big: '70%+', label: 'Keep up to 70% +7.5% of everything you sell' },
