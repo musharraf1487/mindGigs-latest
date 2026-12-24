@@ -1,19 +1,29 @@
 /* ── MAKE MONEY (/makemoney) ───────────────────────────────────────────────────
-   A guide, so it is built as a document, not as a landing page: white ground
-   throughout, one column, one accent colour, no panels or gradients. The only
-   decoration is a hairline between sections.
+   The two ways to earn on mindGigs, plus the Affiliate and Seller guides.
 
-   Namespaced `mm-` and imported from MakeMoneyPage.jsx rather than App.jsx, so
-   it ships inside that route's lazy chunk instead of on every page load. */
+   Theme, not the source draft's palette: white ground, Inter headings, hairline
+   rules. The two earning paths are colour-coded with the SITE palette, not the
+   draft's green/amber — teal (--teal) for the affiliate path, amber for the
+   seller path. Each path wrapper (.mm-aff / .mm-sell) sets --mm-c and --mm-soft,
+   and every card, pill, number, rule and button inside reads those, so one
+   class on the section recolours the whole path.
+
+   Namespaced `mm-` and imported from MakeMoneyPage.jsx, so it ships inside that
+   route's lazy chunk instead of on every page load. */
 
 .mm-root {
+  --mm-c: var(--teal);
+  --mm-soft: rgba(25, 181, 166, 0.12);
   background: #fff;
   min-height: 100vh;
   font-family: var(--fb);
   color: var(--gd);
 }
 
-/* ── Top bar ── */
+.mm-aff  { --mm-c: #19b5a6; --mm-soft: rgba(25, 181, 166, 0.12); }
+.mm-sell { --mm-c: #b4600a; --mm-soft: rgba(245, 158, 11, 0.14); }
+
+/* ── Top bar (the site's own, unchanged) ── */
 .mm-topbar {
   position: sticky;
   top: 0;
@@ -24,7 +34,7 @@
   gap: 16px;
   padding: 16px 28px;
   background: #fff;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  border-bottom: 1px solid var(--card-border);
 }
 
 .mm-brand {
@@ -39,11 +49,7 @@
   padding: 0;
 }
 
-.mm-topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
+.mm-topbar-actions { display: flex; align-items: center; gap: 18px; }
 
 .mm-topbar-link {
   font-size: 0.88rem;
@@ -55,281 +61,533 @@
   padding: 0;
   transition: color 0.15s;
 }
-
-.mm-topbar-link:hover {
-  color: var(--gd);
-}
+.mm-topbar-link:hover { color: var(--gd); }
 
 /* ── Column ── */
 .mm-wrap {
-  max-width: 680px;
+  max-width: 940px;
   margin: 0 auto;
   padding: 0 24px;
 }
 
-/* Vertical only — the shorthand would reset .mm-wrap's 24px sides and leave
-   the title hanging 24px left of every heading below it. */
-.mm-head {
-  padding-top: 56px;
-  padding-bottom: 8px;
-}
-
 .mm-section {
-  padding: 40px 0;
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  padding: 52px 0;
+  border-top: 1px solid var(--card-border);
   scroll-margin-top: 76px;
 }
 
 /* ── Type ── */
 .mm-h1 {
   font-family: var(--fu);
-  font-size: clamp(1.9rem, 5vw, 2.5rem);
+  font-size: clamp(2.1rem, 6vw, 3.4rem);
   font-weight: 800;
   letter-spacing: -0.03em;
-  line-height: 1.15;
+  line-height: 1.08;
   color: var(--gd);
-  margin: 0 0 14px;
+  margin: 0 0 16px;
+  max-width: 16ch;
+  text-wrap: balance;
 }
 
-.mm-standfirst {
-  font-size: 1.1rem;
+.mm-ink-aff  { color: #0e9b8f; }
+.mm-ink-sell { color: #b4600a; }
+
+.mm-lead {
+  font-size: 1.15rem;
   line-height: 1.6;
   color: var(--sl);
-  margin: 0 0 22px;
+  max-width: 62ch;
+  margin: 0 0 8px;
 }
+.mm-lead-sm { font-size: 1rem; margin: 0 0 14px; }
 
-.mm-byline {
-  font-size: 0.9rem;
-  line-height: 1.6;
-  color: var(--mu);
-  padding: 14px 0 0;
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-  margin: 0;
-}
-
-.mm-byline strong {
-  color: var(--gd);
-  font-weight: 600;
+.mm-tag {
+  display: inline-block;
+  font-family: var(--fu);
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mm-c);
+  background: var(--mm-soft);
+  padding: 4px 11px;
+  border-radius: 6px;
+  margin-bottom: 14px;
 }
 
 .mm-h2 {
   font-family: var(--fu);
-  font-size: 1.35rem;
+  font-size: clamp(1.7rem, 4vw, 2.4rem);
   font-weight: 800;
   letter-spacing: -0.02em;
-  line-height: 1.25;
+  line-height: 1.15;
   color: var(--gd);
-  margin: 0 0 16px;
+  margin: 0 0 14px;
+  text-wrap: balance;
 }
 
 .mm-h3 {
   font-family: var(--fu);
-  font-size: 1rem;
+  font-size: 1.22rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--gd);
-  margin: 24px 0 6px;
+  margin: 38px 0 14px;
 }
 
-.mm-p {
+/* A line worth slowing down for: tinted soft panel in the path's accent. */
+.mm-callout {
+  background: var(--mm-soft);
+  border-radius: var(--rmd);
+  padding: 15px 20px;
   font-size: 1rem;
-  line-height: 1.7;
-  color: var(--sl);
-  margin: 0 0 16px;
-}
-
-.mm-p:last-child {
-  margin-bottom: 0;
-}
-
-.mm-p strong {
-  color: var(--gd);
-  font-weight: 600;
-}
-
-/* The few lines worth slowing down for — set in the body face, just darker and
-   a size up. No quote marks, no rule, no tinted panel. */
-.mm-note {
-  font-size: 1.08rem;
-  line-height: 1.6;
+  line-height: 1.55;
   font-weight: 600;
   color: var(--gd);
-  margin: 0 0 16px;
+  margin: 18px 0 0;
 }
 
-/* ── Lists ── */
-.mm-list {
-  margin: 0 0 16px;
-  padding-left: 20px;
+/* ── Hero ── */
+.mm-hero { padding: 64px 0 20px; }
+
+.mm-paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+  margin-top: 34px;
 }
 
-.mm-list li {
-  font-size: 1rem;
-  line-height: 1.7;
-  color: var(--sl);
-  margin-bottom: 10px;
+.mm-path {
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-top: 4px solid var(--mm-c);
+  border-radius: var(--rmd);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.mm-path.mm-aff  { --mm-c: #19b5a6; }
+.mm-path.mm-sell { --mm-c: #b4600a; }
+.mm-path:hover {
+  border-color: var(--mm-c);
+  box-shadow: var(--sc);
+  transform: translateY(-2px);
+}
+.mm-path-big {
+  font-family: var(--fu);
+  font-size: 3.1rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--mm-c);
+  font-variant-numeric: tabular-nums;
+}
+.mm-path-h { font-family: var(--fu); font-size: 1.2rem; font-weight: 700; color: var(--gd); margin-top: 4px; }
+.mm-path-p { font-size: 0.98rem; line-height: 1.55; color: var(--sl); }
+.mm-path-go {
+  margin-top: auto;
+  padding-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--fu);
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--mm-c);
 }
 
-.mm-list li strong {
-  color: var(--gd);
+/* ── Boxes / grids ── */
+.mm-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+.mm-three { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.mm-four  { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+.mm-box {
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: var(--rmd);
+  padding: 22px;
+}
+.mm-box-lg { margin-top: 4px; }
+
+.mm-num {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--mm-c);
+  color: #fff;
+  font-family: var(--fu);
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin-bottom: 12px;
+}
+.mm-box-h { font-family: var(--fu); font-size: 1.08rem; font-weight: 700; color: var(--gd); margin: 0 0 6px; }
+.mm-box-h-sp { margin-top: 10px; }
+.mm-box-p { font-size: 0.98rem; line-height: 1.6; color: var(--sl); margin: 0; }
+
+/* ── Sale-split calculator ── */
+.mm-calc {
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: var(--rmd);
+  padding: 24px;
+}
+.mm-calc-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
   font-weight: 600;
+  color: var(--gd);
 }
+.mm-calc-out {
+  font-family: var(--fu);
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--mm-c);
+  font-variant-numeric: tabular-nums;
+}
+.mm-range { width: 100%; margin: 16px 0 20px; accent-color: var(--mm-c); }
 
-.mm-list li:last-child {
-  margin-bottom: 0;
+.mm-bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; margin-bottom: 18px; }
+.mm-bar i { display: block; }
+.mm-k1 { background: #b4600a; }
+.mm-k2 { background: #19b5a6; }
+.mm-k3 { background: #7fd4ca; }
+.mm-k4 { background: #d8dee6; }
+
+.mm-rows { display: grid; gap: 8px; }
+.mm-crow { display: flex; align-items: center; gap: 10px; font-size: 0.98rem; color: var(--sl); }
+.mm-crow i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.mm-crow span { margin-right: auto; }
+.mm-crow em { font-style: normal; color: var(--mu); font-variant-numeric: tabular-nums; }
+.mm-crow b { min-width: 84px; text-align: right; color: var(--gd); font-variant-numeric: tabular-nums; }
+
+/* ── Numbered steps ── */
+.mm-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
 }
+.mm-steps li {
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: var(--rmd);
+  padding: 20px;
+}
+.mm-step-n {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--mm-c);
+  color: #fff;
+  font-family: var(--fu);
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+}
+.mm-steps b { display: block; font-family: var(--fu); font-size: 1.02rem; color: var(--gd); margin-bottom: 4px; }
+.mm-step-s { color: var(--sl); font-size: 0.95rem; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* ── Tips / ordered prose lists ── */
+.mm-tips { margin: 16px 0 0; padding-left: 22px; display: grid; gap: 9px; max-width: 66ch; }
+.mm-tips li { font-size: 1rem; line-height: 1.55; color: var(--sl); }
+.mm-tips li b { color: var(--gd); }
 
 /* ── Table ── */
-.mm-table-wrap {
-  margin: 0 0 16px;
-  overflow-x: auto;
-}
-
+.mm-table-wrap { margin: 18px 0 0; overflow-x: auto; }
 .mm-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 360px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: var(--rmd);
+  overflow: hidden;
+  min-width: 420px;
 }
-
-.mm-table th,
-.mm-table td {
-  padding: 11px 0;
+.mm-table th, .mm-table td {
   text-align: left;
+  padding: 12px 16px;
   font-size: 0.96rem;
   color: var(--sl);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  border-bottom: 1px solid var(--card-border);
+  vertical-align: top;
 }
-
 .mm-table thead th {
   font-family: var(--fu);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--mu);
-  padding-bottom: 8px;
 }
+.mm-table tr:last-child td { border-bottom: 0; }
+.mm-table b { color: var(--gd); }
+.mm-td-note { color: var(--mu); font-size: 0.9rem; line-height: 1.4; }
+.mm-table-3 td:last-child { white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--gd); }
+.mm-td-earn { color: #0e9b8f !important; }
 
-.mm-table td:last-child,
-.mm-table th:last-child {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+/* ── Link rows + code ── */
+.mm-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-color);
+  border-radius: var(--rsm);
+  padding: 12px 14px;
+  margin-top: 12px;
 }
-
-.mm-table .is-you td {
-  color: var(--gd);
-  font-weight: 600;
-}
-
-/* ── Code / link recipes ── */
-.mm-code {
+.mm-link-row small { flex-basis: 100%; color: var(--mu); font-size: 0.82rem; }
+.mm-link-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--gd);
-  /* `anywhere`, not `break-all`: only breaks when the line genuinely can't
-     hold the URL, instead of splitting "yourusername" mid-word the moment it
-     reaches the margin. */
+  margin-right: auto;
   overflow-wrap: anywhere;
 }
+.mm-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+  color: var(--gd);
+  overflow-wrap: anywhere;
+  background: var(--bg-color);
+  border-radius: 5px;
+  padding: 1px 6px;
+}
 
-/* In the recipe list the URL gets its own line under its label — a wrapped URL
-   trailing off the end of a sentence is the thing people mistype. */
-.mm-code-block {
+/* ── Build-your-link form ── */
+.mm-build {
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: var(--rmd);
+  padding: 22px;
+  display: grid;
+  gap: 12px;
+}
+.mm-build-2 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+.mm-field-label { font-weight: 600; font-size: 0.95rem; color: var(--gd); display: block; }
+.mm-input {
+  width: 100%;
+  max-width: 360px;
+  margin-top: 6px;
+  padding: 11px 14px;
+  border-radius: var(--rsm);
+  border: 1.5px solid var(--card-border);
+  background: #fff;
+  color: var(--gd);
+  font: 500 1rem var(--fb);
   display: block;
-  margin-top: 2px;
 }
+.mm-input:focus { outline: none; border-color: var(--mm-c); }
+.mm-field-hint { grid-column: 1 / -1; color: var(--mu); font-size: 0.9rem; line-height: 1.5; }
 
-.mm-code em {
-  font-style: normal;
-  color: var(--teal);
-  font-weight: 700;
+/* ── CTA panel ── */
+.mm-cta {
+  background: var(--mm-soft);
+  border-radius: var(--rlg);
+  padding: 30px;
+  margin-top: 44px;
 }
-
-.mm-recipe {
-  margin: 0 0 16px;
-  padding-left: 20px;
-}
-
-.mm-recipe li {
-  font-size: 0.96rem;
-  line-height: 1.7;
-  color: var(--sl);
-  margin-bottom: 8px;
-}
+.mm-cta-h { font-family: var(--fu); font-size: 1.4rem; font-weight: 800; color: var(--gd); margin: 0 0 8px; }
+.mm-cta p { font-size: 1rem; line-height: 1.6; color: var(--sl); max-width: 60ch; margin: 0 0 16px; }
 
 /* ── Buttons ── */
 .mm-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 20px;
-  border-radius: 8px;
+  padding: 12px 22px;
+  border-radius: var(--rsm);
   font-family: var(--fu);
-  font-size: 0.92rem;
+  font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
-  border: 1px solid transparent;
-  background: var(--teal);
+  border: 1.5px solid var(--mm-c);
+  background: var(--mm-c);
   color: #fff;
-  transition: background 0.15s;
+  text-decoration: none;
+  transition: filter 0.15s, background 0.15s;
 }
+.mm-btn:hover { filter: brightness(1.08); }
+.mm-btn-sm { padding: 8px 15px; font-size: 0.85rem; }
+.mm-btn-quiet { background: #fff; color: var(--mm-c); }
+.mm-btn-quiet:hover { background: var(--mm-soft); filter: none; }
+.mm-btn-aff  { background: #19b5a6; border-color: #19b5a6; }
+.mm-btn-sell { background: #b4600a; border-color: #b4600a; }
 
-.mm-btn:hover {
-  background: #149f92;
-}
-
-.mm-btn-sm {
-  padding: 8px 15px;
-  font-size: 0.85rem;
-}
-
-.mm-btn-quiet {
-  background: #fff;
-  border-color: rgba(15, 23, 42, 0.15);
-  color: var(--gd);
-}
-
-.mm-btn-quiet:hover {
-  background: rgba(15, 23, 42, 0.04);
-}
-
-.mm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 4px;
-}
+.mm-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 
 /* ── Inline link ── */
 .mm-link {
-  color: var(--teal);
+  color: var(--mm-c);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.mm-link-btn { background: none; border: none; padding: 0; cursor: pointer; font: inherit; }
 
-/* ── Footer ── */
-.mm-footer {
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-  padding: 26px 0 40px;
-}
-
-.mm-footer-inner {
-  display: flex;
-  flex-wrap: wrap;
+/* ── Copy button ── */
+.mm-copy {
+  display: inline-flex;
   align-items: center;
+  gap: 5px;
+  border: 0;
+  background: var(--mm-c);
+  color: #fff;
+  border-radius: 7px;
+  padding: 7px 13px;
+  font: 700 0.82rem var(--fu);
+  cursor: pointer;
+  flex: none;
+}
+.mm-copy:hover { filter: brightness(1.08); }
+
+/* ── FAQ accordion ── */
+.mm-faqs { margin-top: 20px; }
+.mm-faq {
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: var(--rmd);
+  padding: 0 20px;
+  margin-top: 10px;
+}
+.mm-faq summary {
+  cursor: pointer;
+  font-family: var(--fu);
+  font-weight: 700;
+  color: var(--gd);
+  padding: 16px 0;
+  list-style: none;
+  display: flex;
   justify-content: space-between;
   gap: 12px;
 }
+.mm-faq summary::-webkit-details-marker { display: none; }
+.mm-faq summary::after { content: "+"; font: 700 1.4rem/1 var(--fu); color: var(--teal); }
+.mm-faq[open] summary::after { content: "\2212"; }
+.mm-faq p { padding: 0 0 18px; color: var(--sl); line-height: 1.6; max-width: 65ch; margin: 0; }
 
-.mm-footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
+.mm-end { margin-top: 48px; }
+
+/* ── Guides ── */
+.mm-guide { border-top: 0; padding-top: 40px; }
+.mm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  font-family: var(--fu);
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--mu);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+.mm-back:hover { color: var(--gd); }
+
+.mm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.mm-chip {
+  border: 1.5px solid var(--card-border);
+  background: #fff;
+  color: var(--gd);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: 600 0.9rem var(--fu);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.mm-chip:hover { border-color: var(--mm-c); color: var(--mm-c); }
+
+.mm-plat { scroll-margin-top: 80px; }
+
+/* ── Templates ── */
+.mm-tpls { display: grid; gap: 14px; margin-top: 14px; }
+.mm-tpl { background: #fff; border: 1px solid var(--card-border); border-radius: var(--rmd); padding: 18px; }
+.mm-tpl-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.mm-tpl-h b { font-family: var(--fu); font-size: 1.02rem; color: var(--gd); margin-right: auto; }
+.mm-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 0.95rem/1.55 var(--fb);
+  color: var(--sl);
+  background: var(--bg-color);
+  border-radius: var(--rsm);
+  padding: 14px 16px;
 }
 
-.mm-footer-links a,
-.mm-footer-links button {
+/* ── Pills ── */
+.mm-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 6px;
+  flex: none;
+}
+.mm-pill-s { background: rgba(245, 158, 11, 0.16); color: #b4600a; }  /* Service / seller */
+.mm-pill-b { background: rgba(25, 181, 166, 0.14); color: #0e8075; } /* Time / buyer */
+.mm-pill-m { background: var(--gmt); color: var(--gd); }            /* Membership / both */
+.mm-pill-r { background: #19b5a6; color: #fff; }                    /* Refer */
+
+/* ── Seller-guide personas ── */
+.mm-personas { display: grid; gap: 18px; margin-top: 18px; }
+.mm-persona { scroll-margin-top: 80px; }
+.mm-persona.mm-aff  { --mm-c: #19b5a6; --mm-soft: rgba(25, 181, 166, 0.12); }
+.mm-persona.mm-sell { --mm-c: #b4600a; --mm-soft: rgba(245, 158, 11, 0.14); }
+.mm-persona-h { font-family: var(--fu); font-size: 1.4rem; font-weight: 700; color: var(--gd); margin: 0 0 8px; }
+
+.mm-uc {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 14px 22px;
+}
+.mm-uc-one { grid-template-columns: 1fr; }
+.mm-uc li { display: flex; gap: 10px; align-items: flex-start; font-size: 0.96rem; line-height: 1.45; color: var(--sl); }
+.mm-uc li b { display: block; color: var(--gd); margin-bottom: 1px; }
+.mm-uc .mm-pill { margin-top: 2px; min-width: 88px; text-align: center; }
+
+.mm-move {
+  background: var(--mm-soft);
+  color: var(--gd);
+  border-radius: var(--rsm);
+  padding: 12px 16px;
+  margin-top: 18px;
+  font-size: 0.96rem;
+  line-height: 1.5;
+}
+.mm-move b { font-weight: 700; }
+.mm-fine { font-size: 0.86rem; color: var(--mu); margin-top: 10px; }
+
+.mm-ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-top: 14px; }
+
+/* ── Footer ── */
+.mm-footer { border-top: 1px solid var(--card-border); padding: 26px 0 40px; }
+.mm-footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.mm-footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
+.mm-footer-links a, .mm-footer-links button {
   font-size: 0.86rem;
   color: var(--mu);
   background: none;
@@ -338,33 +596,14 @@
   cursor: pointer;
   text-decoration: none;
 }
-
-.mm-footer-links a:hover,
-.mm-footer-links button:hover {
-  color: var(--gd);
-}
-
-.mm-footer-copy {
-  font-size: 0.82rem;
-  color: var(--mu);
-}
+.mm-footer-links a:hover, .mm-footer-links button:hover { color: var(--gd); }
+.mm-footer-copy { font-size: 0.82rem; color: var(--mu); }
 
 @media (max-width: 640px) {
-  .mm-topbar {
-    padding: 14px 16px;
-    gap: 10px;
-  }
-
-  /* Brand, and the one button. The text links are all in the footer anyway. */
-  .mm-topbar-link {
-    display: none;
-  }
-
-  .mm-head {
-    padding-top: 36px;
-  }
-
-  .mm-section {
-    padding: 32px 0;
-  }
+  .mm-topbar { padding: 14px 16px; gap: 10px; }
+  .mm-topbar-link { display: none; }
+  .mm-hero { padding: 40px 0 12px; }
+  .mm-section { padding: 36px 0; }
+  .mm-cta { padding: 22px; }
+  .mm-h3 { margin-top: 30px; }
 }
