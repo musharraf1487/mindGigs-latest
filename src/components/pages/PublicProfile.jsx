@@ -55,6 +55,22 @@ import { initiateInstallmentPlan } from '../../services/stripeService';
 import '../../styles/profile-redesign.css';
 import { ProfileBookShelf } from './ProfileBookShelf';
 import { isVideoLink } from '../../utils/videoLink';
+import { parseVideoUrl } from '../../utils/newsletterRenderer';
+import { VideoModal } from '../common/VideoModal';
+
+// Resolve a highlight's link to something we can play in the on-site popup:
+// an iframe embed (YouTube/Vimeo/Loom, via parseVideoUrl) or a direct video
+// file. Returns null when the link can't be embedded here (e.g. a TikTok or
+// Facebook page), so that card falls back to opening in a new tab.
+function playableVideo(link) {
+  const raw = String(link || '').trim();
+  if (!raw) return null;
+  const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const info = parseVideoUrl(url);
+  if (info?.embedUrl) return { embedUrl: info.embedUrl, watchUrl: info.watchUrl || url };
+  if (/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url)) return { src: url };
+  return null;
+}
 
 // The subscription plans an offering presents on its public card. A dual-plan
 // subscription (billingPeriod === 'both') returns the monthly and the yearly
@@ -709,6 +725,8 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
 
   const [shareOpen, setShareOpen] = useState(false);
   const shareRef = useRef(null);
+  // The video the on-site player popup is showing, or null when closed.
+  const [videoModal, setVideoModal] = useState(null);
 
   // Close on an outside click or Escape. Bound only while open, so the common
   // case — a visitor who never touches Share — costs nothing.
@@ -2072,6 +2090,10 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
           <div className="pp2-video-grid" data-count={Math.min(highlights.length, 5)}>
             {highlights.map((h, i) => {
               const cls = `pp2-video${i === 0 ? ' is-lead' : ''}`;
+              // A YouTube/Vimeo/Loom link or a direct video file plays in the
+              // on-site popup; anything else (a TikTok page, a website) opens in
+              // a new tab as before.
+              const playable = playableVideo(h.link);
               const inner = (
                 <>
                   <div
@@ -2089,6 +2111,19 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                   {h.title && <div className="pp2-video-title">{h.title}</div>}
                 </>
               );
+              if (playable) {
+                return (
+                  <button
+                    key={h.link || h.title || i}
+                    type="button"
+                    className={cls}
+                    onClick={() => setVideoModal({ ...playable, title: h.title || '' })}
+                    style={{ cursor: 'pointer', textAlign: 'left', background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit' }}
+                  >
+                    {inner}
+                  </button>
+                );
+              }
               return h.link ? (
                 <a
                   key={h.link || h.title || i}
@@ -2108,6 +2143,16 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
         )}
 
       </div>
+
+      {videoModal && (
+        <VideoModal
+          embedUrl={videoModal.embedUrl}
+          src={videoModal.src}
+          title={videoModal.title}
+          watchUrl={videoModal.watchUrl}
+          onClose={() => setVideoModal(null)}
+        />
+      )}
     </div>
   );
 }
