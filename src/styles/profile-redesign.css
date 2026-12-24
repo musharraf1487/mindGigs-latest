@@ -724,4 +724,37 @@
     padding-top: 14px;
     border-top: 1px solid var(--card-border);
   }
+
+  /* The inner price + action rows. On desktop the price and its button sit on
+     one line; on a phone a localised price (e.g. "Rs 968,000/mo") is far wider
+     than the dollar original and, held on one nowrap line beside the button,
+     pushed the button clean off the right edge of the card — unreachable, and
+     it dragged the whole card wider than the screen. Stack each plan: price on
+     its own line (allowed to wrap), a full-width tappable button under it. */
+  .pp2 .pp2-offer-side .pp2-plan-wrap {
+    align-items: stretch !important;
+    width: 100%;
+    gap: 14px !important;
+  }
+  .pp2 .pp2-offer-side .pp2-plan-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    width: 100%;
+  }
+  .pp2 .pp2-offer-side .pp2-plan-price {
+    white-space: normal !important;
+    text-align: left;
+  }
+  .pp2 .pp2-offer-side .pp2-plan-row .btn,
+  .pp2 .pp2-offer-side .pp2-offer-btns {
+    width: 100% !important;
+  }
+  .pp2 .pp2-offer-side .pp2-offer-btns .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  /* The lone single-price line too: let the big localised figure wrap rather
+     than force-widen the card. */
+  .pp2 .pp2-offer-side > div:first-child { white-space: normal !important; }
 }

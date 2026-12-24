@@ -1725,13 +1725,13 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                       // a smaller type so the card stays compact and uninterrupted.
                       // Each row carries its own Subscribe button and passes the
                       // chosen plan's price + period straight through handleSubscribe.
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-end' }}>
+                      <div className="pp2-plan-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-end' }}>
                         {subPlans.map((pl, idx) => {
                           const external = safeExternalUrl(c.link);
                           const primary = idx === 0;
                           return (
-                            <div key={pl.period} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div style={{
+                            <div key={pl.period} className="pp2-plan-row" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <div className="pp2-plan-price" style={{
                                 fontFamily: 'var(--fu)',
                                 fontSize: primary ? '1.3rem' : '0.95rem',
                                 fontWeight: primary ? 800 : 700,
@@ -1756,7 +1756,7 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
                         })}
                       </div>
                     ) : (
-                      <div style={{ display: 'flex', gap: 8 }}>
+                      <div className="pp2-offer-btns" style={{ display: 'flex', gap: 8 }}>
                         {c.isSubscription ? (
                           <button
                             className="btn btn-gr btn-sm"
