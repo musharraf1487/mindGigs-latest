@@ -491,10 +491,10 @@ export function makeMoneyMeta() {
 export function infoMeta() {
   return {
     ...DEFAULT_META,
-    title: composeTitle('Help & Guides'),
+    title: composeTitle('Help Center'),
     description:
-      'Step-by-step guides to mindGigs - creating an expert profile and selling your '
-      + 'knowledge, booking a verified expert, and earning as an affiliate.',
+      'Guides, FAQs, and live help for mindGigs experts, clients, and affiliates. '
+      + 'Search for an answer, ask the help assistant, or message us on WhatsApp.',
     canonical: siteUrl('info'),
     noindex: false,
   };

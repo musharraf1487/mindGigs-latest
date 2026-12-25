@@ -1,412 +1,389 @@
-/* ── HELP & GUIDES (/info) ─────────────────────────────────────────────────────
-   Set as an editorial index, not a card grid.
+/* ── HELP CENTER (/info) ───────────────────────────────────────────────────────
+   Structure and content are ported from the help-center HTML sample (searchable
+   hero, role-filtered guides, FAQ accordion, earnings calculator, quick fixes,
+   contact, article view, floating help assistant). The COLOURS are the site's own
+   theme, not the sample's: navy (#0E1A2B / --hn-navy equivalent), teal
+   (--teal #19b5a6), Inter (--fb) + DM Serif Display (--fd), on a soft-grey/white
+   canvas. The sample's palette is re-expressed as local `--i-*` tokens below so
+   the sample's layout rules carry over unchanged while the look stays on brand.
 
-   The first pass here was six rounded cards with an icon in each. That is the
-   default shape everything reaches for, and it makes a page of six ITEMS rather
-   than a page of six ARTICLES — the container ends up carrying the design and
-   the writing carries none of it. The ui-ux-pro-max database independently puts
-   Knowledge Base/Documentation on Minimalism & Swiss Style, whose own tokens say
-   `border-radius: 0`, `shadow: none`, decorations none, hierarchy from type.
-
-   So: no cards, no icons, no radius, no shadows. A numbered index on hairline
-   rules, the way a book sets its table of contents. Titles are DM Serif Display
-   (--fd) — already the brand's display face on the FAQ and landing headings, so
-   this reads as mindGigs rather than as a new theme.
-
-   The page is white throughout, with a teal particle field behind it (see
-   Snowfall.jsx). That field is the reason several colours here are darker than
-   the site's usual muted greys: teal dots drifting behind text eat contrast,
-   and --mu (#64748B) over a moving background is no longer a safe body colour.
-   Everything that carries meaning is set at --sl or darker. See the contrast
-   note further down before lightening anything.
-
-   Namespaced `info-` and imported from InfoPage.jsx, so it ships in that route's
-   lazy chunk rather than on every page load. Same as makemoney.css. */
+   Everything is namespaced `info-` because the source used generic class names
+   (.card, .faq, .btn, section, h2 …) that would collide with global CSS. Imported
+   from InfoPage.jsx so it ships in that route's lazy chunk. */
 
 .info-root {
+  /* Theme tokens — site colours expressed in the sample's variable shape. */
+  --i-navy: #0E1A2B;
+  --i-navy-2: #16273d;
+  --i-navy-deep: #0a1320;
+  --i-teal: var(--teal);          /* #19b5a6 */
+  --i-teal-dark: #0d8578;         /* teal that clears 4.5:1 on white */
+  --i-teal-soft: #e6f7f4;
+  --i-ink: #0F172A;
+  --i-muted: #5a6478;
+  --i-line: #e4e8ef;
+  --i-bg: #F4F6F9;
+  --i-card: #fff;
+  --i-wa: #128c4a;
+  --i-radius: 16px;
+  --i-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+
   position: relative;
-  background: #fff;
+  background: var(--i-bg);
   min-height: 100vh;
   font-family: var(--fb);
-  color: var(--gd);
+  color: var(--i-ink);
+  line-height: 1.6;
 }
 
-/* The particle field. Fixed rather than absolute so it covers the viewport as
-   the reader scrolls instead of scrolling away with the hero, and pinned to
-   z-index 0 with every content layer above it. */
-.info-snow {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
+.info-root a { color: var(--i-teal-dark); }
+.info-root button { font-family: inherit; font-size: inherit; cursor: pointer; }
+.info-root :focus-visible { outline: 3px solid var(--i-teal); outline-offset: 2px; }
 
-/* One measure for the whole page. The hero text, the section rules and the
-   index rows all start on the same edge — that shared edge is most of what
-   makes this read as set rather than assembled. */
+.info-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
 .info-wrap {
-  position: relative;
-  z-index: 1;
-  max-width: 980px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 20px;
 }
+
+.info-main { position: relative; }
 
 /* ── Hero ── */
 .info-hero {
-  position: relative;
-  z-index: 1;
-  padding: 178px 0 96px;
   text-align: center;
+  padding: 150px 20px 28px;   /* top clears the fixed HomeNewNav */
 }
 
 .info-eyebrow {
-  font-size: 0.72rem;
+  color: var(--i-teal-dark);
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--teal);
-  margin-bottom: 26px;
+  font-size: 12px;
 }
 
 .info-h1 {
   font-family: var(--fu);
-  font-size: clamp(2.6rem, 7vw, 4.6rem);
+  font-size: clamp(34px, 7vw, 54px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  margin: 12px 0 10px;
+  color: var(--i-ink);
   font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.04em;
-  color: var(--gd);
-  margin: 0 0 26px;
 }
 
-/* The serif turn. One word set in the display face does more to place this page
-   in the brand than any amount of accent colour would. */
-.info-h1-accent {
-  display: block;
+.info-h1 em {
   font-family: var(--fd);
   font-weight: 400;
+  color: var(--i-teal);
   font-style: italic;
-  letter-spacing: -0.02em;
-  color: var(--teal);
+  letter-spacing: 0;
 }
 
 .info-sub {
-  max-width: 46ch;
-  margin: 0 auto 30px;
-  font-size: 1.02rem;
-  line-height: 1.65;
-  color: var(--sl);
+  color: var(--i-muted);
+  max-width: 560px;
+  margin: 0 auto 22px;
+  font-size: 1rem;
 }
 
-.info-meta {
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--mu);
+/* Search */
+.info-search { position: relative; max-width: 640px; margin: 0 auto; }
+.info-search input {
+  width: 100%;
+  padding: 17px 18px 17px 50px;
+  border-radius: 14px;
+  border: 1.5px solid var(--i-line);
+  font: inherit;
+  background: #fff;
+  box-shadow: var(--i-shadow);
 }
+.info-search input:focus { outline: none; border-color: var(--i-teal); }
+.info-search svg { position: absolute; left: 17px; top: 50%; transform: translateY(-50%); color: var(--i-muted); }
+
+.info-results {
+  max-width: 640px;
+  margin: 10px auto 0;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--i-line);
+  border-radius: 14px;
+  box-shadow: var(--i-shadow);
+  overflow: hidden;
+}
+.info-res {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--i-line);
+  padding: 13px 16px;
+  color: var(--i-ink);
+}
+.info-res:last-child { border-bottom: 0; }
+.info-res:hover { background: var(--i-teal-soft); }
+.info-res small { display: block; color: var(--i-teal-dark); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; }
+.info-res b { display: block; margin-top: 2px; }
+.info-res span { display: block; color: var(--i-muted); font-size: 14px; margin-top: 2px; }
+.info-nores { padding: 16px; }
+
+.info-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+.info-chip {
+  background: #fff;
+  border: 1px solid var(--i-line);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 14px;
+  color: var(--i-ink);
+}
+.info-chip:hover { border-color: var(--i-teal); color: var(--i-teal-dark); }
 
 /* ── Sections ── */
-.info-body {
-  position: relative;
-  z-index: 1;
-  padding: 12px 0 96px;
-}
+.info-section { padding: 28px 20px; }
+.info-h2 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 6px; color: var(--i-ink); }
+.info-subhead { color: var(--i-muted); margin: 0 0 18px; }
 
-/* ── Section band ──
-   A solid blue bar rather than a line of small caps on white. On a page whose
-   ground is white AND has a particle field drifting over it, a bare label was
-   the weakest thing on the screen — it read as a caption rather than as the
-   divider between two groups of guides.
-
-   #3A5A78 is a darkened relative of the brand slate-blue (--gb, #547792). --gb
-   itself measures 4.73:1 against white — over AA, but with nothing to spare for
-   the secondary note beside the label, which has to sit lighter than white.
-   This darker step gives 7.2:1 for white and keeps the note comfortably legible.
-
-   Full-bleed to the same -24px as the rows, so the band, the row grounds and
-   the hairlines all share one edge. */
-.info-section-head {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  margin: 60px -24px 0;
-  padding: 15px 24px;
-  background: #3A5A78;
-}
-
-.info-section-label {
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: #fff;
-  white-space: nowrap;
-}
-
-.info-section-note {
-  font-size: 0.82rem;
-  /* Solid, not white-at-alpha: alpha over the band lands around 4:1 and fails,
-     and it would drift again if the band colour ever changed. */
-  color: #D5E0EA;
-}
-
-/* ── Index rows ──
-   The rule belongs to the row, not to a container: a continuous hairline down
-   the page is what a set index looks like. The last row closes the list.
-
-   Rows sit on an opaque white ground. Without it the particle field drifts
-   straight through the descriptions, and small grey text over moving dots is
-   unreadable no matter how dark the grey — the snow has to be BEHIND the text
-   block, not inside it. The rule is darkened to compensate for sitting on
-   white-over-white rather than on the page. */
-.info-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: 0 24px;
-  padding: 30px 0;
+.info-roles { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; }
+.info-role {
+  border: 1.5px solid var(--i-line);
   background: #fff;
-  border-top: 1px solid rgba(15, 23, 42, 0.16);
-  text-decoration: none;
-  color: inherit;
-  transition: background-color 0.16s ease;
-}
-
-.info-list {
-  position: relative;
-  z-index: 1;
-}
-
-.info-list > .info-row:last-child {
-  border-bottom: 1px solid rgba(15, 23, 42, 0.16);
-}
-
-/* The band already closes the top of the list; a hairline immediately under it
-   reads as a doubled edge. */
-.info-list > .info-row:first-child {
-  border-top: none;
-}
-
-/* Bleeds the ground and the hover tint past the text measure so the row is a
-   full band, rather than a strip floating inset from both edges. */
-.info-row::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  bottom: -1px;
-  left: -24px;
-  right: -24px;
-  background: #fff;
-  z-index: -1;
-}
-
-.info-row-link:hover {
-  background-color: rgba(25, 181, 166, 0.06);
-}
-
-.info-row-link:hover::before {
-  background: rgb(245, 253, 252);
-}
-
-.info-row-link:focus-visible {
-  outline: 2px solid var(--teal);
-  outline-offset: 4px;
-}
-
-/* ── Number ──
-   Set in the display serif and large enough to be a typographic element rather
-   than a badge. This is the page's only ornament, and it is made of type.
-
-   Darker than a decorative numeral would normally be: over a moving field, a
-   0.22-alpha grey read as a smudge rather than a number. */
-.info-num {
-  font-family: var(--fd);
-  font-size: 2.1rem;
-  line-height: 1;
-  color: rgba(15, 23, 42, 0.38);
-  font-variant-numeric: tabular-nums;
-  transition: color 0.16s ease;
-}
-
-.info-row-link:hover .info-num {
-  color: var(--teal);
-}
-
-/* ── Row content ── */
-.info-row-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 10px;
-}
-
-.info-cat {
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  /* Darker than --teal, which fails 4.5:1 on white at this size. */
-  color: #0d8578;
-}
-
-.info-time {
-  font-size: 0.78rem;
-  color: var(--sl);
-  white-space: nowrap;
-}
-
-.info-title {
-  font-family: var(--fd);
-  font-size: clamp(1.35rem, 2.6vw, 1.75rem);
-  font-weight: 400;
-  line-height: 1.22;
-  letter-spacing: -0.01em;
-  color: var(--gd);
-  margin: 0 0 10px;
-  transition: color 0.16s ease;
-}
-
-.info-row-link:hover .info-title {
-  color: #0d8578;
-}
-
-.info-desc {
-  max-width: 62ch;
-  font-size: 0.92rem;
-  line-height: 1.6;
-  color: var(--sl);
-  margin: 0;
-}
-
-/* ── Row CTA ──
-   A text arrow, not an icon: one more glyph in a page made of type. */
-.info-cta {
-  display: inline-block;
-  margin-top: 14px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #0d8578;
-}
-
-.info-cta-arrow {
-  display: inline-block;
-  transition: transform 0.16s ease;
-}
-
-.info-row-link:hover .info-cta-arrow {
-  transform: translateX(4px);
-}
-
-.info-soon {
-  display: inline-block;
-  margin-top: 14px;
-  font-size: 0.78rem;
+  border-radius: 999px;
+  padding: 9px 16px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--mu);
+  color: var(--i-ink);
 }
+.info-role[aria-pressed="true"] { background: var(--i-navy); border-color: var(--i-navy); color: #fff; }
+
+.info-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.info-card {
+  background: var(--i-card);
+  border: 1px solid var(--i-line);
+  border-radius: var(--i-radius);
+  padding: 20px;
+  text-align: left;
+  color: var(--i-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: 0.15s;
+}
+button.info-card:hover { border-color: var(--i-teal); transform: translateY(-2px); box-shadow: var(--i-shadow); }
+.info-card.info-card-static { cursor: default; }
+.info-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--i-teal-dark); }
+.info-card h3 { font-family: var(--fd); font-weight: 400; font-size: 21px; line-height: 1.25; margin: 2px 0; color: var(--i-ink); }
+.info-card p { margin: 0; color: var(--i-muted); font-size: 15px; }
+.info-go { margin-top: auto; padding-top: 10px; font-weight: 700; color: var(--i-teal-dark); font-size: 14px; }
+
+/* ── FAQ ── */
+.info-faq-group { margin-bottom: 22px; }
+.info-faq-group h3 { font-family: var(--fd); font-weight: 400; font-size: 22px; margin: 0 0 10px; color: var(--i-ink); }
+.info-faq {
+  background: #fff;
+  border: 1px solid var(--i-line);
+  border-radius: 14px;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+.info-faq > button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: center;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 16px 18px;
+  font-weight: 600;
+  color: var(--i-ink);
+}
+.info-faq > button i { font-style: normal; font-size: 22px; line-height: 1; color: var(--i-teal-dark); transition: 0.2s; flex: none; }
+.info-faq > button[aria-expanded="true"] i { transform: rotate(45deg); }
+.info-ans { padding: 0 18px 16px; color: #3b4558; }
+.info-faq.flash { border-color: var(--i-teal); box-shadow: 0 0 0 3px var(--i-teal-soft); }
+
+/* Inline text-button that reads like a link (FAQ "read the full guide", TOC). */
+.info-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--i-teal-dark);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* ── Article ── */
+.info-article {
+  background: #fff;
+  border: 1px solid var(--i-line);
+  border-radius: 20px;
+  padding: 26px 22px;
+  max-width: 760px;
+  margin: 150px auto 26px;   /* top clears the fixed nav on the article view */
+}
+.info-back { background: none; border: 0; color: var(--i-teal-dark); font-weight: 700; padding: 0; margin-bottom: 14px; }
+.info-article h2 { font-family: var(--fd); font-weight: 400; font-size: clamp(28px, 5vw, 38px); line-height: 1.15; color: var(--i-ink); }
+.info-meta { color: var(--i-muted); font-size: 14px; margin: 6px 0 16px; }
+.info-toc { background: var(--i-bg); border-radius: 12px; padding: 14px 18px; margin: 16px 0; }
+.info-toc b { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--i-muted); }
+.info-toc ol { margin: 8px 0 0; padding-left: 20px; }
+.info-toc li { margin: 2px 0; }
+.info-step { display: grid; grid-template-columns: 38px 1fr; gap: 14px; padding: 20px 0; border-top: 1px solid var(--i-line); }
+.info-num-badge { width: 38px; height: 38px; border-radius: 10px; background: var(--i-teal); color: #fff; font-weight: 700; display: grid; place-items: center; }
+.info-step h3 { margin: 4px 0 6px; font-size: 19px; color: var(--i-ink); }
+.info-step p { margin: 0 0 10px; color: #3b4558; overflow-wrap: anywhere; }
+.info-tip { background: var(--i-teal-soft); border-radius: 10px; padding: 11px 14px; font-size: 15px; margin: 0 0 10px; color: #0f3b36; }
+.info-path { display: inline-block; background: var(--i-navy); color: #fff; border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 600; }
+.info-helpful { border-top: 1px solid var(--i-line); padding-top: 18px; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.info-pn { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+
+/* Buttons */
+.info-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 12px;
+  padding: 11px 18px;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1.5px solid var(--i-line);
+  background: #fff;
+  color: var(--i-ink);
+  cursor: pointer;
+}
+.info-btn-teal { background: var(--i-teal); border-color: var(--i-teal); color: #06302b; }
+.info-btn-navy { background: var(--i-navy); border-color: var(--i-navy); color: #fff; }
+.info-btn-wa { background: var(--i-wa); border-color: var(--i-wa); color: #fff; }
+
+/* ── Calculator ── */
+.info-calc { background: var(--i-navy); color: #fff; border-radius: 20px; padding: 24px 22px; }
+.info-calc .info-h2 { color: #fff; }
+.info-calc .info-subhead { color: #b9c3d6; }
+.info-calc-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.info-calc-tabs button { border: 1.5px solid #34405a; background: none; color: #dbe2ee; border-radius: 999px; padding: 8px 14px; font-weight: 600; }
+.info-calc-tabs button[aria-pressed="true"] { background: var(--i-teal); border-color: var(--i-teal); color: #06302b; }
+.info-fields { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.info-fields label { font-size: 14px; color: #b9c3d6; display: block; }
+.info-fields input { width: 100%; margin-top: 6px; padding: 12px; border-radius: 10px; border: 1.5px solid #34405a; background: var(--i-navy-deep); color: #fff; font: inherit; }
+.info-out { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-top: 18px; }
+.info-out div { background: var(--i-navy-deep); border-radius: 12px; padding: 14px; }
+.info-out b { display: block; font-size: 26px; color: var(--i-teal); }
+.info-out span { font-size: 13px; color: #b9c3d6; }
+.info-fine { font-size: 13px; color: #8e9ab2; margin: 12px 0 0; }
+
+/* ── Quick-fix lists ── */
+.info-two { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+.info-box { background: #fff; border: 1px solid var(--i-line); border-radius: var(--i-radius); padding: 20px; }
+.info-box h3 { margin: 0 0 8px; font-size: 18px; color: var(--i-ink); }
+.info-box ol, .info-box ul { margin: 0; padding-left: 20px; color: #3b4558; }
+.info-box li { margin-bottom: 6px; }
+.info-box dl { margin: 0; }
+.info-box dt { font-weight: 700; margin-top: 10px; color: var(--i-ink); }
+.info-box dd { margin: 2px 0 0; color: #3b4558; }
+.info-contact .info-card-static { align-items: flex-start; }
+.info-contact .info-btn { margin-top: 10px; }
 
 /* ── Footer ── */
 .info-footer {
   position: relative;
   z-index: 1;
   background: #fff;
-  border-top: 1px solid rgba(15, 23, 42, 0.16);
+  border-top: 1px solid var(--i-line);
   padding: 30px 0 48px;
 }
-
 .info-footer-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
   flex-wrap: wrap;
-  font-size: 0.8rem;
-  color: var(--sl);
+  font-size: 0.85rem;
+  color: var(--i-muted);
 }
-
-.info-footer-links {
-  display: flex;
-  gap: 22px;
-  flex-wrap: wrap;
-}
-
+.info-footer-links { display: flex; gap: 22px; flex-wrap: wrap; }
 .info-footer-link {
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
   font: inherit;
-  color: var(--sl);
+  color: var(--i-muted);
   text-decoration: none;
   transition: color 0.15s;
 }
+.info-footer-link:hover { color: var(--i-ink); }
 
-.info-footer-link:hover {
-  color: var(--gd);
+/* ── Floating help ── */
+.info-fabs { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 10px; z-index: 40; }
+.info-fab {
+  border: 0;
+  border-radius: 999px;
+  padding: 13px 18px;
+  font-weight: 700;
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.25);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  font-size: 15px;
 }
+.info-fab-wa { background: var(--i-wa); }
+.info-fab-chat { background: var(--i-navy); }
 
-.info-footer-link:focus-visible {
-  outline: 2px solid var(--teal);
-  outline-offset: 3px;
+.info-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  height: 560px;
+  max-height: calc(100dvh - 32px);
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  display: flex;
+  flex-direction: column;
+  z-index: 50;
+  overflow: hidden;
 }
+.info-p-head { background: var(--i-navy); color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+.info-p-head b { display: block; }
+.info-p-head small { color: #b9c3d6; }
+.info-p-head button { background: none; border: 0; color: #fff; font-size: 24px; line-height: 1; padding: 4px 8px; }
+.info-msgs { flex: 1; overflow: auto; padding: 14px; background: var(--i-bg); display: flex; flex-direction: column; gap: 10px; }
+.info-m { max-width: 88%; padding: 10px 13px; border-radius: 14px; font-size: 15px; line-height: 1.5; }
+.info-m.bot { background: #fff; border: 1px solid var(--i-line); align-self: flex-start; border-bottom-left-radius: 4px; }
+.info-m.me { background: var(--i-teal); color: #06302b; align-self: flex-end; border-bottom-right-radius: 4px; }
+.info-m-t { display: block; margin-bottom: 3px; }
+.info-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.info-acts button, .info-acts a { border: 1px solid var(--i-line); background: #fff; border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 600; color: var(--i-ink); text-decoration: none; cursor: pointer; }
+.info-acts a.wa { background: var(--i-wa); border-color: var(--i-wa); color: #fff; }
+.info-p-form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--i-line); }
+.info-p-form input { flex: 1; padding: 12px; border-radius: 12px; border: 1.5px solid var(--i-line); font: inherit; min-width: 0; }
+.info-p-form button { background: var(--i-teal); border: 0; border-radius: 12px; padding: 0 16px; font-weight: 700; color: #06302b; }
 
 /* ── Responsive ── */
 @media (max-width: 720px) {
-  .info-wrap {
-    padding: 0 22px;
-  }
-
-  .info-hero {
-    padding: 140px 0 68px;
-  }
-
-  /* The number moves above the title rather than shrinking a gutter into
-     uselessness — a 40px column next to wrapping text reads as a mistake. */
-  .info-row {
-    grid-template-columns: 1fr;
-    gap: 0;
-    padding: 26px 0;
-  }
-
-  .info-row::before {
-    left: -22px;
-    right: -22px;
-  }
-
-  .info-section-head {
-    margin: 44px -22px 0;
-    padding: 13px 22px;
-  }
-
-  .info-num {
-    font-size: 1.5rem;
-    margin-bottom: 10px;
-  }
-
-  .info-row-top {
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .info-section-head {
-    flex-wrap: wrap;
-  }
+  .info-hero { padding: 120px 20px 20px; }
+  .info-article { margin-top: 118px; }
 }
-
+@media (max-width: 520px) {
+  .info-panel { right: 0; bottom: 0; width: 100vw; max-width: 100vw; height: 82dvh; border-radius: 20px 20px 0 0; }
+  .info-fab-lbl { display: none; }
+  .info-fab { padding: 15px; }
+  .info-article { padding: 22px 16px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .info-row,
-  .info-num,
-  .info-title,
-  .info-cta-arrow {
-    transition: none;
-  }
-
-  .info-row-link:hover .info-cta-arrow {
-    transform: none;
-  }
+  .info-root * { transition: none !important; scroll-behavior: auto !important; }
 }
