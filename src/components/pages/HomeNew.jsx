@@ -31,6 +31,7 @@ import { savePendingIntent } from '../../services/pendingIntentService';
 import { formatOfferPrice } from '../../utils/price';
 import { ProfileMenu } from '../common/ProfileMenu';
 import '../../styles/homenew.css';
+import { PromoModal } from '../common/PromoModal';
 
 // Use Cases dropdown items. Each audience maps to its /use-cases/<slug> page
 // (Speakers/Others have none yet → experts directory). "Make Money" lives as a
@@ -707,6 +708,10 @@ export function HomeNew({ nav, onLogin }) {
       </section>
 
       <HomeNewFooter nav={nav} onSection={(id) => scrollToId(id)} />
+
+      {/* Homepage-only lead-magnet popup. Shows once per visitor, then never
+          again; routes to the Make Money page. See common/PromoModal.jsx. */}
+      <PromoModal nav={nav} />
     </div>
   );
 }
