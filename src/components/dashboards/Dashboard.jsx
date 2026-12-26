@@ -28,6 +28,7 @@ import { CustomOfferings } from './expert/sections/CustomOfferings';
 import { Newsletter } from './expert/sections/Newsletter';
 import { Blog } from './expert/sections/Blog';
 import { Earnings as SellingEarnings } from './expert/sections/Earnings';
+import { Insights } from './expert/sections/Insights';
 
 // Buying side
 import {
@@ -94,6 +95,7 @@ const NAV = [
   // under Sell because editing your seller profile is selling work, not
   // account admin.
   { key: 'account-expert', label: 'Expert Profile', icon: <UserIcon size={18} />, group: 'SELL', tab: 'expert' },
+  { key: 'insights', label: 'Insights', icon: <TrendingUp size={18} />, group: 'SELL' },
   { key: 'incoming-bookings', label: 'History', icon: <History size={18} />, group: 'SELL' },
   { key: 'earnings', label: 'Earnings', icon: <DollarSign size={18} />, group: 'SELL' },
   { key: 'sessions', label: '1:1 Sessions', icon: <Calendar size={18} />, group: 'SELL' },
@@ -145,9 +147,11 @@ const GROUPS = [
 
 // Where the dashboard opens, and where it lands when the current section isn't
 // available on this account (a stale deep link, or the seller half vanishing).
-// Custom Offerings is the seller home now that the combined "My Offers" tab is
-// gone — it's the primary place offerings are managed.
-const HOME_KEY = { seller: 'custom-offerings', buyer: 'overview' };
+// A seller lands on Insights (2026-12-26): it's the "check my progress" page
+// they open the dashboard for each day, so it goes first. (Custom Offerings
+// remains the primary place offerings are MANAGED — reached in one click from
+// the Sell group — it just isn't the landing screen anymore.)
+const HOME_KEY = { seller: 'insights', buyer: 'overview' };
 
 // The profile menu and older links still say `settings`; keep them working.
 // `offers` is the retired "My Offers" tab — any stale deep link to it now lands
@@ -560,6 +564,7 @@ export function Dashboard({ user, nav, logout, notify, initialSection, targetUse
       case 'blog': return <Blog user={user} notify={notify} />;
       case 'newsletter': return <Newsletter user={user} notify={notify} />;
       case 'earnings': return <SellingEarnings user={user} notify={notify} />;
+      case 'insights': return <Insights user={user} notify={notify} />;
 
       default: {
         // Any row carrying a `tab` is the same Settings page opened on a

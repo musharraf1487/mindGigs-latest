@@ -35,6 +35,7 @@ import { savePendingIntent, peekPendingIntent, clearPendingIntent } from '../../
 import { subscribeToExpert } from '../../services/newsletterService';
 import { getPublishedPosts } from '../../services/blogService';
 import { getExpertReviews } from '../../services/reviewService';
+import { trackProfileView } from '../../services/analyticsService';
 import { safeExternalUrl } from '../../utils/externalUrl';
 import { displayFirstName } from '../../utils/names';
 import { spaClick, profilePath } from '../../utils/spaLink';
@@ -818,6 +819,18 @@ export function PublicProfile({ nav, notify, expert: expertProp, focusOffer = nu
     );
     return () => unsub();
   }, [expertProp?.id, expertProp?.uid]);
+
+  // Count this visit for the expert's Insights dashboard. Separate from the
+  // live-data effect so it fires once per profile (not on every snapshot), and
+  // skipped when the viewer is the expert themselves — the server rejects that
+  // too, but checking here saves a pointless round trip. Fire-and-forget; the
+  // service dedupes repeat loads per session, so a remount never double-counts.
+  useEffect(() => {
+    const expertId = expertProp?.id || expertProp?.uid;
+    if (!expertId || String(expertId).startsWith('showcase-')) return;
+    if (currentUser?.uid === expertId) return;
+    trackProfileView(expertId);
+  }, [expertProp?.id, expertProp?.uid, currentUser?.uid]);
 
   const goToSignup = () => nav('signup', { role: 'client', expertId: expert?.id || expert?.uid });
 

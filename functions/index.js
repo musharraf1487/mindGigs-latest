@@ -16,6 +16,7 @@
  *   prerender              — server-rendered head + body for every public page (see public/api/page.php)
  *   sitemap                — live sitemap.xml (see public/api/sitemap.php)
  *   getBookDownload        — hands a verified buyer their book PDF (see below)
+ *   trackProfileView       — public, counts one visit to an expert's public profile
  *   subscribeToNewsletter  — public signup for an expert's newsletter (no login)
  *   sendNewsletter         — starts mailing a saved newsletter to that expert's list via Gmail
  *   sendNewsletterTest     — mails a draft to its author for a look before it goes out
@@ -4006,6 +4007,12 @@ exports.getBookDownload = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res
     if (stream === true) {
       res.set('Content-Type', 'application/pdf');
       res.set('Content-Disposition', `attachment; filename="${safeName}"`);
+      // Count the download here, not on the earlier URL-check call: this branch
+      // delivers the actual bytes (the signing-failed fallback). The owner
+      // previewing their own book is never a sale, so it never counts. Bumped
+      // before piping because once the stream starts the response is committed,
+      // and non-blocking because a stats write must never break a download.
+      if (!isOwner) bumpExpertStat(expertId, { downloads: 1, bookSlug }).catch((e) => console.warn('[getBookDownload] stat bump failed:', e?.message));
       // Set before piping: once the first chunk is written the status and
       // headers are committed, so a stream error after that can only be logged.
       return file.createReadStream()
@@ -4033,6 +4040,11 @@ exports.getBookDownload = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res
         expires: Date.now() + 60 * 60 * 1000,
         responseDisposition: `attachment; filename="${safeName}"`,
       });
+      // A signed URL IS the delivery — the browser downloads straight from it,
+      // so this is the one call that counts (the stream fallback below only
+      // tells the client to ask again, and that retry is counted in the
+      // stream branch above). Non-blocking; the owner's own preview never counts.
+      if (!isOwner) bumpExpertStat(expertId, { downloads: 1, bookSlug }).catch((e) => console.warn('[getBookDownload] stat bump failed:', e?.message));
       return res.status(200).json({ mode: 'url', url, fileName: safeName, fileSize: size, title: book.title || '' });
     } catch (err) {
       // Almost always the missing signBlob permission. Not fatal — the caller
@@ -4043,6 +4055,115 @@ exports.getBookDownload = onRequest({ secrets: ['CLIENT_URL'] }, async (req, res
   } catch (err) {
     console.error('[getBookDownload] Error:', err);
     return res.status(500).json({ error: 'Could not prepare your download. Please try again.' });
+  }
+});
+
+// ─── Expert analytics (self-tracked, no third party) ──────────────────────────
+/**
+ * The dashboard's Insights section is backed entirely by counters this platform
+ * writes itself — no Google Analytics, no cookies, no data lag. Two signals an
+ * expert actually asked for: how many people looked at their profile, and how
+ * many times their books were downloaded.
+ *
+ * Shape, under each expert's own doc so a rule can scope reads to the owner:
+ *   users/{uid}/stats/{YYYY-MM-DD}  — one bucket per UTC day: { date, views, downloads }
+ *   users/{uid}/stats/_totals       — lifetime { views, downloads, downloadsByBook{} }
+ *
+ * The daily buckets give the day-by-day progress line the expert checks each
+ * morning; _totals gives the headline numbers without reading a year of docs.
+ * Every write goes through the Admin SDK, so firestore.rules can keep the whole
+ * subcollection read-only to the owner and unwritable by anyone — a visitor can
+ * never inflate their own view of someone's numbers.
+ */
+const STATS_DOC_TOTALS = '_totals';
+
+/** UTC day key, e.g. "2026-12-26". One timezone for everyone keeps buckets stable. */
+function statsDayKey(d = new Date()) {
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Add to an expert's view/download counters: the day bucket and the lifetime
+ * total, in one atomic batch. `set(..., {merge:true})` creates either doc on
+ * first use and FieldValue.increment is safe under concurrency. Per-book tallies
+ * ride along only on a download, as a nested map so each book keeps its own count.
+ */
+async function bumpExpertStat(expertId, { views = 0, downloads = 0, bookSlug = null } = {}) {
+  if (!expertId || (!views && !downloads)) return;
+  const day = statsDayKey();
+  const statsCol = db.collection('users').doc(expertId).collection('stats');
+  const batch = db.batch();
+  const stamp = FieldValue.serverTimestamp();
+
+  const dailyPatch = { date: day, updatedAt: stamp };
+  if (views) dailyPatch.views = FieldValue.increment(views);
+  if (downloads) dailyPatch.downloads = FieldValue.increment(downloads);
+  batch.set(statsCol.doc(day), dailyPatch, { merge: true });
+
+  const totalPatch = { updatedAt: stamp };
+  if (views) totalPatch.views = FieldValue.increment(views);
+  if (downloads) totalPatch.downloads = FieldValue.increment(downloads);
+  // Nested map (not a dotted key) so merge:true deep-merges and the increment
+  // lands on this one book rather than replacing the whole map.
+  if (downloads && bookSlug) totalPatch.downloadsByBook = { [bookSlug]: FieldValue.increment(downloads) };
+  batch.set(statsCol.doc(STATS_DOC_TOTALS), totalPatch, { merge: true });
+
+  await batch.commit();
+}
+
+// Obvious crawlers/preview bots — kept out of the view count so the number
+// means humans. Not a security control (a UA is trivially spoofed), just hygiene
+// against the social-preview and search bots that hit every public profile.
+const VIEW_BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|facebot|whatsapp|telegram|preview|embed|lighthouse|headless|curl|wget|python-requests|axios|node-fetch/i;
+
+/**
+ * trackProfileView — count one human visit to an expert's public profile.
+ *
+ * PUBLIC and unauthenticated: the profile is public, so the ping is too. It is
+ * deliberately forgiving — every path answers 200, because a failed count must
+ * never surface on the page. The guards it does apply:
+ *   • the target must be a real seller doc (no inventing stats under any uid);
+ *   • known bot user-agents don't count;
+ *   • if an ID token is sent and it's the expert viewing their OWN profile,
+ *     that doesn't count either — otherwise an expert refreshing their page all
+ *     day would be their own best audience.
+ * Reload-spam from one visitor is handled on the client (a per-session guard in
+ * analyticsService), which is the cheap place for it: this endpoint stays
+ * stateless and a missed/extra count on a vanity metric costs nothing.
+ */
+exports.trackProfileView = onRequest(async (req, res) => {
+  setCors(res, req);
+  if (req.method === 'OPTIONS') return res.status(204).send('');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  try {
+    const expertId = String((req.body || {}).expertId || '').trim();
+    if (!expertId) return res.status(200).json({ counted: false, reason: 'no-expert' });
+
+    const ua = String(req.headers['user-agent'] || '');
+    if (VIEW_BOT_UA.test(ua)) return res.status(200).json({ counted: false, reason: 'bot' });
+
+    // Owner self-view check — only when a token is actually sent. An anonymous
+    // visitor skips the Auth round trip entirely.
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (idToken) {
+      try {
+        const decoded = await getAuth().verifyIdToken(idToken);
+        if (decoded.uid === expertId) return res.status(200).json({ counted: false, reason: 'owner' });
+      } catch (_) { /* a bad/expired token just means "treat as anonymous" */ }
+    }
+
+    const snap = await db.collection('users').doc(expertId).get();
+    const data = snap.exists ? snap.data() : null;
+    const isSeller = data && (data.isExpert === true || data.role === 'expert');
+    if (!isSeller) return res.status(200).json({ counted: false, reason: 'not-a-seller' });
+
+    await bumpExpertStat(expertId, { views: 1 });
+    return res.status(200).json({ counted: true });
+  } catch (err) {
+    console.error('[trackProfileView] Error:', err);
+    return res.status(200).json({ counted: false, reason: 'error' });
   }
 });
 

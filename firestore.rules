@@ -127,6 +127,16 @@ service cloud.firestore {
       allow update: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Analytics counters — the Insights dashboard (profile views + book
+    // downloads). Read-only to the expert who owns them; nobody writes from the
+    // client. Every count is written by a Cloud Function through the Admin SDK
+    // (trackProfileView, getBookDownload), which bypasses these rules — so a
+    // visitor can neither read someone's numbers nor inflate them.
+    match /users/{uid}/stats/{docId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
     // Bookings — readable by client or expert involved
     // Bookings — readable by the client or the expert involved.
     //
